@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>OpenSign3D — Channel Letters, LED Neon Signs & Panel Cutouts</title>
+<meta name="description" content="Zero-install browser PWA for 3D printed channel letters, LED neon signs, and laser/CNC panel cutouts.">
+<meta name="theme-color" content="#0b0f17">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script src="https://unpkg.com/opentype.js@1.3.4/dist/opentype.min.js"></script>
+<script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img src="icons/icon.svg" alt="" class="brand-icon">
+    <div>
+      <h1>OpenSign3D</h1>
+      <p class="tagline">Channel letters · LED neon · Panel cutouts</p>
+    </div>
+  </div>
+
+  <div class="target-selector" role="group" aria-label="Fabrication target">
+    <button class="target-btn active" data-target="printer" title="Hollow channel shells, snap-fit back bases and front diffusers for FDM/resin printing">🖨️ 3D Printer</button>
+    <button class="target-btn" data-target="laser" title="Flat sheet cutouts (acrylic, PVC, ACM) with 2D nesting layout">✂️ Laser / CNC</button>
+    <button class="target-btn" data-target="hybrid" title="3D-printed channel walls with laser-cut acrylic fronts">🧩 Hybrid</button>
+  </div>
+
+  <div class="topbar-actions">
+    <label class="mode-toggle" title="Beginner keeps it simple. Expert unlocks fabrication tolerances and per-part exports.">
+      <span>Beginner</span>
+      <input type="checkbox" id="expertToggle">
+      <span class="switch"></span>
+      <span>Expert</span>
+    </label>
+    <select id="themeSelect" title="UI theme">
+      <option value="dark">Dark Studio</option>
+      <option value="light">Light Daylight</option>
+      <option value="blueprint">CAD Blueprint</option>
+    </select>
+    <button id="installBtn" class="btn accent" hidden>⬇ Install App</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="panel">
+    <section class="card">
+      <h2>1 · Your sign</h2>
+      <label class="field">
+        <span>Text</span>
+        <input type="text" id="textInput" value="OPEN" maxlength="24" autocomplete="off">
+      </label>
+      <div class="preset-row" role="group" aria-label="Sign size presets">
+        <button class="preset-btn" data-height="80">Desk · 80&nbsp;mm</button>
+        <button class="preset-btn active" data-height="150">Wall · 150&nbsp;mm</button>
+        <button class="preset-btn" data-height="250">Shop · 250&nbsp;mm</button>
+      </div>
+      <label class="field">
+        <span>Letter height <output id="heightOut">150 mm</output></span>
+        <input type="range" id="heightRange" min="40" max="400" step="5" value="150">
+      </label>
+      <label class="field">
+        <span>Channel depth <output id="depthOut">60 mm</output></span>
+        <input type="range" id="depthRange" min="15" max="150" step="1" value="60">
+      </label>
+      <label class="field">
+        <span>Font</span>
+        <select id="fontSelect">
+          <option value="default">Bundled Bold (Helvetiker)</option>
+        </select>
+      </label>
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <p><strong>Drop a file</strong> or click to browse</p>
+        <p class="hint">.SVG · .DXF · .3MF · .STL · .STEP/.STP artwork, or a .TTF/.OTF/.WOFF font</p>
+        <input type="file" id="fileInput" hidden accept=".svg,.dxf,.3mf,.stl,.step,.stp,.ttf,.otf,.woff">
+      </div>
+      <p id="sourceLabel" class="status-line">Source: typed text</p>
+    </section>
+
+    <section class="card expert-only" hidden>
+      <h2>2 · Fabrication (Expert)</h2>
+      <label class="field"><span>Wall thickness <output id="wallOut">2.4 mm</output></span>
+        <input type="range" id="wallRange" min="1.2" max="6" step="0.2" value="2.4"></label>
+      <label class="field"><span>Back base thickness <output id="baseOut">3 mm</output></span>
+        <input type="range" id="baseRange" min="1" max="10" step="0.5" value="3"></label>
+      <label class="field"><span>Diffuser face thickness <output id="faceOut">3 mm</output></span>
+        <input type="range" id="faceRange" min="1" max="8" step="0.5" value="3"></label>
+      <label class="field"><span>Snap-fit tolerance gap <output id="tolOut">0.30 mm</output></span>
+        <input type="range" id="tolRange" min="0" max="0.6" step="0.05" value="0.3"></label>
+      <label class="field"><span>Letter spacing <output id="spacingOut">0 mm</output></span>
+        <input type="range" id="spacingRange" min="-5" max="40" step="1" value="0"></label>
+      <div class="color-grid">
+        <label class="color-field"><span>Shell</span><input type="color" id="colorShell" value="#2f6fed"></label>
+        <label class="color-field"><span>Back base</span><input type="color" id="colorBase" value="#39424f"></label>
+        <label class="color-field"><span>Diffuser</span><input type="color" id="colorFace" value="#f5f7fa"></label>
+      </div>
+      <div class="check-row">
+        <label><input type="checkbox" id="gridToggle" checked> Grid</label>
+        <label><input type="checkbox" id="axesToggle"> Axes</label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3 · Assembly</h2>
+      <div class="check-col" id="partChecks">
+        <label><input type="checkbox" data-part="shell" checked> Channel shell</label>
+        <label><input type="checkbox" data-part="base" checked> Back base</label>
+        <label><input type="checkbox" data-part="face" checked> Diffuser face</label>
+      </div>
+      <label class="field"><span>Exploded view (Z)</span>
+        <input type="range" id="explodeRange" min="0" max="1" step="0.01" value="0"></label>
+      <label class="field"><span>LED colour</span>
+        <input type="color" id="ledColor" value="#ffd9a0"></label>
+      <label class="field"><span>LED glow <output id="ledOut">70%</output></span>
+        <input type="range" id="ledRange" min="0" max="1" step="0.05" value="0.7"></label>
+    </section>
+
+    <section class="card expert-only" hidden id="sheetCard">
+      <h2>Sheet layout (Laser / CNC)</h2>
+      <div class="sheet-inputs">
+        <label class="field"><span>Sheet width (mm)</span><input type="number" id="sheetW" value="600" min="50" step="10"></label>
+        <label class="field"><span>Sheet height (mm)</span><input type="number" id="sheetH" value="400" min="50" step="10"></label>
+        <label class="field"><span>Part gap (mm)</span><input type="number" id="sheetGap" value="6" min="0" step="1"></label>
+      </div>
+      <div id="nestingPreview" class="nesting-preview"></div>
+      <p class="hint" id="nestingInfo"></p>
+    </section>
+
+    <section class="card">
+      <h2>4 · Export</h2>
+      <label class="field"><span>Format</span>
+        <select id="exportFormat">
+          <option value="3mf">.3MF — full colour, multi-part (recommended)</option>
+          <option value="stl">.STL — binary, geometry only</option>
+          <option value="dxf">.DXF — R12-style, laser / CNC</option>
+          <option value="svg">.SVG — vector paths, laser / CNC</option>
+          <option value="step">.STEP — AP214 faceted (experimental)</option>
+          <option value="zip">.ZIP — full fabrication package + BOM</option>
+        </select>
+      </label>
+      <div id="formatWarning" class="warning" hidden></div>
+      <button id="exportBtn" class="btn accent big">Export sign</button>
+      <div class="per-part expert-only" hidden>
+        <p class="hint">Per-part export (Expert):</p>
+        <div class="btn-row">
+          <button class="btn small" data-part-export="shell">Shell .STL</button>
+          <button class="btn small" data-part-export="base">Base .STL</button>
+          <button class="btn small" data-part-export="face">Face .STL</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn small" data-part-export="face-dxf">Face .DXF</button>
+          <button class="btn small" data-part-export="face-svg">Face .SVG</button>
+        </div>
+      </div>
+      <div class="bom" id="bomBox">
+        <h3>Bill of materials (estimate)</h3>
+        <ul>
+          <li>Filament: <strong id="bomFilament">–</strong></li>
+          <li>LED strip: <strong id="bomLed">–</strong></li>
+          <li>12V PSU: <strong id="bomPsu">–</strong></li>
+          <li>Sign size: <strong id="bomSize">–</strong></li>
+        </ul>
+      </div>
+    </section>
+  </aside>
+
+  <main class="stage">
+    <div class="stage-toolbar">
+      <div class="pov-group" role="group" aria-label="Camera point of view">
+        <button class="btn small" data-pov="iso">Iso</button>
+        <button class="btn small" data-pov="front">Front</button>
+        <button class="btn small" data-pov="back">Back</button>
+        <button class="btn small" data-pov="top">Top</button>
+        <button class="btn small" data-pov="side">Side</button>
+      </div>
+      <div class="bg-group" aria-label="Viewport background">
+        <span class="bg-label">Background</span>
+        <button class="swatch" data-bg="#0b0f17" style="background:#0b0f17" title="Midnight"></button>
+        <button class="swatch" data-bg="#3a4353" style="background:#3a4353" title="Slate"></button>
+        <button class="swatch" data-bg="#cfd6de" style="background:#cfd6de" title="Studio Light"></button>
+        <button class="swatch" data-bg="#ffffff" style="background:#ffffff" title="Pure White"></button>
+        <input type="color" id="bgCustom" value="#0b0f17" title="Custom background colour">
+      </div>
+    </div>
+    <div id="viewport"></div>
+    <p class="stage-hint">Drag to orbit · scroll or pinch to zoom · right-drag to pan</p>
+  </main>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<div id="svgImportHost" class="svg-host" aria-hidden="true"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
