@@ -1,0 +1,68 @@
+/* OpenSign3D service worker — cache-first for the app shell and CDN
+   libraries, so the studio keeps working offline after the first visit. */
+const CACHE = 'opensign3d-v1';
+const APP_SHELL = [
+  './',
+  './index.html',
+  './css/style.css',
+  './js/app.js',
+  './js/geometry.js',
+  './js/io.js',
+  './manifest.webmanifest',
+  './icons/icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
+];
+const CDN_ASSETS = [
+  'https://unpkg.com/three@0.160.0/build/three.module.js',
+  'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js',
+  'https://unpkg.com/three@0.160.0/examples/jsm/loaders/FontLoader.js',
+  'https://unpkg.com/three@0.160.0/examples/jsm/loaders/STLLoader.js',
+  'https://unpkg.com/three@0.160.0/examples/jsm/exporters/STLExporter.js',
+  'https://unpkg.com/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js',
+  'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json',
+  'https://unpkg.com/opentype.js@1.3.4/dist/opentype.min.js',
+  'https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(APP_SHELL);
+    // CDN assets are best-effort: a failed precache must not block install.
+    await Promise.allSettled(CDN_ASSETS.map(url => cache.add(url)));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const hit = await cache.match(req, { ignoreSearch: true });
+    if (hit) return hit;
+    try {
+      const res = await fetch(req);
+      if (res && (res.status === 200 || res.type === 'opaque')) {
+        cache.put(req, res.clone());
+      }
+      return res;
+    } catch (err) {
+      // Offline and uncached: for navigations, fall back to the shell.
+      if (req.mode === 'navigate') {
+        const shell = await cache.match('./index.html');
+        if (shell) return shell;
+      }
+      throw err;
+    }
+  })());
+});
