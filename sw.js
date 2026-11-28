@@ -9,9 +9,7 @@ const APP_SHELL = [
   './js/geometry.js',
   './js/io.js',
   './manifest.webmanifest',
-  './icons/icon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon.svg'
 ];
 const CDN_ASSETS = [
   'https://unpkg.com/three@0.160.0/build/three.module.js',
