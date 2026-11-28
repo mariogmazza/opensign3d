@@ -1,0 +1,1 @@
+{"bin":{"opensign3d-mcp":"opensign3d-mcp.js"},"description":"Dependency-free Node MCP server for OpenSign3D sign designs and BOM estimates.","license":"MIT","main":"opensign3d-mcp.js","name":"opensign3d-mcp","scripts":{"start":"node opensign3d-mcp.js"},"type":"commonjs","version":"0.1.0"}
