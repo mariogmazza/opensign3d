@@ -21,6 +21,9 @@ const state = {
   text: 'OPEN',
   height: 150,
   depth: 60,
+  targetWidth: null,   // overall sign width override (mm); null = natural
+  naturalWidth: null,  // measured outline width at 100% for the current design
+  widthScale: 1,
   wall: 2.4,
   baseT: 3,
   faceT: 3,
@@ -40,7 +43,10 @@ const state = {
 
 const $ = id => document.getElementById(id);
 const els = {};
-['textInput', 'heightRange', 'heightOut', 'depthRange', 'depthOut', 'fontSelect', 'dropzone', 'fileInput',
+['textInput', 'heightRange', 'heightNum', 'heightOut', 'depthRange', 'depthNum', 'depthOut',
+ 'widthRange', 'widthNum', 'widthOut', 'widthReset', 'targetBanner', 'targetCard', 'exportCard',
+ 'helpBtn', 'helpOverlay', 'helpClose', 'helpStart', 'epOutline', 'epParts', 'epNote', 'epDims',
+ 'fontSelect', 'dropzone', 'fileInput',
  'sourceLabel', 'expertToggle', 'themeSelect', 'installBtn', 'wallRange', 'wallOut', 'baseRange', 'baseOut',
  'faceRange', 'faceOut', 'tolRange', 'tolOut', 'spacingRange', 'spacingOut', 'colorShell', 'colorBase',
  'colorFace', 'gridToggle', 'axesToggle', 'explodeRange', 'ledColor', 'ledRange', 'ledOut', 'sheetCard',
@@ -111,6 +117,11 @@ scene.add(ledLight);
 const signGroup = new THREE.Group();
 scene.add(signGroup);
 const partMeshes = {};
+/* Flat sheet-layout view shown in the viewport for the Laser / CNC
+   target: a sheet plate with the nested outlines lying on it. */
+const sheetGroup = new THREE.Group();
+sheetGroup.visible = false;
+scene.add(sheetGroup);
 
 /* Theme-appropriate default viewport backgrounds. Switching the UI
    theme also re-skins the 3D view (a light theme with a near-black
@@ -139,9 +150,13 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
+function focusObject() {
+  return (state.target === 'laser' && sheetGroup.children.length) ? sheetGroup : signGroup;
+}
+
 function frameCamera() {
   if (!state.design && !state.importedGeos) return;
-  const box = new THREE.Box3().setFromObject(signGroup);
+  const box = new THREE.Box3().setFromObject(focusObject());
   if (box.isEmpty()) return;
   const center = new THREE.Vector3(); box.getCenter(center);
   const size = new THREE.Vector3(); box.getSize(size);
@@ -159,16 +174,17 @@ const POVS = {
   top: (c, r) => [c.x, c.y + r * 1.6, c.z + 0.01],
   side: (c, r) => [c.x + r * 1.6, c.y, c.z]
 };
-document.querySelectorAll('[data-pov]').forEach(btn => btn.addEventListener('click', () => {
-  const box = new THREE.Box3().setFromObject(signGroup);
+function setPov(name) {
+  const box = new THREE.Box3().setFromObject(focusObject());
   if (box.isEmpty()) return;
   const c = new THREE.Vector3(); box.getCenter(c);
   const s = new THREE.Vector3(); box.getSize(s);
   const r = Math.max(s.x, s.y, s.z, 50);
-  const [x, y, z] = POVS[btn.dataset.pov](c, r);
+  const [x, y, z] = POVS[name](c, r);
   camera.position.set(x, y, z);
   controls.target.copy(c);
-}));
+}
+document.querySelectorAll('[data-pov]').forEach(btn => btn.addEventListener('click', () => setPov(btn.dataset.pov)));
 
 function animate() {
   requestAnimationFrame(animate);
@@ -234,12 +250,55 @@ function addPartMesh(key, geometry, material) {
   signGroup.add(mesh);
 }
 
+/* Overall-width control: the letterforms are laid out at their natural
+   width, measured, and — when the user has set a target sign width —
+   scaled horizontally (X only) so the outline bounding box hits the
+   target. Height, depth and wall geometry are untouched; the scale
+   factor is shown next to the width field. Like any non-uniform scale,
+   extreme values distort letterforms: below ~50% strokes crowd and
+   channels can become too thin to hollow, above ~200% letters look
+   stretched. The useful range is roughly 60–180%. */
+function shapesBBox(shapes) {
+  let minX = Infinity, maxX = -Infinity;
+  for (const s of shapes) {
+    const pts = s.extractPoints(6);
+    for (const p of [...pts.shape, ...pts.holes.flat()]) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+    }
+  }
+  return { minX, maxX, width: maxX - minX };
+}
+function scaleShapesX(shapes, k, originX) {
+  return shapes.map(s => {
+    const pts = s.extractPoints(6);
+    const map = p => new THREE.Vector2(originX + (p.x - originX) * k, p.y);
+    const out = new THREE.Shape(pts.shape.map(map));
+    for (const h of pts.holes) out.holes.push(new THREE.Path(h.map(map)));
+    return out;
+  });
+}
+function applyWidthScale(shapes) {
+  if (!shapes || !shapes.length) { state.naturalWidth = null; state.widthScale = 1; return shapes; }
+  const nb = shapesBBox(shapes);
+  state.naturalWidth = nb.width > 0 ? nb.width : null;
+  state.widthScale = 1;
+  if (state.targetWidth && state.naturalWidth) {
+    const k = state.targetWidth / state.naturalWidth;
+    state.widthScale = k;
+    if (Math.abs(k - 1) > 1e-4) return scaleShapesX(shapes, k, nb.minX);
+  }
+  return shapes;
+}
+
 function rebuild() {
   clearGroup();
   state.design = null;
   state.nesting = null;
 
   if (state.source.kind === 'mesh' && state.importedGeos) {
+    state.naturalWidth = null;
+    state.widthScale = 1;
     const mat = new THREE.MeshStandardMaterial({ color: state.colors.shell, roughness: 0.55, metalness: 0.05 });
     state.importedGeos.forEach((g, i) => addPartMesh('imported' + i, g, mat));
     frameCamera();
@@ -249,11 +308,11 @@ function rebuild() {
 
   let shapes = null;
   if (state.source.kind === 'shapes' && state.shapes) {
-    shapes = state.shapes;
+    shapes = applyWidthScale(state.shapes);
   } else {
     const adapter = fontAdapters.get(els.fontSelect.value) || fontAdapters.get('default');
-    if (!adapter || !state.text.trim()) { updateBom(null); return; }
-    shapes = layoutText(state.text, state.height, state.spacing, adapter.charShapes, adapter.advanceOf).shapes;
+    if (!adapter || !state.text.trim()) { state.naturalWidth = null; updateBom(null); return; }
+    shapes = applyWidthScale(layoutText(state.text, state.height, state.spacing, adapter.charShapes, adapter.advanceOf).shapes);
   }
   if (!shapes || !shapes.length) { updateBom(null); return; }
 
@@ -311,6 +370,7 @@ function updateBom(bom) {
   els.bomLabelPsu.textContent = laser ? 'Cut length:' : '12V PSU:';
   if (!bom) {
     els.bomFilament.textContent = els.bomLed.textContent = els.bomPsu.textContent = els.bomSize.textContent = '–';
+    refreshMeta();
     return;
   }
   els.bomSize.textContent = `${bom.widthMm.toFixed(0)} × ${bom.heightMm.toFixed(0)} × ${bom.depthMm.toFixed(0)} mm`;
@@ -324,11 +384,20 @@ function updateBom(bom) {
     els.bomFilament.textContent = `${state.nesting ? state.nesting.sheets : 1}`;
     els.bomLed.textContent = `${state.sheet.w} × ${state.sheet.h} mm`;
     els.bomPsu.textContent = `${(cutMm / 1000).toFixed(2)} m`;
+    refreshMeta();
     return;
   }
   els.bomFilament.textContent = `${bom.filamentG.toFixed(0)} g`;
   els.bomLed.textContent = `${bom.ledM.toFixed(2)} m`;
   els.bomPsu.textContent = `${bom.psuW} W`;
+  refreshMeta();
+}
+
+/* Design-derived UI that must track every rebuild: the export preview
+   panel and the width controls (natural width changes with the design). */
+function refreshMeta() {
+  updateExportPreview();
+  syncWidthUI();
 }
 
 /* ------------------------------------------------------------------ */
@@ -353,6 +422,45 @@ function nestedContourList() {
   return { list, sheets: nesting.sheets, overflowCount: nesting.overflowCount || 0, w: state.sheet.w, h: state.sheet.h };
 }
 
+/* Build the in-viewport sheet view (Laser target): the sheet plate plus
+   the nested outlines as flat shapes, using the same placements as the
+   nesting card and the DXF/SVG exports, centred on the origin. */
+function buildSheetGroup() {
+  while (sheetGroup.children.length) {
+    const c = sheetGroup.children.pop();
+    sheetGroup.remove(c);
+    if (c.geometry) c.geometry.dispose();
+    if (c.material) c.material.dispose();
+  }
+  if (!state.design || !state.nesting) return;
+  const { w, h } = state.sheet;
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({ color: 0xf2f5f8, roughness: 0.9 })
+  );
+  plate.position.z = -0.6;
+  sheetGroup.add(plate);
+  const rect = [
+    new THREE.Vector3(-w / 2, -h / 2, 0.2), new THREE.Vector3(w / 2, -h / 2, 0.2),
+    new THREE.Vector3(w / 2, h / 2, 0.2), new THREE.Vector3(-w / 2, h / 2, 0.2)
+  ];
+  sheetGroup.add(new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(rect),
+    new THREE.LineBasicMaterial({ color: 0x8899aa })
+  ));
+  const byIdx = new Map(state.nesting.items.map(it => [it.idx, it]));
+  const faceMat = new THREE.MeshStandardMaterial({ color: state.colors.face, roughness: 0.6, side: THREE.DoubleSide });
+  const overMat = new THREE.MeshStandardMaterial({ color: 0xdc3545, roughness: 0.6, side: THREE.DoubleSide });
+  state.design.contours.forEach((c, idx) => {
+    const it = byIdx.get(idx);
+    if (!it) return;
+    const map = p => new THREE.Vector2(p.x + it.dx - w / 2, p.y + it.dy - h / 2);
+    const shape = new THREE.Shape(c.outer.map(map));
+    for (const hole of c.holes) shape.holes.push(new THREE.Path(hole.map(map)));
+    sheetGroup.add(new THREE.Mesh(new THREE.ShapeGeometry(shape, 4), it.overflow ? overMat : faceMat));
+  });
+}
+
 function updateNesting() {
   const show = state.target !== 'printer';
   // The nesting preview is a core Laser/Hybrid feature, not an expert
@@ -360,6 +468,7 @@ function updateNesting() {
   els.sheetCard.hidden = !show;
   if (!show || !state.design) { els.nestingPreview.innerHTML = ''; els.nestingInfo.textContent = ''; return; }
   const { list, sheets, overflowCount, w, h } = nestedContourList();
+  buildSheetGroup();
   const paths = list.map(({ pts, dx, dy, overflow }) =>
     `<polygon points="${pts.map(p => `${(p.x + dx).toFixed(1)},${(h - (p.y + dy)).toFixed(1)}`).join(' ')}" fill="${overflow ? 'rgba(220,53,69,.25)' : 'rgba(47,111,237,.18)'}" stroke="${overflow ? '#dc3545' : '#2f6fed'}" stroke-width="1"/>`
   ).join('');
@@ -408,6 +517,74 @@ function updateFormatWarning() {
   const note = FORMAT_NOTES[els.exportFormat.value];
   els.formatWarning.hidden = !note;
   els.formatWarning.textContent = note || '';
+}
+
+/* ------------------------------------------------------------------ */
+/* Export preview + action-named export button                         */
+/* ------------------------------------------------------------------ */
+
+const EXPORT_BTN_LABEL = {
+  '3mf': 'Export 3MF — 3D print',
+  stl: 'Export STL — 3D print',
+  dxf: 'Export DXF — Laser/CNC',
+  svg: 'Export SVG — Laser/CNC',
+  step: 'Export STEP — CAD solid',
+  zip: 'Export ZIP — full package'
+};
+function updateExportButton() {
+  els.exportBtn.textContent = EXPORT_BTN_LABEL[els.exportFormat.value] || 'Export sign';
+}
+
+const FORMAT_WHAT = {
+  '3mf': 'You get: one 3MF file with the shell, back base and diffuser as separate parts, with your colours saved in the file.',
+  stl: 'You get: one STL per visible part — geometry only, no colours (STL cannot store them).',
+  step: 'You get: one STEP file with the three parts as a faceted solid (experimental).',
+  zip: 'You get: a ZIP with the 3MF model, per-part STLs, DXF + SVG cut files and a BOM text file.'
+};
+function formatWhat() {
+  const f = els.exportFormat.value;
+  if (f === 'dxf' || f === 'svg') {
+    const kind = f.toUpperCase();
+    return state.target === 'printer'
+      ? `You get: one ${kind} file with the flat outlines of the sign face, ready to cut.`
+      : `You get: one ${kind} file with the flat outlines laid out on the sheet (see the sheet layout), ready to cut.`;
+  }
+  return FORMAT_WHAT[f] || '';
+}
+
+const EP_PART_NAME = { shell: 'Channel shell', base: 'Back base', face: 'Diffuser face' };
+function contourPathD(pts) {
+  return pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${(-p.y).toFixed(1)}`).join(' ') + ' Z';
+}
+function updateExportPreview() {
+  els.epNote.textContent = formatWhat();
+  if (state.source.kind === 'mesh') {
+    els.epDims.textContent = '';
+    els.epParts.innerHTML = '';
+    els.epOutline.innerHTML = '<p class="hint">Imported mesh — what you see in the 3D view is what exports (STL or 3MF).</p>';
+    return;
+  }
+  if (!state.design) {
+    els.epDims.textContent = '';
+    els.epParts.innerHTML = '';
+    els.epOutline.innerHTML = '<p class="hint">Type some text to see the outline here.</p>';
+    return;
+  }
+  const b = state.design.bounds;
+  const w = Math.max(1, b.max.x - b.min.x), h = Math.max(1, b.max.y - b.min.y);
+  const paths = state.design.contours.map(c =>
+    `<path d="${contourPathD(c.outer)}${c.holes.map(contourPathD).join('')}" fill="${state.colors.face}" fill-rule="evenodd" stroke="#39424f" stroke-width="${Math.max(w, h) / 220}"/>`
+  ).join('');
+  els.epOutline.innerHTML =
+    `<svg viewBox="${b.min.x.toFixed(1)} ${(-b.max.y).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="Top view outline of the current design">${paths}</svg>`;
+  const size = new THREE.Vector3(); b.getSize(size);
+  els.epDims.textContent = `${size.x.toFixed(0)} × ${size.y.toFixed(0)} × ${size.z.toFixed(0)} mm overall`;
+  els.epParts.innerHTML = PARTS.map(p => {
+    const g = state.design.geometries[p];
+    if (!g || !g.boundingBox) return '';
+    const s = new THREE.Vector3(); g.boundingBox.getSize(s);
+    return `<li>${EP_PART_NAME[p]}: ${s.x.toFixed(0)} × ${s.y.toFixed(0)} × ${s.z.toFixed(0)} mm</li>`;
+  }).join('');
 }
 
 async function doExport() {
@@ -519,6 +696,7 @@ async function handleFile(file) {
       toast('Unsupported file type: .' + ext);
       return;
     }
+    state.targetWidth = null;
     refitOnRebuild = true;
     rebuild();
   } catch (err) {
@@ -541,30 +719,90 @@ function scheduleRebuild(refit = false) {
 
 els.textInput.addEventListener('input', () => {
   state.text = els.textInput.value;
+  state.targetWidth = null; // new words get their natural width first
   if (state.source.kind !== 'text') {
     state.source = { kind: 'text' };
     els.sourceLabel.textContent = 'Source: typed text';
   }
   scheduleRebuild(true);
 });
-els.heightRange.addEventListener('input', () => {
-  state.height = +els.heightRange.value;
-  els.heightOut.textContent = `${state.height} mm`;
-  document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', +b.dataset.height === state.height));
+
+/* --- Step 2 · Size: height, overall width, depth (sliders + typing) --- */
+function setHeight(v) {
+  state.height = v;
+  els.heightRange.value = v;
+  els.heightNum.value = v;
+  els.heightOut.textContent = `${v} mm`;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', +b.dataset.height === v));
+  state.targetWidth = null; // a height change resets the width override
   if (state.source.kind === 'shapes' && state.shapes) {
     state.shapes = normalizeShapesToHeight(state.shapes, state.height);
   }
   scheduleRebuild(true);
+}
+els.heightRange.addEventListener('input', () => setHeight(+els.heightRange.value));
+els.heightNum.addEventListener('change', () => {
+  const v = parseFloat(els.heightNum.value);
+  if (v >= 20 && v <= 1000) setHeight(v); else els.heightNum.value = state.height;
 });
 document.querySelectorAll('.preset-btn').forEach(btn => btn.addEventListener('click', () => {
   els.heightRange.value = btn.dataset.height;
   els.heightRange.dispatchEvent(new Event('input'));
 }));
-els.depthRange.addEventListener('input', () => {
-  state.depth = +els.depthRange.value;
-  els.depthOut.textContent = `${state.depth} mm`;
+
+function setDepth(v) {
+  state.depth = v;
+  els.depthRange.value = v;
+  els.depthNum.value = v;
+  els.depthOut.textContent = `${v} mm`;
   applyExplode();
   scheduleRebuild();
+}
+els.depthRange.addEventListener('input', () => setDepth(+els.depthRange.value));
+els.depthNum.addEventListener('change', () => {
+  const v = parseFloat(els.depthNum.value);
+  if (v >= 5 && v <= 500) setDepth(v); else els.depthNum.value = state.depth;
+});
+
+function syncWidthUI() {
+  const nat = state.naturalWidth;
+  const dis = !nat || state.source.kind === 'mesh';
+  els.widthRange.disabled = dis;
+  els.widthNum.disabled = dis;
+  els.widthReset.disabled = dis;
+  if (dis) { els.widthOut.textContent = '—'; return; }
+  const target = state.targetWidth || nat;
+  els.widthRange.min = Math.max(10, Math.floor(nat * 0.4));
+  els.widthRange.max = Math.ceil(nat * 2.5);
+  if (document.activeElement !== els.widthRange) els.widthRange.value = Math.round(target);
+  if (document.activeElement !== els.widthNum) els.widthNum.value = Math.round(target);
+  els.widthOut.textContent = `${Math.round(target)} mm · ${Math.round(target / nat * 100)}%`;
+}
+function widthOutLive(v) {
+  if (state.naturalWidth) {
+    els.widthOut.textContent = `${Math.round(v)} mm · ${Math.round(v / state.naturalWidth * 100)}%`;
+  }
+}
+els.widthRange.addEventListener('input', () => {
+  state.targetWidth = +els.widthRange.value;
+  els.widthNum.value = els.widthRange.value;
+  widthOutLive(state.targetWidth);
+  scheduleRebuild();
+});
+els.widthRange.addEventListener('change', () => { refitOnRebuild = true; rebuild(); });
+els.widthNum.addEventListener('input', () => {
+  const v = parseFloat(els.widthNum.value);
+  if (v >= 10) { state.targetWidth = v; widthOutLive(v); scheduleRebuild(); }
+});
+els.widthNum.addEventListener('change', () => {
+  const v = parseFloat(els.widthNum.value);
+  if (v >= 10) { state.targetWidth = v; refitOnRebuild = true; rebuild(); }
+  else syncWidthUI();
+});
+els.widthReset.addEventListener('click', () => {
+  state.targetWidth = null;
+  refitOnRebuild = true;
+  rebuild();
 });
 const libFontLoading = new Set();
 async function ensureLibFont(value) {
@@ -585,6 +823,7 @@ async function ensureLibFont(value) {
 }
 els.fontSelect.addEventListener('change', async () => {
   await ensureLibFont(els.fontSelect.value);
+  state.targetWidth = null; // a new font gets its natural width first
   scheduleRebuild(true);
 });
 
@@ -600,7 +839,7 @@ bindExpert('wallRange', 'wallOut', v => `${v.toFixed(1)} mm`, v => state.wall = 
 bindExpert('baseRange', 'baseOut', v => `${v} mm`, v => state.baseT = v);
 bindExpert('faceRange', 'faceOut', v => `${v} mm`, v => state.faceT = v);
 bindExpert('tolRange', 'tolOut', v => `${v.toFixed(2)} mm`, v => state.tolerance = v);
-bindExpert('spacingRange', 'spacingOut', v => `${v} mm`, v => state.spacing = v);
+bindExpert('spacingRange', 'spacingOut', v => `${v} mm`, v => { state.spacing = v; state.targetWidth = null; });
 
 els.colorShell.addEventListener('input', () => { state.colors.shell = els.colorShell.value; scheduleRebuild(); });
 els.colorBase.addEventListener('input', () => { state.colors.base = els.colorBase.value; scheduleRebuild(); });
@@ -620,17 +859,55 @@ els.themeSelect.addEventListener('change', () => {
   document.documentElement.dataset.theme = els.themeSelect.value;
   applyViewportBg(THEME_BG[els.themeSelect.value] || THEME_BG.dark);
 });
-document.querySelectorAll('.target-btn').forEach(btn => btn.addEventListener('click', () => {
-  document.querySelectorAll('.target-btn').forEach(b => b.classList.toggle('active', b === btn));
-  state.target = btn.dataset.target;
+/* --- Step 3 · Fabrication target: switching is deliberately loud ---
+   the banner restates what the mode does, the viewport presentation
+   changes (Laser = flat sheet view face-on, Hybrid = 3D letters plus
+   the sheet-layout card, Printer = 3D view), the export button names
+   the action, and the affected cards flash so the eye catches it. */
+const TARGET_INFO = {
+  printer: {
+    banner: '3D Printer — hollow channel letters you print in 3D. Exports a 3MF model with the shell, back base and diffuser in your colours.',
+    flash: 'exportCard'
+  },
+  laser: {
+    banner: 'Laser / CNC — flat parts cut from sheet. Exports DXF/SVG outlines.',
+    flash: 'sheetCard'
+  },
+  hybrid: {
+    banner: 'Hybrid — 3D-printed channel shells with laser-cut flat fronts. Exports the 3MF model plus the sheet layout for the fronts.',
+    flash: 'sheetCard'
+  }
+};
+function flashCard(el) {
+  if (!el) return;
+  el.classList.remove('flash');
+  void el.offsetWidth; // restart the animation on repeat clicks
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 950);
+}
+function applyGroupVisibility() {
+  signGroup.visible = state.target !== 'laser';
+  sheetGroup.visible = state.target === 'laser';
+}
+function setTarget(t) {
+  state.target = t;
+  document.querySelectorAll('.target-btn').forEach(b => b.classList.toggle('active', b.dataset.target === t));
+  els.targetBanner.textContent = TARGET_INFO[t].banner;
   // Laser work is 2D: default the export to DXF (SVG stays one click
   // away). Hybrid keeps the printer behaviour and format choice.
-  if (state.target === 'laser') els.exportFormat.value = 'dxf';
+  if (t === 'laser') els.exportFormat.value = 'dxf';
   updateFormatWarning();
-  applyVisibility();
+  updateExportButton();
   updateNesting();
+  applyGroupVisibility();
+  applyVisibility();
+  if (t === 'laser') setPov('front'); else frameCamera();
   updateBom(state.lastBom);
-}));
+  flashCard(els[TARGET_INFO[t].flash]);
+  flashCard(els.exportCard);
+  flashCard(els.targetBanner);
+}
+document.querySelectorAll('.target-btn').forEach(btn => btn.addEventListener('click', () => setTarget(btn.dataset.target)));
 
 document.querySelectorAll('#partChecks input').forEach(cb => cb.addEventListener('change', () => {
   state.visible[cb.dataset.part] = cb.checked;
@@ -764,7 +1041,11 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeColorPop(); });
 
-els.exportFormat.addEventListener('change', updateFormatWarning);
+els.exportFormat.addEventListener('change', () => {
+  updateFormatWarning();
+  updateExportButton();
+  updateExportPreview();
+});
 els.exportBtn.addEventListener('click', doExport);
 document.querySelectorAll('[data-part-export]').forEach(btn => btn.addEventListener('click', () => {
   if (!state.design) { toast('Nothing to export yet.'); return; }
@@ -806,6 +1087,24 @@ els.dropzone.addEventListener('drop', e => {
   if (f) handleFile(f);
 });
 
+/* ------------------------------------------------------------------ */
+/* Quick-start help overlay — auto-shown on the first visit only       */
+/* ------------------------------------------------------------------ */
+
+function openHelp() { els.helpOverlay.hidden = false; }
+function closeHelp() { els.helpOverlay.hidden = true; }
+els.helpBtn.addEventListener('click', openHelp);
+els.helpClose.addEventListener('click', closeHelp);
+els.helpStart.addEventListener('click', closeHelp);
+els.helpOverlay.addEventListener('pointerdown', e => { if (e.target === els.helpOverlay) closeHelp(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeHelp(); });
+try {
+  if (!window.localStorage.getItem('os3d-help-seen')) {
+    window.localStorage.setItem('os3d-help-seen', '1');
+    openHelp();
+  }
+} catch { /* storage unavailable (private mode): just skip the auto-show */ }
+
 /* Install prompt */
 let deferredInstall = null;
 window.addEventListener('beforeinstallprompt', e => {
@@ -831,6 +1130,8 @@ if ('serviceWorker' in navigator) {
 /* Boot */
 resize();
 updateFormatWarning();
+updateExportButton();
+updateExportPreview();
 syncAllColorTriggers();
 loadDefaultFont();
 animate();

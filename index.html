@@ -31,12 +31,6 @@
     </div>
   </div>
 
-  <div class="target-selector" role="group" aria-label="Fabrication target">
-    <button class="target-btn active" data-target="printer" title="Hollow channel shells, snap-fit back bases and front diffusers for FDM/resin printing">🖨️ 3D Printer</button>
-    <button class="target-btn" data-target="laser" title="Flat sheet cutouts (acrylic, PVC, ACM) with 2D nesting layout">✂️ Laser / CNC</button>
-    <button class="target-btn" data-target="hybrid" title="3D-printed channel walls with laser-cut acrylic fronts">🧩 Hybrid</button>
-  </div>
-
   <div class="topbar-actions">
     <label class="mode-toggle" title="Beginner keeps it simple. Expert unlocks fabrication tolerances and per-part exports.">
       <span>Beginner</span>
@@ -44,11 +38,12 @@
       <span class="switch"></span>
       <span>Expert</span>
     </label>
-    <select id="themeSelect" title="UI theme">
+    <select id="themeSelect" title="UI theme — also re-skins the 3D viewport">
       <option value="dark">Dark Studio</option>
       <option value="light">Light Daylight</option>
       <option value="blueprint">CAD Blueprint</option>
     </select>
+    <button id="helpBtn" class="btn" title="Open the quick-start guide">? Help</button>
     <button id="installBtn" class="btn accent" hidden>⬇ Install App</button>
   </div>
 </header>
@@ -56,27 +51,15 @@
 <div class="layout">
   <aside class="panel">
     <section class="card">
-      <h2>1 · Your sign</h2>
+      <h2>Step 1 · Text &amp; Font</h2>
+      <p class="step-hint">Type the words for your sign and choose a font — or drop in your own artwork or font file below.</p>
       <label class="field">
         <span>Text</span>
-        <input type="text" id="textInput" value="OPEN" maxlength="24" autocomplete="off">
-      </label>
-      <div class="preset-row" role="group" aria-label="Sign size presets">
-        <button class="preset-btn" data-height="80">Desk · 80&nbsp;mm</button>
-        <button class="preset-btn active" data-height="150">Wall · 150&nbsp;mm</button>
-        <button class="preset-btn" data-height="250">Shop · 250&nbsp;mm</button>
-      </div>
-      <label class="field">
-        <span>Letter height <output id="heightOut">150 mm</output></span>
-        <input type="range" id="heightRange" min="40" max="400" step="5" value="150">
-      </label>
-      <label class="field">
-        <span>Channel depth <output id="depthOut">60 mm</output></span>
-        <input type="range" id="depthRange" min="15" max="150" step="1" value="60">
+        <input type="text" id="textInput" value="OPEN" maxlength="24" autocomplete="off" title="The words on your sign">
       </label>
       <label class="field">
         <span>Font</span>
-        <select id="fontSelect">
+        <select id="fontSelect" title="Sign font — heavy display fonts print best as channel letters">
           <option value="default">Bundled Bold (Helvetiker)</option>
           <optgroup label="Bundled sign fonts">
             <option value="lib:Anton-Regular.ttf">Anton — condensed heavy</option>
@@ -90,7 +73,7 @@
           </optgroup>
         </select>
       </label>
-      <div id="dropzone" class="dropzone" tabindex="0">
+      <div id="dropzone" class="dropzone" tabindex="0" title="Import artwork (.SVG, .DXF, .3MF, .STL, .STEP) or a font (.TTF, .OTF, .WOFF)">
         <p><strong>Drop a file</strong> or click to browse</p>
         <p class="hint">.SVG · .DXF · .3MF · .STL · .STEP/.STP artwork, or a .TTF/.OTF/.WOFF font</p>
         <input type="file" id="fileInput" hidden accept=".svg,.dxf,.3mf,.stl,.step,.stp,.ttf,.otf,.woff">
@@ -98,8 +81,89 @@
       <p id="sourceLabel" class="status-line">Source: typed text</p>
     </section>
 
+    <section class="card">
+      <h2>Step 2 · Size</h2>
+      <p class="step-hint">All sizes in millimetres. Width stretches the letters sideways — 100% is the font's natural width.</p>
+      <div class="preset-row" role="group" aria-label="Sign size presets">
+        <button class="preset-btn" data-height="80" title="Desk sign — 80 mm letters">Desk · 80&nbsp;mm</button>
+        <button class="preset-btn active" data-height="150" title="Wall sign — 150 mm letters">Wall · 150&nbsp;mm</button>
+        <button class="preset-btn" data-height="250" title="Shop sign — 250 mm letters">Shop · 250&nbsp;mm</button>
+      </div>
+      <label class="field">
+        <span>Letter height <output id="heightOut">150 mm</output></span>
+        <div class="range-num">
+          <input type="range" id="heightRange" min="40" max="400" step="5" value="150" title="Letter height (cap height) in mm">
+          <input type="number" id="heightNum" value="150" min="40" max="400" step="5" title="Type a letter height in mm">
+        </div>
+      </label>
+      <label class="field">
+        <span>Sign width <output id="widthOut">—</output></span>
+        <div class="range-num">
+          <input type="range" id="widthRange" min="100" max="1500" step="1" value="531" title="Overall sign width in mm — stretches the letters sideways">
+          <input type="number" id="widthNum" value="531" min="10" step="1" title="Type an overall sign width in mm">
+        </div>
+      </label>
+      <button type="button" id="widthReset" class="btn small" title="Back to the font's natural width (100%)">⟲ Natural width</button>
+      <label class="field" style="margin-top:10px">
+        <span>Channel depth <output id="depthOut">60 mm</output></span>
+        <div class="range-num">
+          <input type="range" id="depthRange" min="15" max="150" step="1" value="60" title="How deep the channel letters are, front to back, in mm">
+          <input type="number" id="depthNum" value="60" min="15" max="150" step="1" title="Type a channel depth in mm">
+        </div>
+      </label>
+    </section>
+
+    <section class="card" id="targetCard">
+      <h2>Step 3 · Fabrication target</h2>
+      <p class="step-hint">How the sign gets made. The 3D view and the export change with your choice.</p>
+      <div class="target-selector" role="group" aria-label="Fabrication target">
+        <button class="target-btn active" data-target="printer" title="Hollow channel shells, snap-fit back bases and front diffusers for FDM/resin printing">🖨️ 3D Printer</button>
+        <button class="target-btn" data-target="laser" title="Flat sheet cutouts (acrylic, PVC, ACM) with 2D nesting layout">✂️ Laser / CNC</button>
+        <button class="target-btn" data-target="hybrid" title="3D-printed channel walls with laser-cut acrylic fronts">🧩 Hybrid</button>
+      </div>
+      <p id="targetBanner" class="target-banner">3D Printer — hollow channel letters you print in 3D. Exports a 3MF model with the shell, back base and diffuser in your colours.</p>
+    </section>
+
+    <section class="card" hidden id="sheetCard">
+      <h2>Sheet layout (Laser / CNC)</h2>
+      <div class="sheet-inputs">
+        <label class="field"><span>Sheet width (mm)</span><input type="number" id="sheetW" value="600" min="50" step="10" title="Width of your sheet material"></label>
+        <label class="field"><span>Sheet height (mm)</span><input type="number" id="sheetH" value="400" min="50" step="10" title="Height of your sheet material"></label>
+        <label class="field"><span>Part gap (mm)</span><input type="number" id="sheetGap" value="6" min="0" step="1" title="Minimum spacing between parts on the sheet"></label>
+      </div>
+      <div id="nestingPreview" class="nesting-preview"></div>
+      <p class="hint" id="nestingInfo"></p>
+    </section>
+
+    <section class="card">
+      <h2>Step 4 · Colours &amp; LED</h2>
+      <p class="step-hint">Part colours, the LED glow colour, and which parts you see in the preview.</p>
+      <div class="color-grid">
+        <div class="color-field"><span>Shell</span><button type="button" class="color-trigger" data-color-input="colorShell" data-color-title="Shell colour" aria-label="Choose shell colour" title="Colour of the channel letter walls"><span class="color-chip"></span><span class="color-hex">#2f6fed</span></button><input type="color" id="colorShell" value="#2f6fed" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
+        <div class="color-field"><span>Back base</span><button type="button" class="color-trigger" data-color-input="colorBase" data-color-title="Back base colour" aria-label="Choose back base colour" title="Colour of the back plate"><span class="color-chip"></span><span class="color-hex">#39424f</span></button><input type="color" id="colorBase" value="#39424f" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
+        <div class="color-field"><span>Diffuser</span><button type="button" class="color-trigger" data-color-input="colorFace" data-color-title="Diffuser face colour" aria-label="Choose diffuser face colour" title="Colour of the front face that the light shines through"><span class="color-chip"></span><span class="color-hex">#f5f7fa</span></button><input type="color" id="colorFace" value="#f5f7fa" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
+      </div>
+      <div class="field"><span>LED colour</span>
+        <button type="button" class="color-trigger" data-color-input="ledColor" data-color-title="LED colour" aria-label="Choose LED colour" title="Colour of the LED light glowing through the face"><span class="color-chip"></span><span class="color-hex">#ffd9a0</span></button>
+        <input type="color" id="ledColor" value="#ffd9a0" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
+      <label class="field"><span>LED glow <output id="ledOut">70%</output></span>
+        <input type="range" id="ledRange" min="0" max="1" step="0.05" value="0.7" title="How strongly the face glows in the preview"></label>
+      <div class="check-col" id="partChecks">
+        <label title="Show or hide the channel letter walls"><input type="checkbox" data-part="shell" checked> Channel shell</label>
+        <label title="Show or hide the back plate"><input type="checkbox" data-part="base" checked> Back base</label>
+        <label title="Show or hide the front diffuser face"><input type="checkbox" data-part="face" checked> Diffuser face</label>
+      </div>
+      <label class="field"><span>Exploded view (Z)</span>
+        <input type="range" id="explodeRange" min="0" max="1" step="0.01" value="0" title="Pull the parts apart along Z to see how the sign assembles"></label>
+      <div class="check-row">
+        <label title="Show the ground grid in the 3D view"><input type="checkbox" id="gridToggle" checked> Grid</label>
+        <label title="Show the X/Y/Z axes in the 3D view"><input type="checkbox" id="axesToggle"> Axes</label>
+      </div>
+    </section>
+
     <section class="card expert-only" hidden>
-      <h2>2 · Fabrication (Expert)</h2>
+      <h2>Fabrication (Expert)</h2>
+      <p class="step-hint">Fine fabrication settings: wall thickness, part thicknesses, snap-fit gap and letter spacing.</p>
       <label class="field"><span>Wall thickness <output id="wallOut">2.4 mm</output></span>
         <input type="range" id="wallRange" min="1.2" max="6" step="0.2" value="2.4"></label>
       <label class="field"><span>Back base thickness <output id="baseOut">3 mm</output></span>
@@ -110,48 +174,13 @@
         <input type="range" id="tolRange" min="0" max="0.6" step="0.05" value="0.3"></label>
       <label class="field"><span>Letter spacing <output id="spacingOut">0 mm</output></span>
         <input type="range" id="spacingRange" min="-5" max="40" step="1" value="0"></label>
-      <div class="color-grid">
-        <div class="color-field"><span>Shell</span><button type="button" class="color-trigger" data-color-input="colorShell" data-color-title="Shell colour" aria-label="Choose shell colour"><span class="color-chip"></span><span class="color-hex">#2f6fed</span></button><input type="color" id="colorShell" value="#2f6fed" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
-        <div class="color-field"><span>Back base</span><button type="button" class="color-trigger" data-color-input="colorBase" data-color-title="Back base colour" aria-label="Choose back base colour"><span class="color-chip"></span><span class="color-hex">#39424f</span></button><input type="color" id="colorBase" value="#39424f" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
-        <div class="color-field"><span>Diffuser</span><button type="button" class="color-trigger" data-color-input="colorFace" data-color-title="Diffuser face colour" aria-label="Choose diffuser face colour"><span class="color-chip"></span><span class="color-hex">#f5f7fa</span></button><input type="color" id="colorFace" value="#f5f7fa" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
-      </div>
-      <div class="check-row">
-        <label><input type="checkbox" id="gridToggle" checked> Grid</label>
-        <label><input type="checkbox" id="axesToggle"> Axes</label>
-      </div>
     </section>
 
-    <section class="card">
-      <h2>3 · Assembly</h2>
-      <div class="check-col" id="partChecks">
-        <label><input type="checkbox" data-part="shell" checked> Channel shell</label>
-        <label><input type="checkbox" data-part="base" checked> Back base</label>
-        <label><input type="checkbox" data-part="face" checked> Diffuser face</label>
-      </div>
-      <label class="field"><span>Exploded view (Z)</span>
-        <input type="range" id="explodeRange" min="0" max="1" step="0.01" value="0"></label>
-      <div class="field"><span>LED colour</span>
-        <button type="button" class="color-trigger" data-color-input="ledColor" data-color-title="LED colour" aria-label="Choose LED colour"><span class="color-chip"></span><span class="color-hex">#ffd9a0</span></button>
-        <input type="color" id="ledColor" value="#ffd9a0" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
-      <label class="field"><span>LED glow <output id="ledOut">70%</output></span>
-        <input type="range" id="ledRange" min="0" max="1" step="0.05" value="0.7"></label>
-    </section>
-
-    <section class="card" hidden id="sheetCard">
-      <h2>Sheet layout (Laser / CNC)</h2>
-      <div class="sheet-inputs">
-        <label class="field"><span>Sheet width (mm)</span><input type="number" id="sheetW" value="600" min="50" step="10"></label>
-        <label class="field"><span>Sheet height (mm)</span><input type="number" id="sheetH" value="400" min="50" step="10"></label>
-        <label class="field"><span>Part gap (mm)</span><input type="number" id="sheetGap" value="6" min="0" step="1"></label>
-      </div>
-      <div id="nestingPreview" class="nesting-preview"></div>
-      <p class="hint" id="nestingInfo"></p>
-    </section>
-
-    <section class="card">
-      <h2>4 · Export</h2>
+    <section class="card" id="exportCard">
+      <h2>Step 5 · Export</h2>
+      <p class="step-hint">Check the preview — it shows exactly what the exported file contains — then export.</p>
       <label class="field"><span>Format</span>
-        <select id="exportFormat">
+        <select id="exportFormat" title="File format for the export">
           <option value="3mf">.3MF — full colour, multi-part (recommended)</option>
           <option value="stl">.STL — binary, geometry only</option>
           <option value="dxf">.DXF — R12-style, laser / CNC</option>
@@ -161,7 +190,13 @@
         </select>
       </label>
       <div id="formatWarning" class="warning" hidden></div>
-      <button id="exportBtn" class="btn accent big">Export sign</button>
+      <div class="export-preview" id="exportPreview">
+        <div class="ep-head"><span>Export preview</span><span id="epDims" class="ep-dims"></span></div>
+        <div id="epOutline" class="ep-outline"></div>
+        <ul class="ep-parts" id="epParts"></ul>
+        <p class="ep-note" id="epNote"></p>
+      </div>
+      <button id="exportBtn" class="btn accent big" title="Download the file for the selected format">Export 3MF — 3D print</button>
       <div class="per-part expert-only" hidden>
         <p class="hint">Per-part export (Expert):</p>
         <div class="btn-row">
@@ -189,11 +224,11 @@
   <main class="stage">
     <div class="stage-toolbar">
       <div class="pov-group" role="group" aria-label="Camera point of view">
-        <button class="btn small" data-pov="iso">Iso</button>
-        <button class="btn small" data-pov="front">Front</button>
-        <button class="btn small" data-pov="back">Back</button>
-        <button class="btn small" data-pov="top">Top</button>
-        <button class="btn small" data-pov="side">Side</button>
+        <button class="btn small" data-pov="iso" title="Camera: three-quarter view">Iso</button>
+        <button class="btn small" data-pov="front" title="Camera: straight-on front view">Front</button>
+        <button class="btn small" data-pov="back" title="Camera: view from behind the sign">Back</button>
+        <button class="btn small" data-pov="top" title="Camera: view from above">Top</button>
+        <button class="btn small" data-pov="side" title="Camera: view from the side">Side</button>
       </div>
       <div class="bg-group" aria-label="Viewport background">
         <span class="bg-label">Background</span>
@@ -208,6 +243,21 @@
     <div id="viewport"></div>
     <p class="stage-hint">Drag to orbit · scroll or pinch to zoom · right-drag to pan</p>
   </main>
+</div>
+
+<div id="helpOverlay" class="help-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+  <div class="help-box">
+    <div class="help-head"><h2 id="helpTitle">Quick start</h2><button type="button" id="helpClose" class="btn small">✕ Close</button></div>
+    <ol class="help-steps">
+      <li><strong>Type your text &amp; pick a font</strong> — Step 1. Or drop in your own artwork or font file.</li>
+      <li><strong>Set the size</strong> — Step 2. Letter height, overall sign width and channel depth, all in millimetres.</li>
+      <li><strong>Choose how it's made</strong> — Step 3. 3D Printer for channel letters, Laser / CNC for flat sheet cutouts, Hybrid for both.</li>
+      <li><strong>Pick colours &amp; the LED glow</strong> — Step 4. Shell, back base and face colours.</li>
+      <li><strong>Check the preview &amp; export</strong> — Step 5. The export preview shows exactly what the file contains, then hit Export.</li>
+    </ol>
+    <p class="hint">Tip: drag in the 3D view to orbit. The Expert switch (top right) unlocks wall thickness, tolerances and per-part exports. Open this guide any time with the ? Help button.</p>
+    <button type="button" id="helpStart" class="btn accent big">Start designing</button>
+  </div>
 </div>
 
 <div id="colorPop" class="color-pop" hidden role="dialog" aria-label="Choose colour">
