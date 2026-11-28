@@ -20,7 +20,74 @@ export function signedArea(pts) {
   return a / 2;
 }
 
-function pointInPolygon(pt, poly) {
+/**
+ * Remove consecutive duplicate points and a duplicated closing point
+ * (font paths and many DXF/SVG sources repeat the first point at the
+ * end). A duplicated point creates a zero-length contour edge, which
+ * makes ExtrudeGeometry emit a doubled, non-manifold wall seam.
+ */
+export function cleanContour(pts) {
+  const out = [];
+  for (const p of pts) {
+    if (!out.length || out[out.length - 1].distanceToSquared(p) > 1e-12) out.push(p);
+  }
+  while (out.length > 1 && out[0].distanceToSquared(out[out.length - 1]) <= 1e-12) out.pop();
+  return out;
+}
+
+function orientSign(a, b, c) {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+function segmentsProperlyCross(p1, p2, p3, p4) {
+  const d1 = orientSign(p3, p4, p1), d2 = orientSign(p3, p4, p2);
+  const d3 = orientSign(p1, p2, p3), d4 = orientSign(p1, p2, p4);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+/**
+ * True when the closed polygon does not cross itself. Miter offsets of
+ * thin strokes can loop back over themselves while keeping a positive
+ * signed area, so area checks alone cannot detect the failure.
+ */
+export function isSimplePolygon(pts) {
+  const n = pts.length;
+  if (n < 3) return false;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue; // wrap-around neighbours
+      const c = pts[j], d = pts[(j + 1) % n];
+      if (segmentsProperlyCross(a, b, c, d)) return false;
+    }
+  }
+  return true;
+}
+
+/** True when any segment of closed polygon `a` properly crosses one of `b`. */
+export function contoursCross(a, b) {
+  for (let i = 0; i < a.length; i++) {
+    const a1 = a[i], a2 = a[(i + 1) % a.length];
+    for (let j = 0; j < b.length; j++) {
+      if (segmentsProperlyCross(a1, a2, b[j], b[(j + 1) % b.length])) return true;
+    }
+  }
+  return false;
+}
+
+function bboxOf(pts) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, minY, maxX, maxY };
+}
+function bboxInside(inner, outer, eps = 0.05) {
+  return inner.minX >= outer.minX - eps && inner.maxX <= outer.maxX + eps &&
+         inner.minY >= outer.minY - eps && inner.maxY <= outer.maxY + eps;
+}
+
+export function pointInPolygon(pt, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
@@ -145,31 +212,68 @@ export function layoutText(text, size, spacing, charShapes, advanceOf) {
 }
 
 /** Adapter for an opentype.js Font object. */
+/**
+ * Cap height of an opentype.js font, in font units. "Letter height"
+ * in sign making means cap height, so adapters scale by it: without
+ * this, an uploaded font's em size is used raw and a 150 mm letter
+ * comes out at capHeight/unitsPerEm of that (e.g. 109 mm for
+ * DejaVu Sans Bold) — a sign ~27% smaller than ordered.
+ */
+function opentypeCapHeight(font) {
+  if (typeof font.getCapHeight === 'function') {
+    const v = font.getCapHeight();
+    if (v > 0) return v;
+  }
+  const os2 = font.tables && font.tables.os2;
+  if (os2 && os2.sCapHeight > 0) return os2.sCapHeight;
+  const glyph = font.charToGlyph('H');
+  if (glyph) {
+    const bb = glyph.getPath(0, 0, font.unitsPerEm).getBoundingBox();
+    if (bb.y2 > bb.y1) return bb.y2 - bb.y1;
+  }
+  return font.unitsPerEm * 0.7;
+}
+
 export function opentypeAdapter(font) {
+  const capH = opentypeCapHeight(font);
   return {
     charShapes(ch, size) {
       const glyph = font.charToGlyph(ch);
       if (!glyph || glyph.index === 0) return [];
-      return contoursToShapes(opentypePathToContours(glyph.getPath(0, 0, size)));
+      return contoursToShapes(opentypePathToContours(glyph.getPath(0, 0, size * font.unitsPerEm / capH)));
     },
     advanceOf(ch, size) {
       const glyph = font.charToGlyph(ch);
-      const scale = size / font.unitsPerEm;
-      return glyph && glyph.advanceWidth ? glyph.advanceWidth * scale : size * 0.5;
+      return glyph && glyph.advanceWidth ? glyph.advanceWidth * size / capH : size * 0.5;
     }
   };
 }
 
 /** Adapter for a three.js FontLoader font (typeface.json). */
 export function typefaceAdapter(font) {
-  const scale = size => size / font.data.resolution;
+  const res = font.data.resolution;
+  // Measure the raw cap height ('H' span at scale 1) so `size` means
+  // cap height exactly, matching the opentype adapter. Helvetiker's
+  // caps are 101.3% of its 1000-unit grid, so unscaled output ran
+  // ~1.3% oversize.
+  let capRaw = res;
+  try {
+    const h = font.generateShapes('H', res);
+    if (h.length) {
+      const pts = h[0].extractPoints(4).shape;
+      const ys = pts.map(p => p.y);
+      const span = Math.max(...ys) - Math.min(...ys);
+      if (span > 0) capRaw = span;
+    }
+  } catch { /* keep capRaw = res */ }
+  const eff = size => size * res / capRaw;
   return {
     charShapes(ch, size) {
-      return font.generateShapes(ch, size);
+      return font.generateShapes(ch, eff(size));
     },
     advanceOf(ch, size) {
       const g = font.data.glyphs[ch] || font.data.glyphs['?'];
-      return g ? g.ha * scale(size) : size * 0.5;
+      return g ? g.ha * eff(size) / res : size * 0.5;
     }
   };
 }
@@ -187,6 +291,24 @@ function extrude(shape, depth, z) {
 }
 
 /**
+ * Extrude and verify: the mesh volume must match the analytic
+ * cross-section area x depth. Earcut absorbs small offset defects
+ * silently, but when an offset contour is badly self-intersecting the
+ * triangulated area drifts far from the polygon area — that drift is
+ * the reliable signal that the part would be wrong. Returns null (and
+ * disposes the geometry) when verification fails.
+ */
+function extrudeChecked(shape, depth, z, expectedArea) {
+  const geo = extrude(shape, depth, z);
+  const expected = expectedArea * depth;
+  if (!(expected > 0) || Math.abs(geometryVolumeMm3(geo) - expected) / expected > 0.05) {
+    geo.dispose();
+    return null;
+  }
+  return geo;
+}
+
+/**
  * Build the three sign parts from outline shapes.
  * opts: { depth, wall, baseT, faceT, tolerance }
  * Returns { geometries: {shell, base, face}, contours, perimeter, bounds }
@@ -199,9 +321,14 @@ export function buildParts(shapes, opts) {
   let perimeter = 0;
 
   for (const shape of shapes) {
-    const { shape: outer, holes } = shape.extractPoints(6);
+    const raw = shape.extractPoints(6);
+    const outer = cleanContour(raw.shape);
+    const holes = raw.holes.map(cleanContour).filter(h => h.length >= 3);
+    if (outer.length < 3) continue;
     contours.push({ outer, holes });
     perimeter += contourLength(outer);
+    const outerArea = Math.abs(signedArea(outer));
+    const outerBox = bboxOf(outer);
 
     // Back base: the full solid outline (with its counter holes).
     const baseShape = new THREE.Shape(outer);
@@ -210,35 +337,87 @@ export function buildParts(shapes, opts) {
 
     // Channel shell: outer ring (outer minus inner offset) plus a ring
     // around every counter (letter hole), so the channel is truly hollow.
+    // An offset contour is only trusted when it stays strictly inside
+    // the outline (smaller area, contained bbox, no crossings) AND the
+    // extruded ring's measured volume matches its analytic area: a
+    // miter offset of a too-thin stroke can collapse or loop, which
+    // would otherwise extrude into a bloated, broken wall.
     const inner = offsetPolygon(outer, -wall);
-    if (inner.length >= 3 && signedArea(inner) > 0.5) {
+    const innerArea = Math.abs(signedArea(inner));
+    let ringGeo = null;
+    // The 8% floor rejects sliver channels: when the offset residue is
+    // a tiny fraction of the letter, it is numerical noise around a
+    // collapsed stroke, not a usable light channel.
+    if (inner.length >= 3 && innerArea > Math.max(0.5, 0.08 * outerArea) && innerArea < outerArea &&
+        bboxInside(bboxOf(inner), outerBox) && !contoursCross(inner, outer) &&
+        pointInPolygon(inner[0], outer)) {
       const ring = new THREE.Shape(outer);
       ring.holes.push(new THREE.Path(inner));
-      shellGeos.push(extrude(ring, depth, baseT));
-    } else {
-      // Stroke too thin to hollow at this wall thickness: solid wall block.
-      shellGeos.push(extrude(baseShape, depth, baseT));
+      ringGeo = extrudeChecked(ring, depth, baseT, outerArea - innerArea);
     }
-    for (const h of holes) {
-      const grown = offsetPolygon(h, wall);
-      if (grown.length >= 3) {
-        const ring = new THREE.Shape(grown);
-        ring.holes.push(new THREE.Path(h));
-        shellGeos.push(extrude(ring, depth, baseT));
+    if (ringGeo) {
+      shellGeos.push(ringGeo);
+      for (const h of holes) {
+        // Wall ring around the counter. The grown contour must stay in
+        // the counter's share of the channel region: inside the inner
+        // boundary, around the counter, never crossing either contour
+        // (crossing or engulfing merges the two walls and blocks the
+        // channel). Retry with thinner walls; if no ring verifies,
+        // plug the counter solid (the base and face still cut the
+        // opening, so the letter keeps its silhouette).
+        const holeArea = Math.abs(signedArea(h));
+        let counterGeo = null;
+        for (const w of [wall, wall / 2, wall / 4]) {
+          const grown = offsetPolygon(h, w);
+          const grownArea = Math.abs(signedArea(grown));
+          if (grown.length >= 3 && grownArea > holeArea && isSimplePolygon(grown) &&
+              bboxInside(bboxOf(grown), outerBox) &&
+              !contoursCross(grown, outer) && !contoursCross(grown, inner) &&
+              pointInPolygon(grown[0], inner) && pointInPolygon(h[0], grown)) {
+            const ring2 = new THREE.Shape(grown);
+            ring2.holes.push(new THREE.Path(h));
+            counterGeo = extrudeChecked(ring2, depth, baseT, grownArea - holeArea);
+            if (counterGeo) break;
+          }
+        }
+        if (!counterGeo) counterGeo = extrudeChecked(new THREE.Shape(h), depth, baseT, holeArea);
+        if (counterGeo) shellGeos.push(counterGeo);
       }
+    } else {
+      // Stroke too thin to hollow at this wall thickness: solid wall
+      // block. The solid already contains the counter walls, so no
+      // counter rings are added on top of it.
+      shellGeos.push(extrude(baseShape, depth, baseT));
     }
 
     // Diffuser face: outline shrunk by the snap-fit tolerance, sitting
     // inside the channel with its front flush with the shell front.
-    const faceOuter = offsetPolygon(outer, -tolerance);
-    if (faceOuter.length >= 3) {
-      const faceShape = new THREE.Shape(faceOuter);
-      for (const h of holes) {
-        const shrunkHole = offsetPolygon(h, tolerance);
-        if (shrunkHole.length >= 3) faceShape.holes.push(new THREE.Path(shrunkHole));
-      }
-      faceGeos.push(extrude(faceShape, faceT, baseT + depth - faceT));
+    // If a tolerance offset collapses (micro-features), fall back to
+    // the un-offset contour rather than emitting broken geometry.
+    let faceOuter = offsetPolygon(outer, -tolerance);
+    if (faceOuter.length < 3 || Math.abs(signedArea(faceOuter)) >= outerArea) {
+      faceOuter = outer;
     }
+    const faceHoles = [];
+    let faceArea = Math.abs(signedArea(faceOuter));
+    for (const h of holes) {
+      let shrunkHole = offsetPolygon(h, tolerance);
+      if (shrunkHole.length < 3 || Math.abs(signedArea(shrunkHole)) <= Math.abs(signedArea(h))) {
+        shrunkHole = h;
+      }
+      faceHoles.push(shrunkHole);
+      faceArea -= Math.abs(signedArea(shrunkHole));
+    }
+    const faceShape = new THREE.Shape(faceOuter);
+    for (const fh of faceHoles) faceShape.holes.push(new THREE.Path(fh));
+    let faceGeo = extrudeChecked(faceShape, faceT, baseT + depth - faceT, faceArea);
+    if (!faceGeo) {
+      // Zero-tolerance fallback: the exact outline, counters included.
+      const exactShape = new THREE.Shape(outer);
+      for (const h of holes) exactShape.holes.push(new THREE.Path(h));
+      faceGeo = extrude(exactShape, faceT, baseT + depth - faceT);
+    }
+    faceGeos.push(faceGeo);
   }
 
   const merge = list => (list.length ? mergeGeometries(list.map(g => g.index ? g.toNonIndexed() : g), false) : null);
@@ -293,6 +472,10 @@ export function nestContours(contours, sheetW, sheetH, gap) {
   items.sort((a, b) => b.h - a.h);
   let x = gap, y = gap, shelfH = 0, sheets = 1;
   for (const it of items) {
+    // A part larger than the sheet itself can never be cut from it.
+    // Flag it instead of silently placing it hanging off the edge:
+    // the preview and the DXF/SVG exports use these placements.
+    it.overflow = it.w + gap * 2 > sheetW || it.h + gap * 2 > sheetH;
     if (x + it.w + gap > sheetW) { x = gap; y += shelfH + gap; shelfH = 0; }
     if (y + it.h + gap > sheetH) { sheets++; x = gap; y = gap; shelfH = 0; }
     it.x = x; it.y = y;
@@ -303,5 +486,5 @@ export function nestContours(contours, sheetW, sheetH, gap) {
     it.dx = it.x - it.min.x;
     it.dy = it.y - it.min.y;
   }
-  return { items, sheets };
+  return { items, sheets, overflowCount: items.filter(it => it.overflow).length };
 }
