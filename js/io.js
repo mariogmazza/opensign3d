@@ -193,6 +193,29 @@ export function buildStlBlob(geometry) {
   return new Blob([data], { type: 'model/stl' });
 }
 
+/** Nearest AutoCAD Colour Index for a #rrggbb colour (DXF group 62). */
+const ACI_PALETTE = [
+  [1, 255, 0, 0], [2, 255, 255, 0], [3, 0, 255, 0], [4, 0, 255, 255], [5, 0, 0, 255],
+  [6, 255, 0, 255], [7, 255, 255, 255], [8, 128, 128, 128], [9, 192, 192, 192],
+  [10, 255, 0, 0], [20, 255, 127, 0], [30, 255, 170, 0], [40, 255, 255, 0], [50, 170, 255, 0],
+  [60, 0, 255, 0], [70, 0, 255, 127], [80, 0, 255, 255], [90, 0, 170, 255], [100, 0, 0, 255],
+  [110, 127, 0, 255], [120, 255, 0, 255], [130, 255, 0, 127], [150, 0, 127, 255],
+  [170, 0, 255, 170], [190, 127, 255, 0], [210, 255, 127, 127], [230, 200, 200, 200],
+  [250, 51, 51, 51], [251, 80, 80, 80], [252, 105, 105, 105], [253, 150, 150, 150],
+  [254, 215, 215, 215], [255, 255, 255, 255]
+];
+export function hexToAci(hex) {
+  const n = parseInt(String(hex || '#000000').replace('#', ''), 16);
+  if (isNaN(n)) return 7;
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  let best = 7, bestD = Infinity;
+  for (const [aci, pr, pg, pb] of ACI_PALETTE) {
+    const d = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2;
+    if (d < bestD) { bestD = d; best = aci; }
+  }
+  return best;
+}
+
 /** Closed contours -> DXF text (minimal R12-style header, LWPOLYLINE entities). */
 export function buildDxf(contoursWithTransforms) {
   // R12 (AC1009) with legacy POLYLINE/VERTEX entities. LWPOLYLINE
@@ -201,8 +224,8 @@ export function buildDxf(contoursWithTransforms) {
   // the dialect laser/CNC software accepts most widely.
   let out = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '0', 'ENDSEC',
     '0', 'SECTION', '2', 'ENTITIES'];
-  for (const { pts, dx = 0, dy = 0, layer = 'CUT' } of contoursWithTransforms) {
-    out.push('0', 'POLYLINE', '8', layer, '66', '1', '70', '1');
+  for (const { pts, dx = 0, dy = 0, layer = 'CUT', colorHex } of contoursWithTransforms) {
+    out.push('0', 'POLYLINE', '8', layer, ...(colorHex ? ['62', String(hexToAci(colorHex))] : []), '66', '1', '70', '1');
     for (const p of pts) {
       out.push('0', 'VERTEX', '8', layer, '10', (p.x + dx).toFixed(3), '20', (p.y + dy).toFixed(3), '30', '0');
     }
@@ -235,6 +258,7 @@ export function buildSvg(contoursWithTransforms, widthMm, heightMm) {
     }
   }
   if (!isFinite(minX)) { minX = 0; minY = 0; maxX = widthMm; maxY = heightMm; }
+  const stroke = (contoursWithTransforms.find(c => c.colorHex) || {}).colorHex || '#000';
   // Round the frame outward to 0.1mm so no point sits on or outside
   // the edge after the path's own 2-decimal rounding.
   const vbX = Math.floor(minX * 10) / 10;
@@ -242,7 +266,7 @@ export function buildSvg(contoursWithTransforms, widthMm, heightMm) {
   const w = Math.ceil(maxX * 10) / 10 - vbX;
   const h = Math.ceil(-minY * 10) / 10 - vbY;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(1)}mm" height="${h.toFixed(1)}mm" viewBox="${vbX.toFixed(1)} ${vbY.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}">
-<path d="${d}" fill="none" stroke="#000" stroke-width="0.25"/>
+<path d="${d}" fill="none" stroke="${stroke}" stroke-width="0.25"/>
 </svg>`;
 }
 

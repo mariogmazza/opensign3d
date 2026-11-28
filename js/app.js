@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import {
   PARTS, layoutText, opentypeAdapter, typefaceAdapter,
-  buildParts, estimateBom, nestContours
+  buildParts, estimateBom, nestContours, contourLength
 } from './geometry.js';
 import {
   download, slug, importSvg, importDxf, importStl, import3mf, importStep,
@@ -45,7 +45,10 @@ const els = {};
  'faceRange', 'faceOut', 'tolRange', 'tolOut', 'spacingRange', 'spacingOut', 'colorShell', 'colorBase',
  'colorFace', 'gridToggle', 'axesToggle', 'explodeRange', 'ledColor', 'ledRange', 'ledOut', 'sheetCard',
  'sheetW', 'sheetH', 'sheetGap', 'nestingPreview', 'nestingInfo', 'exportFormat', 'formatWarning',
- 'exportBtn', 'bomFilament', 'bomLed', 'bomPsu', 'bomSize', 'viewport', 'toast', 'svgImportHost', 'bgCustom'
+ 'exportBtn', 'bomFilament', 'bomLed', 'bomPsu', 'bomSize', 'viewport', 'toast', 'svgImportHost', 'bgCustom',
+ 'bomLabelFilament', 'bomLabelLed', 'bomLabelPsu', 'bomLabelSize',
+ 'colorPop', 'colorPopTitle', 'colorPopHex', 'colorPopClose', 'popPreview', 'popH', 'popS', 'popL',
+ 'popHOut', 'popSOut', 'popLOut'
 ].forEach(id => els[id] = $(id));
 
 let toastTimer = null;
@@ -70,8 +73,25 @@ const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 20000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 
-const grid = new THREE.GridHelper(2000, 40, 0x445577, 0x223349);
-grid.rotation.x = Math.PI / 2; // model space: XY plane is the sign face, Z is depth
+const GRID_THEMES = {
+  dark: [0x445577, 0x223349],
+  light: [0x7d8ea3, 0xaeb9c6],
+  blueprint: [0x7fa8e0, 0x2c5aa0]
+};
+function makeGrid([c1, c2]) {
+  const g = new THREE.GridHelper(2000, 40, c1, c2);
+  g.rotation.x = Math.PI / 2; // model space: XY plane is the sign face, Z is depth
+  return g;
+}
+let grid = makeGrid(GRID_THEMES.dark);
+function setGridTheme(name) {
+  const vis = grid.visible;
+  scene.remove(grid);
+  grid.geometry.dispose(); grid.material.dispose();
+  grid = makeGrid(GRID_THEMES[name] || GRID_THEMES.dark);
+  grid.visible = vis;
+  scene.add(grid);
+}
 scene.add(grid);
 const axes = new THREE.AxesHelper(120);
 axes.visible = false;
@@ -91,6 +111,25 @@ scene.add(ledLight);
 const signGroup = new THREE.Group();
 scene.add(signGroup);
 const partMeshes = {};
+
+/* Theme-appropriate default viewport backgrounds. Switching the UI
+   theme also re-skins the 3D view (a light theme with a near-black
+   viewport reads as "theme does not work"), and the grid colours
+   follow the background luminance so lines stay visible. */
+const THEME_BG = { dark: '#0b0f17', light: '#dfe5ec', blueprint: '#0a2a5e' };
+function gridThemeFor(hex) {
+  const c = new THREE.Color(hex);
+  const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  if (lum > 0.55) return 'light';
+  if (c.b > c.r + 0.08 && c.b > c.g + 0.03) return 'blueprint';
+  return 'dark';
+}
+function applyViewportBg(hex) {
+  scene.background.set(hex);
+  els.bgCustom.value = hex;
+  syncColorTrigger(els.bgCustom);
+  setGridTheme(gridThemeFor(hex));
+}
 
 function resize() {
   const w = els.viewport.clientWidth || 600, h = els.viewport.clientHeight || 420;
@@ -166,6 +205,7 @@ function addUploadedFont(name, arrayBuffer) {
   els.fontSelect.value = value;
   fontReady = true;
   toast(`Font "${name}" loaded.`);
+  refitOnRebuild = true;
   rebuild();
 }
 
@@ -242,7 +282,9 @@ function rebuild() {
 
   updateNesting();
   updateBom(estimateBom(design, currentParams()));
-  frameCamera();
+  // Refit only when the layout itself changed (text / font / size /
+  // import) — never yank the camera for a fabrication slider tweak.
+  if (refitOnRebuild) { refitOnRebuild = false; frameCamera(); }
 }
 
 function applyVisibility() {
@@ -262,14 +304,31 @@ function applyExplode() {
 }
 
 function updateBom(bom) {
+  state.lastBom = bom;
+  const laser = state.target === 'laser';
+  els.bomLabelFilament.textContent = laser ? 'Sheets needed:' : 'Filament:';
+  els.bomLabelLed.textContent = laser ? 'Sheet size:' : 'LED strip:';
+  els.bomLabelPsu.textContent = laser ? 'Cut length:' : '12V PSU:';
   if (!bom) {
     els.bomFilament.textContent = els.bomLed.textContent = els.bomPsu.textContent = els.bomSize.textContent = '–';
+    return;
+  }
+  els.bomSize.textContent = `${bom.widthMm.toFixed(0)} × ${bom.heightMm.toFixed(0)} × ${bom.depthMm.toFixed(0)} mm`;
+  if (laser && state.design) {
+    // Sheet-goods BOM: sheets consumed, sheet size, total cut length.
+    let cutMm = 0;
+    for (const c of state.design.contours) {
+      cutMm += contourLength(c.outer);
+      for (const h of c.holes) cutMm += contourLength(h);
+    }
+    els.bomFilament.textContent = `${state.nesting ? state.nesting.sheets : 1}`;
+    els.bomLed.textContent = `${state.sheet.w} × ${state.sheet.h} mm`;
+    els.bomPsu.textContent = `${(cutMm / 1000).toFixed(2)} m`;
     return;
   }
   els.bomFilament.textContent = `${bom.filamentG.toFixed(0)} g`;
   els.bomLed.textContent = `${bom.ledM.toFixed(2)} m`;
   els.bomPsu.textContent = `${bom.psuW} W`;
-  els.bomSize.textContent = `${bom.widthMm.toFixed(0)} × ${bom.heightMm.toFixed(0)} × ${bom.depthMm.toFixed(0)} mm`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -287,16 +346,18 @@ function nestedContourList() {
   flat.forEach((c, idx) => {
     const it = byIdx.get(idx);
     if (!it) return;
-    list.push({ pts: c.outer, dx: it.dx, dy: it.dy - 0, layer: 'FACE', overflow: !!it.overflow });
+    list.push({ pts: c.outer, dx: it.dx, dy: it.dy - 0, layer: 'FACE', overflow: !!it.overflow, colorHex: state.colors.face });
     // SVG/DXF space below uses y-up sheet coords; holes ride along.
-    for (const h of c.holes) list.push({ pts: h, dx: it.dx, dy: it.dy, layer: 'FACE', overflow: !!it.overflow });
+    for (const h of c.holes) list.push({ pts: h, dx: it.dx, dy: it.dy, layer: 'FACE', overflow: !!it.overflow, colorHex: state.colors.face });
   });
   return { list, sheets: nesting.sheets, overflowCount: nesting.overflowCount || 0, w: state.sheet.w, h: state.sheet.h };
 }
 
 function updateNesting() {
   const show = state.target !== 'printer';
-  els.sheetCard.hidden = !(show && state.expert);
+  // The nesting preview is a core Laser/Hybrid feature, not an expert
+  // extra: the sheet card follows the target, not the Expert toggle.
+  els.sheetCard.hidden = !show;
   if (!show || !state.design) { els.nestingPreview.innerHTML = ''; els.nestingInfo.textContent = ''; return; }
   const { list, sheets, overflowCount, w, h } = nestedContourList();
   const paths = list.map(({ pts, dx, dy, overflow }) =>
@@ -326,8 +387,8 @@ function cutContours() {
     const list = [];
     let maxX = 0, maxY = 0;
     for (const c of state.design.contours) {
-      list.push({ pts: c.outer, layer: 'FACE' });
-      for (const h of c.holes) list.push({ pts: h, layer: 'FACE' });
+      list.push({ pts: c.outer, layer: 'FACE', colorHex: state.colors.face });
+      for (const h of c.holes) list.push({ pts: h, layer: 'FACE', colorHex: state.colors.face });
       for (const p of c.outer) { maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
     }
     return { list, w: maxX, h: maxY };
@@ -458,6 +519,7 @@ async function handleFile(file) {
       toast('Unsupported file type: .' + ext);
       return;
     }
+    refitOnRebuild = true;
     rebuild();
   } catch (err) {
     console.error(err);
@@ -470,7 +532,9 @@ async function handleFile(file) {
 /* ------------------------------------------------------------------ */
 
 let rebuildTimer = null;
-function scheduleRebuild() {
+let refitOnRebuild = true; // the initial build frames the camera
+function scheduleRebuild(refit = false) {
+  if (refit) refitOnRebuild = true;
   clearTimeout(rebuildTimer);
   rebuildTimer = setTimeout(rebuild, 120);
 }
@@ -481,7 +545,7 @@ els.textInput.addEventListener('input', () => {
     state.source = { kind: 'text' };
     els.sourceLabel.textContent = 'Source: typed text';
   }
-  scheduleRebuild();
+  scheduleRebuild(true);
 });
 els.heightRange.addEventListener('input', () => {
   state.height = +els.heightRange.value;
@@ -490,7 +554,7 @@ els.heightRange.addEventListener('input', () => {
   if (state.source.kind === 'shapes' && state.shapes) {
     state.shapes = normalizeShapesToHeight(state.shapes, state.height);
   }
-  scheduleRebuild();
+  scheduleRebuild(true);
 });
 document.querySelectorAll('.preset-btn').forEach(btn => btn.addEventListener('click', () => {
   els.heightRange.value = btn.dataset.height;
@@ -502,7 +566,27 @@ els.depthRange.addEventListener('input', () => {
   applyExplode();
   scheduleRebuild();
 });
-els.fontSelect.addEventListener('change', scheduleRebuild);
+const libFontLoading = new Set();
+async function ensureLibFont(value) {
+  if (!value.startsWith('lib:') || fontAdapters.has(value) || libFontLoading.has(value)) return;
+  libFontLoading.add(value);
+  try {
+    const res = await fetch('fonts/' + value.slice(4));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const font = window.opentype.parse(await res.arrayBuffer());
+    fontAdapters.set(value, opentypeAdapter(font));
+    fontReady = true;
+  } catch (err) {
+    console.error(err);
+    toast('Could not load that bundled font.');
+  } finally {
+    libFontLoading.delete(value);
+  }
+}
+els.fontSelect.addEventListener('change', async () => {
+  await ensureLibFont(els.fontSelect.value);
+  scheduleRebuild(true);
+});
 
 const bindExpert = (range, out, fmt, apply) => {
   els[range].addEventListener('input', () => {
@@ -534,12 +618,18 @@ els.expertToggle.addEventListener('change', () => {
 });
 els.themeSelect.addEventListener('change', () => {
   document.documentElement.dataset.theme = els.themeSelect.value;
+  applyViewportBg(THEME_BG[els.themeSelect.value] || THEME_BG.dark);
 });
 document.querySelectorAll('.target-btn').forEach(btn => btn.addEventListener('click', () => {
   document.querySelectorAll('.target-btn').forEach(b => b.classList.toggle('active', b === btn));
   state.target = btn.dataset.target;
+  // Laser work is 2D: default the export to DXF (SVG stays one click
+  // away). Hybrid keeps the printer behaviour and format choice.
+  if (state.target === 'laser') els.exportFormat.value = 'dxf';
+  updateFormatWarning();
   applyVisibility();
   updateNesting();
+  updateBom(state.lastBom);
 }));
 
 document.querySelectorAll('#partChecks input').forEach(cb => cb.addEventListener('change', () => {
@@ -558,14 +648,121 @@ for (const id of ['sheetW', 'sheetH', 'sheetGap']) {
   els[id].addEventListener('input', () => {
     state.sheet = { w: +els.sheetW.value || 600, h: +els.sheetH.value || 400, gap: +els.sheetGap.value || 0 };
     updateNesting();
+    updateBom(state.lastBom);
   });
 }
 
 document.querySelectorAll('.swatch').forEach(sw => sw.addEventListener('click', () => {
-  scene.background.set(sw.dataset.bg);
-  els.bgCustom.value = sw.dataset.bg;
+  applyViewportBg(sw.dataset.bg);
 }));
-els.bgCustom.addEventListener('input', () => scene.background.set(els.bgCustom.value));
+els.bgCustom.addEventListener('input', () => applyViewportBg(els.bgCustom.value));
+
+/* ------------------------------------------------------------------ */
+/* Colour popover — one shared editor for every colour control.        */
+/* The native colour popup anchors to its input and renders mostly     */
+/* off-screen for controls in the left panel, so the real <input       */
+/* type="color"> elements stay hidden (.color-proxy) as value/event    */
+/* holders, trigger buttons show the current colour, and this popover  */
+/* (HSL sliders + hex + presets) edits them. It is positioned with     */
+/* anchor + clamp logic so it always opens fully inside the viewport.  */
+/* ------------------------------------------------------------------ */
+
+function hexToHsl(hex) {
+  const n = parseInt(String(hex || '#000000').slice(1), 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return [0, 0, Math.round(l * 100)];
+  const d = max - min, s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0));
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return [Math.round(h * 60), Math.round(s * 100), Math.round(l * 100)];
+}
+function hslToHex(h, s, l) {
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const to = x => Math.round(x * 255).toString(16).padStart(2, '0');
+  return `#${to(f(0))}${to(f(8))}${to(f(4))}`;
+}
+function syncColorTrigger(input) {
+  const btn = document.querySelector(`.color-trigger[data-color-input="${input.id}"]`);
+  if (!btn) return;
+  btn.querySelector('.color-chip').style.background = input.value;
+  btn.querySelector('.color-hex').textContent = input.value;
+}
+function syncAllColorTriggers() {
+  for (const id of ['bgCustom', 'colorShell', 'colorBase', 'colorFace', 'ledColor']) syncColorTrigger(els[id]);
+}
+
+const popState = { input: null, trigger: null };
+function setPopFromHex(hex) {
+  const [h, s, l] = hexToHsl(hex);
+  els.popH.value = h; els.popS.value = s; els.popL.value = l;
+  els.popHOut.textContent = `${h}°`; els.popSOut.textContent = `${s}%`; els.popLOut.textContent = `${l}%`;
+  els.colorPopHex.value = hex;
+  els.popPreview.style.background = hex;
+}
+function popApply(hex) {
+  if (!popState.input) return;
+  els.popPreview.style.background = hex;
+  els.colorPopHex.value = hex;
+  popState.input.value = hex;
+  popState.input.dispatchEvent(new Event('input', { bubbles: true }));
+  syncColorTrigger(popState.input);
+}
+function openColorPop(trigger) {
+  const input = els[trigger.dataset.colorInput];
+  if (!input) return;
+  popState.input = input; popState.trigger = trigger;
+  els.colorPopTitle.textContent = trigger.dataset.colorTitle || 'Colour';
+  setPopFromHex(input.value);
+  els.colorPop.hidden = false;
+  // Anchor under the trigger, then clamp so the whole popover — on
+  // desktop and mobile widths alike — stays inside the viewport.
+  const pw = els.colorPop.offsetWidth, ph = els.colorPop.offsetHeight;
+  const r = trigger.getBoundingClientRect();
+  let left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 8));
+  let top = r.bottom + 6;
+  if (top + ph > window.innerHeight - 8) top = r.top - ph - 6;
+  top = Math.max(8, Math.min(top, window.innerHeight - ph - 8));
+  els.colorPop.style.left = `${left}px`;
+  els.colorPop.style.top = `${top}px`;
+}
+function closeColorPop() {
+  els.colorPop.hidden = true;
+  popState.input = null; popState.trigger = null;
+}
+document.querySelectorAll('.color-trigger').forEach(btn => btn.addEventListener('click', e => {
+  e.preventDefault();
+  if (popState.trigger === btn && !els.colorPop.hidden) closeColorPop();
+  else openColorPop(btn);
+}));
+for (const id of ['popH', 'popS', 'popL']) {
+  els[id].addEventListener('input', () => {
+    els.popHOut.textContent = `${els.popH.value}°`;
+    els.popSOut.textContent = `${els.popS.value}%`;
+    els.popLOut.textContent = `${els.popL.value}%`;
+    popApply(hslToHex(+els.popH.value, +els.popS.value, +els.popL.value));
+  });
+}
+els.colorPopHex.addEventListener('input', () => {
+  const v = els.colorPopHex.value.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(v)) { setPopFromHex(v); popApply(v); }
+});
+document.querySelectorAll('.pop-swatch').forEach(sw => sw.addEventListener('click', () => {
+  setPopFromHex(sw.dataset.hex);
+  popApply(sw.dataset.hex);
+}));
+els.colorPopClose.addEventListener('click', closeColorPop);
+document.addEventListener('pointerdown', e => {
+  if (els.colorPop.hidden) return;
+  if (els.colorPop.contains(e.target) || (popState.trigger && popState.trigger.contains(e.target))) return;
+  closeColorPop();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeColorPop(); });
 
 els.exportFormat.addEventListener('change', updateFormatWarning);
 els.exportBtn.addEventListener('click', doExport);
@@ -578,8 +775,8 @@ document.querySelectorAll('[data-part-export]').forEach(btn => btn.addEventListe
     const list = [];
     for (const c of state.design.contours) {
       // Face/back outlines only; both share the same outline in v1.
-      list.push({ pts: c.outer, layer: part.toUpperCase() });
-      for (const h of c.holes) list.push({ pts: h, layer: part.toUpperCase() });
+      list.push({ pts: c.outer, layer: part.toUpperCase(), colorHex: state.colors[part] || state.colors.face });
+      for (const h of c.holes) list.push({ pts: h, layer: part.toUpperCase(), colorHex: state.colors[part] || state.colors.face });
     }
     let maxX = 0, maxY = 0;
     for (const c of list) for (const p of c.pts) { maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
@@ -634,5 +831,6 @@ if ('serviceWorker' in navigator) {
 /* Boot */
 resize();
 updateFormatWarning();
+syncAllColorTriggers();
 loadDefaultFont();
 animate();

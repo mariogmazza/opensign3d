@@ -70,6 +70,31 @@ select, input[type="text"], input[type="number"] {
 input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 28px; }
 input[type="color"] { width: 44px; height: 34px; border: 1px solid var(--card-border); border-radius: 8px; background: none; padding: 2px; cursor: pointer; }
 
+/* Colour controls use a custom popover: the native colour popup anchors
+   to the input and spills off the left edge of the screen for controls
+   in the side panel, so the real inputs are kept hidden as value/event
+   holders and a clamped in-page popover does the editing. */
+.color-proxy { display: none; }
+.color-trigger {
+  display: inline-flex; align-items: center; gap: 7px; background: var(--input-bg);
+  border: 1px solid var(--card-border); border-radius: 8px; padding: 4px 9px 4px 4px;
+  cursor: pointer; color: var(--text); min-height: 38px;
+}
+.color-trigger:hover { border-color: var(--accent); }
+.color-chip { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--card-border); flex: none; }
+.color-hex { font-size: 12.5px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+.color-pop {
+  position: fixed; z-index: 90; width: 252px; max-width: calc(100vw - 16px);
+  background: var(--panel); border: 1px solid var(--card-border); border-radius: 14px;
+  box-shadow: var(--shadow); padding: 12px;
+}
+.color-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13.5px; font-weight: 600; }
+.color-pop-preview { height: 34px; border-radius: 8px; border: 1px solid var(--card-border); margin-bottom: 10px; }
+.color-pop .field { margin-bottom: 6px; }
+.color-pop input[type="range"] { min-height: 22px; }
+.pop-swatches { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; margin-top: 8px; }
+.pop-swatch { width: 100%; aspect-ratio: 1; border-radius: 5px; border: 1px solid var(--card-border); cursor: pointer; padding: 0; }
+
 /* ---------- Layout ---------- */
 .layout { display: grid; grid-template-columns: 340px 1fr; gap: 0; flex: 1; min-height: 0; }
 .panel {

@@ -78,6 +78,16 @@
         <span>Font</span>
         <select id="fontSelect">
           <option value="default">Bundled Bold (Helvetiker)</option>
+          <optgroup label="Bundled sign fonts">
+            <option value="lib:Anton-Regular.ttf">Anton — condensed heavy</option>
+            <option value="lib:ArchivoBlack-Regular.ttf">Archivo Black</option>
+            <option value="lib:Bungee-Regular.ttf">Bungee</option>
+            <option value="lib:AlfaSlabOne-Regular.ttf">Alfa Slab One</option>
+            <option value="lib:LilitaOne-Regular.ttf">Lilita One — rounded</option>
+            <option value="lib:LuckiestGuy-Regular.ttf">Luckiest Guy</option>
+            <option value="lib:PassionOne-Black.ttf">Passion One Black</option>
+            <option value="lib:Righteous-Regular.ttf">Righteous</option>
+          </optgroup>
         </select>
       </label>
       <div id="dropzone" class="dropzone" tabindex="0">
@@ -101,9 +111,9 @@
       <label class="field"><span>Letter spacing <output id="spacingOut">0 mm</output></span>
         <input type="range" id="spacingRange" min="-5" max="40" step="1" value="0"></label>
       <div class="color-grid">
-        <label class="color-field"><span>Shell</span><input type="color" id="colorShell" value="#2f6fed"></label>
-        <label class="color-field"><span>Back base</span><input type="color" id="colorBase" value="#39424f"></label>
-        <label class="color-field"><span>Diffuser</span><input type="color" id="colorFace" value="#f5f7fa"></label>
+        <div class="color-field"><span>Shell</span><button type="button" class="color-trigger" data-color-input="colorShell" data-color-title="Shell colour" aria-label="Choose shell colour"><span class="color-chip"></span><span class="color-hex">#2f6fed</span></button><input type="color" id="colorShell" value="#2f6fed" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
+        <div class="color-field"><span>Back base</span><button type="button" class="color-trigger" data-color-input="colorBase" data-color-title="Back base colour" aria-label="Choose back base colour"><span class="color-chip"></span><span class="color-hex">#39424f</span></button><input type="color" id="colorBase" value="#39424f" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
+        <div class="color-field"><span>Diffuser</span><button type="button" class="color-trigger" data-color-input="colorFace" data-color-title="Diffuser face colour" aria-label="Choose diffuser face colour"><span class="color-chip"></span><span class="color-hex">#f5f7fa</span></button><input type="color" id="colorFace" value="#f5f7fa" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
       </div>
       <div class="check-row">
         <label><input type="checkbox" id="gridToggle" checked> Grid</label>
@@ -120,13 +130,14 @@
       </div>
       <label class="field"><span>Exploded view (Z)</span>
         <input type="range" id="explodeRange" min="0" max="1" step="0.01" value="0"></label>
-      <label class="field"><span>LED colour</span>
-        <input type="color" id="ledColor" value="#ffd9a0"></label>
+      <div class="field"><span>LED colour</span>
+        <button type="button" class="color-trigger" data-color-input="ledColor" data-color-title="LED colour" aria-label="Choose LED colour"><span class="color-chip"></span><span class="color-hex">#ffd9a0</span></button>
+        <input type="color" id="ledColor" value="#ffd9a0" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
       <label class="field"><span>LED glow <output id="ledOut">70%</output></span>
         <input type="range" id="ledRange" min="0" max="1" step="0.05" value="0.7"></label>
     </section>
 
-    <section class="card expert-only" hidden id="sheetCard">
+    <section class="card" hidden id="sheetCard">
       <h2>Sheet layout (Laser / CNC)</h2>
       <div class="sheet-inputs">
         <label class="field"><span>Sheet width (mm)</span><input type="number" id="sheetW" value="600" min="50" step="10"></label>
@@ -166,10 +177,10 @@
       <div class="bom" id="bomBox">
         <h3>Bill of materials (estimate)</h3>
         <ul>
-          <li>Filament: <strong id="bomFilament">–</strong></li>
-          <li>LED strip: <strong id="bomLed">–</strong></li>
-          <li>12V PSU: <strong id="bomPsu">–</strong></li>
-          <li>Sign size: <strong id="bomSize">–</strong></li>
+          <li><span id="bomLabelFilament">Filament:</span> <strong id="bomFilament">–</strong></li>
+          <li><span id="bomLabelLed">LED strip:</span> <strong id="bomLed">–</strong></li>
+          <li><span id="bomLabelPsu">12V PSU:</span> <strong id="bomPsu">–</strong></li>
+          <li><span id="bomLabelSize">Sign size:</span> <strong id="bomSize">–</strong></li>
         </ul>
       </div>
     </section>
@@ -190,12 +201,42 @@
         <button class="swatch" data-bg="#3a4353" style="background:#3a4353" title="Slate"></button>
         <button class="swatch" data-bg="#cfd6de" style="background:#cfd6de" title="Studio Light"></button>
         <button class="swatch" data-bg="#ffffff" style="background:#ffffff" title="Pure White"></button>
-        <input type="color" id="bgCustom" value="#0b0f17" title="Custom background colour">
+        <button type="button" class="color-trigger" data-color-input="bgCustom" data-color-title="Viewport background" aria-label="Custom background colour"><span class="color-chip"></span><span class="color-hex">#0b0f17</span></button>
+        <input type="color" id="bgCustom" value="#0b0f17" class="color-proxy" tabindex="-1" aria-hidden="true">
       </div>
     </div>
     <div id="viewport"></div>
     <p class="stage-hint">Drag to orbit · scroll or pinch to zoom · right-drag to pan</p>
   </main>
+</div>
+
+<div id="colorPop" class="color-pop" hidden role="dialog" aria-label="Choose colour">
+  <div class="color-pop-head"><span id="colorPopTitle">Colour</span><button type="button" id="colorPopClose" class="btn small">Done</button></div>
+  <div class="color-pop-preview" id="popPreview"></div>
+  <label class="field"><span>Hue <output id="popHOut">0°</output></span><input type="range" id="popH" min="0" max="360" step="1" value="0"></label>
+  <label class="field"><span>Saturation <output id="popSOut">100%</output></span><input type="range" id="popS" min="0" max="100" step="1" value="100"></label>
+  <label class="field"><span>Lightness <output id="popLOut">50%</output></span><input type="range" id="popL" min="0" max="100" step="1" value="50"></label>
+  <label class="field"><span>Hex</span><input type="text" id="colorPopHex" value="#ffffff" spellcheck="false"></label>
+  <div class="pop-swatches">
+    <button type="button" class="pop-swatch" data-hex="#ffffff" style="background:#ffffff" aria-label="White"></button>
+    <button type="button" class="pop-swatch" data-hex="#f5f7fa" style="background:#f5f7fa" aria-label="Diffuser white"></button>
+    <button type="button" class="pop-swatch" data-hex="#111111" style="background:#111111" aria-label="Black"></button>
+    <button type="button" class="pop-swatch" data-hex="#39424f" style="background:#39424f" aria-label="Charcoal"></button>
+    <button type="button" class="pop-swatch" data-hex="#808080" style="background:#808080" aria-label="Grey"></button>
+    <button type="button" class="pop-swatch" data-hex="#ff0000" style="background:#ff0000" aria-label="Red"></button>
+    <button type="button" class="pop-swatch" data-hex="#ff6a00" style="background:#ff6a00" aria-label="Orange"></button>
+    <button type="button" class="pop-swatch" data-hex="#ffd23e" style="background:#ffd23e" aria-label="Yellow"></button>
+    <button type="button" class="pop-swatch" data-hex="#00c853" style="background:#00c853" aria-label="Green"></button>
+    <button type="button" class="pop-swatch" data-hex="#00e5ff" style="background:#00e5ff" aria-label="Cyan"></button>
+    <button type="button" class="pop-swatch" data-hex="#2f6fed" style="background:#2f6fed" aria-label="Blue"></button>
+    <button type="button" class="pop-swatch" data-hex="#7b1fa2" style="background:#7b1fa2" aria-label="Purple"></button>
+    <button type="button" class="pop-swatch" data-hex="#ff4081" style="background:#ff4081" aria-label="Pink"></button>
+    <button type="button" class="pop-swatch" data-hex="#ffd9a0" style="background:#ffd9a0" aria-label="Warm white LED"></button>
+    <button type="button" class="pop-swatch" data-hex="#0b0f17" style="background:#0b0f17" aria-label="Midnight"></button>
+    <button type="button" class="pop-swatch" data-hex="#3a4353" style="background:#3a4353" aria-label="Slate"></button>
+    <button type="button" class="pop-swatch" data-hex="#cfd6de" style="background:#cfd6de" aria-label="Studio light"></button>
+    <button type="button" class="pop-swatch" data-hex="#0a2a5e" style="background:#0a2a5e" aria-label="Blueprint"></button>
+  </div>
 </div>
 
 <div id="toast" class="toast" hidden></div>

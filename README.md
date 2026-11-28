@@ -25,11 +25,11 @@ Or just open `index.html` from a local server of your choice (a server is needed
 3. **Hybrid** — 3D-printed channel walls with DXF/SVG laser-cut acrylic fronts.
 
 **Beginner mode (default):** size presets (Desk 80 mm / Wall 150 mm / Shop 250 mm), one depth slider, one-click export.
-**Expert mode:** wall thickness (1.2–6.0 mm), base/face plate thickness, snap-fit tolerance gap (0.0–0.6 mm), letter spacing, per-part filament colours, grid/axes toggles, per-part STL/DXF/SVG exports, sheet nesting controls.
+**Expert mode:** wall thickness (1.2–6.0 mm), base/face plate thickness, snap-fit tolerance gap (0.0–0.6 mm), letter spacing, per-part filament colours, grid/axes toggles, per-part STL/DXF/SVG exports. Sheet nesting (with its live layout preview and sheet-terms BOM) appears whenever the Laser / CNC or Hybrid target is selected, in either mode; the Laser target also defaults the export format to DXF. All colour controls open a popover editor (hue/saturation/lightness sliders, hex field, presets) that stays inside the viewport.
 
 **Studio:** Dark Studio / Light Daylight / CAD Blueprint themes, viewport background swatches + custom colour, camera POV presets (Iso, Front, Back, Top, Side) with full orbit controls, Z exploded view, per-part visibility, live LED colour + glow preview, and a live BOM estimate (filament grams, LED strip metres, 12 V PSU wattage).
 
-**Imports:** `.SVG` and `.DXF` artwork (converted to sign outlines), `.3MF` / `.STL` meshes, `.STEP`/`.STP` via the occt-import-js WASM kernel (lazy-loaded, needs network the first time), and custom `.TTF` / `.OTF` / `.WOFF` fonts via opentype.js. The bundled default font is Helvetiker Bold (three.js), loaded from CDN.
+**Imports:** `.SVG` and `.DXF` artwork (converted to sign outlines), `.3MF` / `.STL` meshes, `.STEP`/`.STP` via the occt-import-js WASM kernel (lazy-loaded, needs network the first time), and custom `.TTF` / `.OTF` / `.WOFF` fonts via opentype.js. The bundled default font is Helvetiker Bold (three.js), loaded from CDN. A bundled library of eight heavy display fonts (Anton, Archivo Black, Bungee, Alfa Slab One, Lilita One, Luckiest Guy, Passion One Black, Righteous) ships in `fonts/` for sign work — see `FONTS.md` for licenses.
 
 **Exports:**
 
@@ -95,4 +95,4 @@ node mcp/opensign3d-mcp.js
 
 ## License
 
-MIT — see `LICENSE`.
+MIT — see `LICENSE`. Bundled fonts are under their own licenses — see `FONTS.md`.
