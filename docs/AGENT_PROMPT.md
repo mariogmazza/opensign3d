@@ -18,7 +18,7 @@ OpenSign3D is a zero-install, 100% client-side browser PWA for designing 3D prin
 - `index.html` — UI shell; loads three.js via import map, opentype.js and JSZip as classic scripts.
 - `js/app.js` — studio state, three.js scene (model space: XY = sign face, +Z = depth), UI wiring, PWA install prompt.
 - `js/geometry.js` — contour classification (containment parity), miter polygon offsetting, per-glyph layout adapters (opentype.js + three.js FontLoader), part construction (back base / wall ring shell / diffuser), mesh-volume BOM, shelf nesting.
-- `js/io.js` — importers (SVG sampling via SVGGeometryElement, minimal DXF contour reader, STLLoader, 3MF unzip+XML parse, STEP via occt-import-js lazy WASM) and exporters (3MF writer with basematerials, binary STL via STLExporter, R12-style DXF with LWPOLYLINE, SVG paths, faceted AP214 STEP writer, ZIP package via JSZip).
+- `js/io.js` — importers (SVG sampling via SVGGeometryElement, minimal DXF contour reader, STLLoader, 3MF unzip+XML parse, STEP via occt-import-js lazy WASM) and exporters (3MF writer with basematerials, binary STL via STLExporter, R12 DXF with POLYLINE, SVG paths, faceted AP214 STEP writer, ZIP package via JSZip).
 - `sw.js` — cache-first: app shell precached, CDN assets precached best-effort and runtime-cached.
 - `mcp/opensign3d-mcp.js` — dependency-free Node MCP server (stdio JSON-RPC) for design JSON + BOM estimates.
 
