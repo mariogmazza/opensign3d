@@ -195,11 +195,18 @@ export function buildStlBlob(geometry) {
 
 /** Closed contours -> DXF text (minimal R12-style header, LWPOLYLINE entities). */
 export function buildDxf(contoursWithTransforms) {
+  // R12 (AC1009) with legacy POLYLINE/VERTEX entities. LWPOLYLINE
+  // would require AC1014+, and strict CAD/CAM readers reject or drop
+  // it in an R12 file; POLYLINE is the R12-native closed contour and
+  // the dialect laser/CNC software accepts most widely.
   let out = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '0', 'ENDSEC',
     '0', 'SECTION', '2', 'ENTITIES'];
   for (const { pts, dx = 0, dy = 0, layer = 'CUT' } of contoursWithTransforms) {
-    out.push('0', 'LWPOLYLINE', '8', layer, '90', String(pts.length), '70', '1');
-    for (const p of pts) out.push('10', (p.x + dx).toFixed(3), '20', (p.y + dy).toFixed(3));
+    out.push('0', 'POLYLINE', '8', layer, '66', '1', '70', '1');
+    for (const p of pts) {
+      out.push('0', 'VERTEX', '8', layer, '10', (p.x + dx).toFixed(3), '20', (p.y + dy).toFixed(3), '30', '0');
+    }
+    out.push('0', 'SEQEND', '8', layer);
   }
   out.push('0', 'ENDSEC', '0', 'EOF');
   return out.join('\n');
@@ -213,7 +220,28 @@ export function contoursToSvgPath(contoursWithTransforms) {
 
 export function buildSvg(contoursWithTransforms, widthMm, heightMm) {
   const d = contoursToSvgPath(contoursWithTransforms);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${widthMm.toFixed(1)}mm" height="${heightMm.toFixed(1)}mm" viewBox="0 ${(-heightMm).toFixed(1)} ${widthMm.toFixed(1)} ${heightMm.toFixed(1)}">
+  // Frame the actual content, not the caller's nominal sheet size:
+  // model Y runs negative for descenders and overshoot, so a viewBox
+  // anchored at the baseline clips them, and a laser importing the
+  // file at face value would cut a clipped, short sign. (SVG y is
+  // -modelY, so the box top is -maxY.)
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const { pts, dx = 0, dy = 0 } of contoursWithTransforms) {
+    for (const p of pts) {
+      if (p.x + dx < minX) minX = p.x + dx;
+      if (p.x + dx > maxX) maxX = p.x + dx;
+      if (p.y + dy < minY) minY = p.y + dy;
+      if (p.y + dy > maxY) maxY = p.y + dy;
+    }
+  }
+  if (!isFinite(minX)) { minX = 0; minY = 0; maxX = widthMm; maxY = heightMm; }
+  // Round the frame outward to 0.1mm so no point sits on or outside
+  // the edge after the path's own 2-decimal rounding.
+  const vbX = Math.floor(minX * 10) / 10;
+  const vbY = Math.floor(-maxY * 10) / 10;
+  const w = Math.ceil(maxX * 10) / 10 - vbX;
+  const h = Math.ceil(-minY * 10) / 10 - vbY;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(1)}mm" height="${h.toFixed(1)}mm" viewBox="${vbX.toFixed(1)} ${vbY.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}">
 <path d="${d}" fill="none" stroke="#000" stroke-width="0.25"/>
 </svg>`;
 }
