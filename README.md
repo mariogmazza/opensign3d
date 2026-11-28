@@ -37,7 +37,7 @@ Or just open `index.html` from a local server of your choice (a server is needed
 |---|---|
 | `.3MF` (recommended) | Vendor-neutral package with separate named objects (`Channel_Shell`, `Back_Base`, `Diffuser_Face`) and `<basematerials>` RGB colours. Not tied to any printer brand or slicer profile. |
 | `.STL` | Binary, per part. **Geometry only** — the app warns in the UI that STL cannot store colours or part names. |
-| `.DXF` | R12-style minimal DXF with closed `LWPOLYLINE` outlines (nested layout for laser/hybrid). 2D only: no Z-depth, no materials. |
+| `.DXF` | R12 minimal DXF with closed `POLYLINE` outlines (nested layout for laser/hybrid). 2D only: no Z-depth, no materials. |
 | `.SVG` | Same outlines as vector paths, sized in mm. |
 | `.STEP` | AP214 faceted B-Rep (experimental — one planar face per triangle). |
 | `.ZIP` | Full fabrication package: 3MF + per-part STLs + DXF + SVG + `BOM.txt`. |
@@ -79,7 +79,7 @@ js/geometry.js              outlines, offsets, part construction, BOM, nesting
 js/io.js                    importers and exporters (3MF/STL/DXF/SVG/STEP/ZIP)
 manifest.webmanifest        PWA manifest
 sw.js                       cache-first service worker
-icons/                      PWA icons (PNG 192/512 + maskable SVG)
+icons/                      PWA icon (SVG)
 docs/AGENT_PROMPT.md        architecture notes + standing maintenance instructions
 mcp/opensign3d-mcp.js       small Node MCP server (design JSON + BOM estimates)
 .github/workflows/          GitHub Pages deployment
