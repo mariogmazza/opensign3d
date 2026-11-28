@@ -287,24 +287,25 @@ function nestedContourList() {
   flat.forEach((c, idx) => {
     const it = byIdx.get(idx);
     if (!it) return;
-    list.push({ pts: c.outer, dx: it.dx, dy: it.dy - 0, layer: 'FACE' });
+    list.push({ pts: c.outer, dx: it.dx, dy: it.dy - 0, layer: 'FACE', overflow: !!it.overflow });
     // SVG/DXF space below uses y-up sheet coords; holes ride along.
-    for (const h of c.holes) list.push({ pts: h, dx: it.dx, dy: it.dy, layer: 'FACE' });
+    for (const h of c.holes) list.push({ pts: h, dx: it.dx, dy: it.dy, layer: 'FACE', overflow: !!it.overflow });
   });
-  return { list, sheets: nesting.sheets, w: state.sheet.w, h: state.sheet.h };
+  return { list, sheets: nesting.sheets, overflowCount: nesting.overflowCount || 0, w: state.sheet.w, h: state.sheet.h };
 }
 
 function updateNesting() {
   const show = state.target !== 'printer';
   els.sheetCard.hidden = !(show && state.expert);
   if (!show || !state.design) { els.nestingPreview.innerHTML = ''; els.nestingInfo.textContent = ''; return; }
-  const { list, sheets, w, h } = nestedContourList();
-  const paths = list.map(({ pts, dx, dy }) =>
-    `<polygon points="${pts.map(p => `${(p.x + dx).toFixed(1)},${(h - (p.y + dy)).toFixed(1)}`).join(' ')}" fill="rgba(47,111,237,.18)" stroke="#2f6fed" stroke-width="1"/>`
+  const { list, sheets, overflowCount, w, h } = nestedContourList();
+  const paths = list.map(({ pts, dx, dy, overflow }) =>
+    `<polygon points="${pts.map(p => `${(p.x + dx).toFixed(1)},${(h - (p.y + dy)).toFixed(1)}`).join(' ')}" fill="${overflow ? 'rgba(220,53,69,.25)' : 'rgba(47,111,237,.18)'}" stroke="${overflow ? '#dc3545' : '#2f6fed'}" stroke-width="1"/>`
   ).join('');
   els.nestingPreview.innerHTML =
     `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Sheet nesting layout"><rect x="0" y="0" width="${w}" height="${h}" fill="#ffffff" stroke="#999"/>${paths}</svg>`;
-  els.nestingInfo.textContent = `${list.length} outlines nested on ${sheets} sheet${sheets > 1 ? 's' : ''} (${w} × ${h} mm). DXF/SVG exports use this layout.`;
+  els.nestingInfo.textContent = `${list.length} outlines nested on ${sheets} sheet${sheets > 1 ? 's' : ''} (${w} × ${h} mm). DXF/SVG exports use this layout.` +
+    (overflowCount ? ` Warning: ${overflowCount} outline${overflowCount > 1 ? 's are' : ' is'} larger than the sheet (shown in red) and will not fit — increase the sheet size or reduce the letter height.` : '');
 }
 
 /* ------------------------------------------------------------------ */
