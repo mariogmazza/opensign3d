@@ -194,21 +194,42 @@ export function opentypePathToContours(path) {
  * charShapes(ch, size) -> THREE.Shape[] drawn at origin for one character.
  * advanceOf(ch, size)  -> pen advance in mm (before letter spacing).
  */
-export function layoutText(text, size, spacing, charShapes, advanceOf) {
-  const shapes = [];
+/**
+ * Lay out text keeping each character's shapes grouped per letter, so
+ * callers can edit letters individually (scale / nudge / solid).
+ * Returns { letters: [{char, shapes}], width }.
+ */
+export function layoutTextLetters(text, size, spacing, charShapes, advanceOf) {
+  const letters = [];
   let penX = 0;
   for (const ch of text) {
     if (ch === ' ') { penX += size * 0.45 + spacing; continue; }
     const glyphShapes = charShapes(ch, size) || [];
-    for (const s of glyphShapes) {
+    const moved = glyphShapes.map(s => {
       const pts = s.extractPoints(6);
-      const moved = new THREE.Shape(pts.shape.map(p => new THREE.Vector2(p.x + penX, p.y)));
-      for (const h of pts.holes) moved.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p.x + penX, p.y))));
-      shapes.push(moved);
-    }
+      const sh = new THREE.Shape(pts.shape.map(p => new THREE.Vector2(p.x + penX, p.y)));
+      for (const h of pts.holes) sh.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p.x + penX, p.y))));
+      return sh;
+    });
+    if (moved.length) letters.push({ char: ch, shapes: moved });
     penX += advanceOf(ch, size) + spacing;
   }
-  return { shapes, width: Math.max(0, penX - spacing) };
+  return { letters, width: Math.max(0, penX - spacing) };
+}
+
+export function layoutText(text, size, spacing, charShapes, advanceOf) {
+  const { letters, width } = layoutTextLetters(text, size, spacing, charShapes, advanceOf);
+  return { shapes: letters.flatMap(l => l.shapes), width };
+}
+
+/** Merge a list of BufferGeometries into one (null when empty). */
+export function mergeGeometryList(list) {
+  const geos = list.filter(Boolean);
+  if (!geos.length) return null;
+  const merged = geos.length === 1 ? geos[0]
+    : mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false);
+  if (merged) merged.computeBoundingBox();
+  return merged;
 }
 
 /** Adapter for an opentype.js Font object. */
@@ -355,7 +376,14 @@ export function buildParts(shapes, opts) {
       ring.holes.push(new THREE.Path(inner));
       ringGeo = extrudeChecked(ring, depth, baseT, outerArea - innerArea);
     }
-    if (ringGeo) {
+    if (opts.solid) {
+      // Solid letter: the channel region is filled completely — the
+      // shell slot carries a full-depth solid extrusion of the outline
+      // (the base below and the diffuser cap on top still apply, so
+      // the letter reads as one filled piece with a face on top).
+      if (ringGeo) ringGeo.dispose();
+      shellGeos.push(extrude(baseShape, depth, baseT));
+    } else if (ringGeo) {
       shellGeos.push(ringGeo);
       for (const h of holes) {
         // Wall ring around the counter. The grown contour must stay in

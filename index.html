@@ -161,6 +161,38 @@
       </div>
     </section>
 
+    <section class="card" id="layersCard">
+      <h2>Layers &amp; Letters</h2>
+      <p class="step-hint">Tap a letter here, or click it in the 3D view, to select it — then resize it, nudge it, or make it solid. Each letter is a stack of 3 parts: shell, base and face. The eye buttons hide a part in the preview only, so you can see inside — exports always include every letter.</p>
+      <div id="layersList" class="layers-list"></div>
+      <div id="letterEditor" class="letter-editor" hidden>
+        <h3 id="edTitle">Letter</h3>
+        <label class="field">
+          <span>Letter scale <output id="edScaleOut">100%</output></span>
+          <div class="range-num">
+            <input type="range" id="edScaleRange" min="50" max="200" step="1" value="100" title="Scale this letter only, around its own centre">
+            <input type="number" id="edScaleNum" value="100" min="50" max="200" step="1" title="Type a scale for this letter">
+          </div>
+        </label>
+        <div class="nudge-row">
+          <label class="field"><span>Nudge X (mm)</span><input type="number" id="edNudgeX" value="0" step="1" title="Move this letter left or right"></label>
+          <label class="field"><span>Nudge Y (mm)</span><input type="number" id="edNudgeY" value="0" step="1" title="Move this letter up or down"></label>
+        </div>
+        <div class="toggle-row" role="group" aria-label="Hollow or solid letter">
+          <button type="button" id="edHollowBtn" class="target-btn small-btn active" title="Normal hollow channel letter with room for the LED strip">Hollow channel</button>
+          <button type="button" id="edSolidBtn" class="target-btn small-btn" title="Filled solid letter — no channel and no LED cavity">Solid letter</button>
+        </div>
+        <p class="hint" id="edModeHint">Hollow channel — room inside for the LED strip.</p>
+      </div>
+      <p class="hint">Changing the text, font or spacing resets all letter edits.</p>
+      <button type="button" id="resetEditsBtn" class="btn small" title="Undo every per-letter scale, nudge and solid change">Reset letter edits</button>
+      <h3 class="sub-head">See inside</h3>
+      <label class="field"><span>Cut view <output id="cutOut">Off</output></span>
+        <input type="range" id="cutRange" min="0" max="1" step="0.01" value="0" title="Slice away the front of the sign to see the channels and LED cavity inside — view only, never exported"></label>
+      <label class="check-line" title="Make the channel shell see-through — view only, never exported"><input type="checkbox" id="ghostToggle"> Ghost shell (see-through)</label>
+      <p class="hint">Cut view and ghost shell change only the preview. Exports are never cut.</p>
+    </section>
+
     <section class="card expert-only" hidden>
       <h2>Fabrication (Expert)</h2>
       <p class="step-hint">Fine fabrication settings: wall thickness, part thicknesses, snap-fit gap and letter spacing.</p>
@@ -174,6 +206,23 @@
         <input type="range" id="tolRange" min="0" max="0.6" step="0.05" value="0.3"></label>
       <label class="field"><span>Letter spacing <output id="spacingOut">0 mm</output></span>
         <input type="range" id="spacingRange" min="-5" max="40" step="1" value="0"></label>
+    </section>
+
+    <section class="card" id="sliceCard">
+      <h2>Slice preview</h2>
+      <p class="step-hint">A simulation of the print layers: the real cross-section of your current design at one layer height — solid areas filled, walls outlined. This is not G-code — export the 3MF or STL and open it in OrcaSlicer to slice for real; both formats open there directly.</p>
+      <label class="field"><span>Layer height</span>
+        <select id="sliceLayerH" title="Layer height for the simulation">
+          <option value="0.12">0.12 mm — fine</option>
+          <option value="0.2" selected>0.20 mm — standard</option>
+          <option value="0.28">0.28 mm — fast</option>
+        </select>
+      </label>
+      <label class="field"><span>Layer <output id="sliceOut">—</output></span>
+        <input type="range" id="sliceRange" min="1" max="1" step="1" value="1" title="Scrub through the print layers, bottom to top"></label>
+      <canvas id="sliceCanvas" width="308" height="200" class="slice-canvas"></canvas>
+      <div class="slice-legend" aria-hidden="true"><span><i id="lgShell"></i>Shell</span><span><i id="lgBase"></i>Base</span><span><i id="lgFace"></i>Face</span></div>
+      <p class="hint" id="sliceInfo"></p>
     </section>
 
     <section class="card" id="exportCard">
@@ -219,6 +268,7 @@
         </ul>
       </div>
     </section>
+
   </aside>
 
   <main class="stage">
@@ -254,8 +304,9 @@
       <li><strong>Choose how it's made</strong> — Step 3. 3D Printer for channel letters, Laser / CNC for flat sheet cutouts, Hybrid for both.</li>
       <li><strong>Pick colours &amp; the LED glow</strong> — Step 4. Shell, back base and face colours.</li>
       <li><strong>Check the preview &amp; export</strong> — Step 5. The export preview shows exactly what the file contains, then hit Export.</li>
+      <li><strong>Fine-tune single letters</strong> — Layers &amp; Letters: resize, nudge or make one letter solid, peek inside with Cut view, and check the Slice preview before you print.</li>
     </ol>
-    <p class="hint">Tip: drag in the 3D view to orbit. The Expert switch (top right) unlocks wall thickness, tolerances and per-part exports. Open this guide any time with the ? Help button.</p>
+    <p class="hint">Tip: drag in the 3D view to orbit. In Layers &amp; Letters you can select any letter to resize it, move it, or make it solid, and Slice preview shows the print layers before you export. The Expert switch (top right) unlocks wall thickness, tolerances and per-part exports. Open this guide any time with the ? Help button.</p>
     <button type="button" id="helpStart" class="btn accent big">Start designing</button>
   </div>
 </div>

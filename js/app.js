@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import {
-  PARTS, layoutText, opentypeAdapter, typefaceAdapter,
-  buildParts, estimateBom, nestContours, contourLength
+  PARTS, layoutTextLetters, opentypeAdapter, typefaceAdapter,
+  buildParts, estimateBom, nestContours, contourLength, mergeGeometryList
 } from './geometry.js';
 import {
   download, slug, importSvg, importDxf, importStl, import3mf, importStep,
@@ -36,9 +36,20 @@ const state = {
   source: { kind: 'text' }, // text | shapes | mesh
   shapes: null,             // outline shapes for shapes-source
   importedGeos: null,       // geometries for mesh-source
-  design: null,             // buildParts result
+  design: null,             // buildParts result (aggregated, with .letters)
   nesting: null,
-  visible: { shell: true, base: true, face: true }
+  visible: { shell: true, base: true, face: true },
+  letterLabels: [],         // display label per letter index
+  letterEdits: [],          // per letter: { scale %, dx, dy, solid }
+  letterVis: [],            // per letter: { shell, base, face } visibility
+  selectedLetter: -1,
+  ledVisible: true,
+  meshVis: [],              // per imported-mesh visibility (mesh source)
+  cut: 0,                   // cutaway amount 0..1 (0 = off) — view only
+  ghost: false,             // ghost shell — view only
+  signMats: [],             // sign materials (for clipping / ghost)
+  faceMat: null,
+  slice: { layerH: 0.2, layer: 1 }
 };
 
 const $ = id => document.getElementById(id);
@@ -54,7 +65,12 @@ const els = {};
  'exportBtn', 'bomFilament', 'bomLed', 'bomPsu', 'bomSize', 'viewport', 'toast', 'svgImportHost', 'bgCustom',
  'bomLabelFilament', 'bomLabelLed', 'bomLabelPsu', 'bomLabelSize',
  'colorPop', 'colorPopTitle', 'colorPopHex', 'colorPopClose', 'popPreview', 'popH', 'popS', 'popL',
- 'popHOut', 'popSOut', 'popLOut'
+ 'popHOut', 'popSOut', 'popLOut',
+ 'layersList', 'letterEditor', 'edTitle', 'edScaleRange', 'edScaleNum', 'edScaleOut',
+ 'edNudgeX', 'edNudgeY', 'edHollowBtn', 'edSolidBtn', 'resetEditsBtn', 'edModeHint',
+ 'cutRange', 'cutOut', 'ghostToggle',
+ 'sliceCard', 'sliceLayerH', 'sliceRange', 'sliceOut', 'sliceInfo', 'sliceCanvas',
+ 'lgShell', 'lgBase', 'lgFace'
 ].forEach(id => els[id] = $(id));
 
 let toastTimer = null;
@@ -278,45 +294,145 @@ function scaleShapesX(shapes, k, originX) {
     return out;
   });
 }
-function applyWidthScale(shapes) {
-  if (!shapes || !shapes.length) { state.naturalWidth = null; state.widthScale = 1; return shapes; }
-  const nb = shapesBBox(shapes);
-  state.naturalWidth = nb.width > 0 ? nb.width : null;
-  state.widthScale = 1;
-  if (state.targetWidth && state.naturalWidth) {
-    const k = state.targetWidth / state.naturalWidth;
-    state.widthScale = k;
-    if (Math.abs(k - 1) > 1e-4) return scaleShapesX(shapes, k, nb.minX);
+/* ------------------------------------------------------------------ */
+/* Per-letter editing state                                            */
+/* ------------------------------------------------------------------ */
+
+const defaultLetterEdit = () => ({ scale: 100, dx: 0, dy: 0, solid: false });
+const defaultLetterVis = () => ({ shell: true, base: true, face: true });
+
+function clearLetterEdits() {
+  state.letterEdits = [];
+  state.letterVis = [];
+  state.selectedLetter = -1;
+}
+function ensureLetterState(n) {
+  while (state.letterEdits.length < n) state.letterEdits.push(defaultLetterEdit());
+  if (state.letterEdits.length > n) state.letterEdits.length = n;
+  while (state.letterVis.length < n) state.letterVis.push(defaultLetterVis());
+  if (state.letterVis.length > n) state.letterVis.length = n;
+  if (state.selectedLetter >= n) state.selectedLetter = -1;
+}
+
+/** Apply one letter's scale (about its own centre) and nudge to its shapes. */
+function applyLetterEdit(shapes, e) {
+  if (!e || (e.scale === 100 && !e.dx && !e.dy)) return shapes;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const s of shapes) {
+    const pts = s.extractPoints(6);
+    for (const p of [...pts.shape, ...pts.holes.flat()]) {
+      if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+    }
   }
-  return shapes;
+  if (!isFinite(minX)) return shapes;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, k = e.scale / 100;
+  return shapes.map(s => {
+    const pts = s.extractPoints(6);
+    const map = p => new THREE.Vector2(cx + (p.x - cx) * k + e.dx, cy + (p.y - cy) * k + e.dy);
+    const out = new THREE.Shape(pts.shape.map(map));
+    for (const h of pts.holes) out.holes.push(new THREE.Path(h.map(map)));
+    return out;
+  });
 }
 
 function rebuild() {
   clearGroup();
   state.design = null;
   state.nesting = null;
+  state.signMats = [];
+  state.faceMat = null;
+  if (selHelper) { signGroup.remove(selHelper); selHelper = null; }
+  if (selFill) { signGroup.remove(selFill); selFill = null; }
 
   if (state.source.kind === 'mesh' && state.importedGeos) {
     state.naturalWidth = null;
     state.widthScale = 1;
+    state.letterLabels = [];
     const mat = new THREE.MeshStandardMaterial({ color: state.colors.shell, roughness: 0.55, metalness: 0.05 });
-    state.importedGeos.forEach((g, i) => addPartMesh('imported' + i, g, mat));
+    state.signMats = [mat];
+    state.importedGeos.forEach((g, i) => {
+      addPartMesh('imported' + i, g, mat);
+      partMeshes['imported' + i].userData = { meshIndex: i };
+    });
+    applyVisibility();
+    applyViewFx();
     frameCamera();
     updateBom(null);
+    renderLayers();
+    updateSlice();
     return;
   }
 
-  let shapes = null;
+  // Letters: grouped shapes per character (text) or per imported shape.
+  let letters = null;
   if (state.source.kind === 'shapes' && state.shapes) {
-    shapes = applyWidthScale(state.shapes);
+    letters = state.shapes.map((s, i) => ({ label: 'Shape ' + (i + 1), shapes: [s] }));
   } else {
     const adapter = fontAdapters.get(els.fontSelect.value) || fontAdapters.get('default');
-    if (!adapter || !state.text.trim()) { state.naturalWidth = null; updateBom(null); return; }
-    shapes = applyWidthScale(layoutText(state.text, state.height, state.spacing, adapter.charShapes, adapter.advanceOf).shapes);
+    if (!adapter || !state.text.trim()) {
+      state.naturalWidth = null; state.letterLabels = [];
+      updateBom(null); renderLayers(); updateSlice();
+      return;
+    }
+    letters = layoutTextLetters(state.text, state.height, state.spacing, adapter.charShapes, adapter.advanceOf)
+      .letters.map(L => ({ label: L.char, shapes: L.shapes }));
   }
-  if (!shapes || !shapes.length) { updateBom(null); return; }
+  if (!letters || !letters.length) { state.letterLabels = []; updateBom(null); renderLayers(); updateSlice(); return; }
 
-  const design = buildParts(shapes, currentParams());
+  ensureLetterState(letters.length);
+  state.letterLabels = letters.map(L => L.label);
+
+  // Per-letter edits first (scale about the letter's own centre, then
+  // nudge), then the global width override measured on the edited
+  // layout — the same order a parametric CAD stack would apply them.
+  let edited = letters.map((L, i) => ({ label: L.label, shapes: applyLetterEdit(L.shapes, state.letterEdits[i]) }));
+  const flat = edited.flatMap(L => L.shapes);
+  const nb = shapesBBox(flat);
+  state.naturalWidth = nb.width > 0 ? nb.width : null;
+  state.widthScale = 1;
+  if (state.targetWidth && state.naturalWidth) {
+    const k = state.targetWidth / state.naturalWidth;
+    state.widthScale = k;
+    if (Math.abs(k - 1) > 1e-4) {
+      edited = edited.map(L => ({ label: L.label, shapes: scaleShapesX(L.shapes, k, nb.minX) }));
+    }
+  }
+
+  // Build each letter separately so mixed states (one letter solid,
+  // the rest hollow) stay exact, then aggregate for BOM / exports.
+  const params = currentParams();
+  const merged = { shell: [], base: [], face: [] };
+  const allContours = [];
+  let perimeter = 0;
+  const bounds = new THREE.Box3();
+  const letterDesigns = edited.map((L, i) => {
+    const d = buildParts(L.shapes, { ...params, solid: !!state.letterEdits[i].solid });
+    for (const p of PARTS) if (d.geometries[p]) merged[p].push(d.geometries[p]);
+    allContours.push(...d.contours);
+    perimeter += d.perimeter;
+    bounds.union(d.bounds);
+    return d;
+  });
+  const design = {
+    geometries: {
+      shell: mergeGeometryList(merged.shell),
+      base: mergeGeometryList(merged.base),
+      face: mergeGeometryList(merged.face)
+    },
+    contours: allContours,
+    perimeter,
+    bounds,
+    letters: letterDesigns
+  };
+  // Per-letter outline polygons (final edited + width-scaled shapes, in
+  // design space) — the slice preview fills solid slabs from these.
+  design.letters.forEach((d, i) => {
+    d.outline = edited[i].shapes.map(s => {
+      const pts = s.extractPoints(6);
+      return { outer: pts.shape, holes: pts.holes };
+    });
+  });
   state.design = design;
 
   const mats = {
@@ -328,11 +444,21 @@ function rebuild() {
       transparent: true, opacity: 0.96
     })
   };
-  for (const p of PARTS) {
-    if (design.geometries[p]) addPartMesh(p, design.geometries[p], mats[p]);
-  }
+  state.signMats = [mats.shell, mats.base, mats.face];
+  state.faceMat = mats.face;
+  edited.forEach((L, i) => {
+    for (const p of PARTS) {
+      const g = letterDesigns[i].geometries[p];
+      if (g) {
+        addPartMesh(`L${i}:${p}`, g, mats[p]);
+        partMeshes[`L${i}:${p}`].userData = { letter: i, part: p };
+      }
+    }
+  });
   applyVisibility();
   applyExplode();
+  applyViewFx();
+  applyLed();
   // LED light sits just in front of the sign centre.
   const c = new THREE.Vector3(); design.bounds.getCenter(c);
   ledLight.position.set(c.x, c.y, c.z + 60);
@@ -341,15 +467,31 @@ function rebuild() {
 
   updateNesting();
   updateBom(estimateBom(design, currentParams()));
+  renderLayers();
+  updateSlice();
   // Refit only when the layout itself changed (text / font / size /
-  // import) — never yank the camera for a fabrication slider tweak.
+  // import) — never yank the camera for a fabrication slider tweak,
+  // and never for per-letter edits.
   if (refitOnRebuild) { refitOnRebuild = false; frameCamera(); }
 }
 
+/* Mesh keys: "L<letter>:<part>" for built letters, "imported<i>" for
+   imported meshes. Visibility = global part toggle AND per-letter
+   toggle AND target rule. */
 function applyVisibility() {
-  for (const p of PARTS) {
-    if (partMeshes[p]) partMeshes[p].visible = state.visible[p] && targetShowsPart(p);
+  for (const [key, mesh] of Object.entries(partMeshes)) {
+    if (key.startsWith('imported')) {
+      mesh.visible = state.meshVis[+key.slice(8)] !== false;
+      continue;
+    }
+    const sep = key.indexOf(':');
+    if (sep > 0) {
+      const i = +key.slice(1, sep), p = key.slice(sep + 1);
+      const lv = state.letterVis[i];
+      mesh.visible = state.visible[p] && targetShowsPart(p) && (!lv || lv[p] !== false);
+    }
   }
+  updateSelHelper();
 }
 function targetShowsPart(p) {
   if (state.target === 'laser') return p !== 'shell'; // sheet goods: base + face outlines
@@ -357,10 +499,399 @@ function targetShowsPart(p) {
 }
 function applyExplode() {
   const e = parseFloat(els.explodeRange.value) * state.depth * 0.9;
-  for (const p of PARTS) {
-    if (partMeshes[p]) partMeshes[p].position.z = PART_EXPLODE[p] * e;
+  for (const [key, mesh] of Object.entries(partMeshes)) {
+    const sep = key.indexOf(':');
+    const p = sep > 0 ? key.slice(sep + 1) : null;
+    mesh.position.z = p ? (PART_EXPLODE[p] || 0) * e : 0;
   }
 }
+function applyLed() {
+  ledLight.visible = state.ledVisible;
+  if (state.faceMat) {
+    state.faceMat.emissiveIntensity = state.ledVisible ? state.ledIntensity * 0.55 : 0;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Cut view + ghost shell — VIEW ONLY. A local clipping plane slices   */
+/* the front off the sign so the channels and LED cavity show. Neither */
+/* touches the built geometries, so exports are never cut.             */
+/* ------------------------------------------------------------------ */
+
+const clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
+function applyViewFx() {
+  const mats = state.signMats || [];
+  let b = state.design ? state.design.bounds : null;
+  if (!b && state.importedGeos) {
+    const bb = new THREE.Box3().setFromObject(signGroup);
+    if (!bb.isEmpty()) b = bb;
+  }
+  if (state.cut > 0 && b) {
+    // Keep everything at z <= constant: the front of the sign is
+    // sliced away progressively as the slider moves.
+    clipPlane.constant = b.max.z - state.cut * Math.max(1, b.max.z - b.min.z);
+    renderer.localClippingEnabled = true;
+    for (const m of mats) m.clippingPlanes = [clipPlane];
+  } else {
+    for (const m of mats) m.clippingPlanes = null;
+  }
+  const shell = mats[0];
+  if (shell) {
+    shell.transparent = state.ghost;
+    shell.opacity = state.ghost ? 0.25 : 1;
+    shell.needsUpdate = true;
+  }
+}
+els.cutRange.addEventListener('input', () => {
+  state.cut = parseFloat(els.cutRange.value);
+  els.cutOut.textContent = state.cut <= 0 ? 'Off' : Math.round(state.cut * 100) + '%';
+  applyViewFx();
+});
+els.ghostToggle.addEventListener('change', () => {
+  state.ghost = els.ghostToggle.checked;
+  applyViewFx();
+});
+
+/* ------------------------------------------------------------------ */
+/* Letter selection — panel click or viewport click, Box3 outline      */
+/* ------------------------------------------------------------------ */
+
+let selHelper = null;
+let selFill = null;
+function updateSelHelper() {
+  if (selHelper) {
+    signGroup.remove(selHelper);
+    selHelper.geometry.dispose();
+    if (selHelper.material) selHelper.material.dispose();
+    selHelper = null;
+  }
+  if (selFill) {
+    signGroup.remove(selFill);
+    selFill.geometry.dispose();
+    selFill.material.dispose();
+    selFill = null;
+  }
+  const i = state.selectedLetter;
+  if (i >= 0 && state.design && state.design.letters && state.design.letters[i]) {
+    const b = state.design.letters[i].bounds;
+    selHelper = new THREE.Box3Helper(b, 0xffd23e);
+    signGroup.add(selHelper);
+    // A faint tint inside the outline box so the selected letter reads
+    // as highlighted even on light viewport backgrounds.
+    const size = new THREE.Vector3(); b.getSize(size);
+    const ctr = new THREE.Vector3(); b.getCenter(ctr);
+    selFill = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.max(size.x, 0.1), Math.max(size.y, 0.1), Math.max(size.z, 0.1)),
+      new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.10, depthWrite: false }));
+    selFill.position.copy(ctr);
+    signGroup.add(selFill);
+  }
+}
+function selectLetter(i) {
+  state.selectedLetter = i;
+  renderLayers();
+  // Bring the editor into view — on a long panel it opens below the
+  // letter list, and without the scroll the click looks like a no-op.
+  if (i >= 0) requestAnimationFrame(() => {
+    if (!els.letterEditor.hidden) els.letterEditor.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+}
+
+const raycaster = new THREE.Raycaster();
+const ndcPointer = new THREE.Vector2();
+let downX = 0, downY = 0;
+renderer.domElement.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return; // it was a drag/orbit
+  const r = renderer.domElement.getBoundingClientRect();
+  ndcPointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndcPointer, camera);
+  const hits = raycaster.intersectObjects(
+    signGroup.children.filter(m => m.visible && m.userData && m.userData.letter !== undefined), false);
+  selectLetter(hits.length ? hits[0].object.userData.letter : -1);
+});
+
+/* ------------------------------------------------------------------ */
+/* Layers panel + per-letter editor                                    */
+/* ------------------------------------------------------------------ */
+
+function eyeBtn(on, title, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'eye-btn' + (on ? '' : ' off');
+  b.textContent = '👁';
+  b.title = title;
+  b.setAttribute('aria-pressed', String(on));
+  b.setAttribute('aria-label', title);
+  b.addEventListener('click', ev => { ev.stopPropagation(); onClick(); });
+  return b;
+}
+
+function renderLayers() {
+  const host = els.layersList;
+  host.innerHTML = '';
+  // Reset only makes sense once at least one letter actually differs.
+  els.resetEditsBtn.disabled = !state.letterEdits.some(
+    e => e && (e.scale !== 100 || e.dx !== 0 || e.dy !== 0 || e.solid));
+
+  if (state.source.kind === 'mesh' && state.importedGeos) {
+    state.importedGeos.forEach((g, i) => {
+      const group = document.createElement('div');
+      group.className = 'layer-group';
+      const row = document.createElement('div');
+      row.className = 'layer-row';
+      const span = document.createElement('span');
+      span.textContent = `Imported part ${i + 1}`;
+      row.append(span, eyeBtn(state.meshVis[i] !== false, `Show or hide imported part ${i + 1}`, () => {
+        state.meshVis[i] = state.meshVis[i] === false ? true : false;
+        applyVisibility();
+        renderLayers();
+      }));
+      group.appendChild(row);
+      host.appendChild(group);
+    });
+    renderEditor();
+    return;
+  }
+
+  if (!state.design || !state.design.letters) {
+    host.innerHTML = '<p class="hint">Type some text above — every letter gets its own layers here.</p>';
+    renderEditor();
+    return;
+  }
+
+  state.design.letters.forEach((d, i) => {
+    const e = state.letterEdits[i] || defaultLetterEdit();
+    const group = document.createElement('div');
+    group.className = 'layer-group' + (i === state.selectedLetter ? ' selected' : '');
+    const head = document.createElement('button');
+    head.type = 'button';
+    head.className = 'layer-head';
+    head.title = 'Select this letter to edit it';
+    const label = state.letterLabels[i] || ('Letter ' + (i + 1));
+    head.innerHTML = '';
+    head.append(document.createTextNode(`Letter “${label}” `));
+    if (e.solid) {
+      const badge = document.createElement('span');
+      badge.className = 'solid-badge';
+      badge.textContent = '· Solid';
+      head.appendChild(badge);
+    }
+    head.addEventListener('click', () => selectLetter(i === state.selectedLetter ? -1 : i));
+    group.appendChild(head);
+    for (const p of PARTS) {
+      const row = document.createElement('div');
+      row.className = 'layer-row';
+      const span = document.createElement('span');
+      span.textContent = EP_PART_NAME[p];
+      const vis = !state.letterVis[i] || state.letterVis[i][p] !== false;
+      row.append(span, eyeBtn(vis, `Show or hide the ${EP_PART_NAME[p].toLowerCase()} of letter ${label}`, () => {
+        if (!state.letterVis[i]) state.letterVis[i] = defaultLetterVis();
+        state.letterVis[i][p] = !vis;
+        applyVisibility();
+        renderLayers();
+      }));
+      group.appendChild(row);
+    }
+    host.appendChild(group);
+  });
+
+  // Global LED glow entry.
+  const ledRow = document.createElement('div');
+  ledRow.className = 'layer-row led-row';
+  const ledSpan = document.createElement('span');
+  ledSpan.textContent = 'LED glow';
+  ledRow.append(ledSpan, eyeBtn(state.ledVisible, 'Show or hide the LED glow', () => {
+    state.ledVisible = !state.ledVisible;
+    applyLed();
+    renderLayers();
+  }));
+  host.appendChild(ledRow);
+  renderEditor();
+}
+
+function renderEditor() {
+  const i = state.selectedLetter;
+  const ok = i >= 0 && state.design && state.design.letters && !!state.design.letters[i] &&
+    state.source.kind !== 'mesh';
+  els.letterEditor.hidden = !ok;
+  if (!ok) { updateSelHelper(); return; }
+  const e = state.letterEdits[i];
+  els.edTitle.textContent = `Letter “${state.letterLabels[i] || (i + 1)}”`;
+  if (document.activeElement !== els.edScaleRange) els.edScaleRange.value = e.scale;
+  if (document.activeElement !== els.edScaleNum) els.edScaleNum.value = e.scale;
+  els.edScaleOut.textContent = `${e.scale}%`;
+  if (document.activeElement !== els.edNudgeX) els.edNudgeX.value = e.dx;
+  if (document.activeElement !== els.edNudgeY) els.edNudgeY.value = e.dy;
+  els.edHollowBtn.classList.toggle('active', !e.solid);
+  els.edSolidBtn.classList.toggle('active', !!e.solid);
+  els.edModeHint.textContent = e.solid
+    ? 'Solid letter — filled, with no channel and no LED cavity.'
+    : 'Hollow channel — room inside for the LED strip.';
+  updateSelHelper();
+}
+
+function currentEdit() {
+  return state.selectedLetter >= 0 ? state.letterEdits[state.selectedLetter] : null;
+}
+els.edScaleRange.addEventListener('input', () => {
+  const e = currentEdit(); if (!e) return;
+  e.scale = +els.edScaleRange.value;
+  els.edScaleNum.value = e.scale;
+  els.edScaleOut.textContent = `${e.scale}%`;
+  scheduleRebuild();
+});
+els.edScaleNum.addEventListener('change', () => {
+  const e = currentEdit(); if (!e) return;
+  e.scale = Math.min(200, Math.max(50, parseFloat(els.edScaleNum.value) || 100));
+  scheduleRebuild();
+});
+for (const [el, key] of [[els.edNudgeX, 'dx'], [els.edNudgeY, 'dy']]) {
+  el.addEventListener('input', () => {
+    const e = currentEdit(); if (!e) return;
+    const v = parseFloat(el.value);
+    e[key] = isFinite(v) ? Math.min(500, Math.max(-500, v)) : 0;
+    scheduleRebuild();
+  });
+}
+els.edHollowBtn.addEventListener('click', () => {
+  const e = currentEdit(); if (!e) return;
+  e.solid = false;
+  scheduleRebuild();
+});
+els.edSolidBtn.addEventListener('click', () => {
+  const e = currentEdit(); if (!e) return;
+  e.solid = true;
+  scheduleRebuild();
+});
+els.resetEditsBtn.addEventListener('click', () => {
+  state.letterEdits = state.letterEdits.map(() => defaultLetterEdit());
+  scheduleRebuild();
+  toast('Letter edits reset — every letter is back to natural size, position and hollow.');
+});
+
+/* ------------------------------------------------------------------ */
+/* Slice preview — the real cross-section of the built geometries at   */
+/* one layer's Z, from triangle/plane intersections. Simulation only.  */
+/* ------------------------------------------------------------------ */
+
+function sliceLayerCount() {
+  if (!state.design) return 0;
+  const s = new THREE.Vector3();
+  state.design.bounds.getSize(s);
+  return Math.max(1, Math.ceil(s.z / state.slice.layerH));
+}
+function crossSectionSegments(geo, z, out) {
+  if (!geo) return;
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const pos = g.attributes.position;
+  const tri = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < pos.count; i += 3) {
+    for (let k = 0; k < 3; k++) tri[k].fromBufferAttribute(pos, i + k);
+    const pts = [];
+    for (let e = 0; e < 3; e++) {
+      const p = tri[e], q = tri[(e + 1) % 3];
+      const dp = p.z - z, dq = q.z - z;
+      if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)) {
+        const t = dp / (dp - dq);
+        pts.push([p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t]);
+      }
+    }
+    if (pts.length === 2) out.push(pts);
+  }
+}
+// Part colours are material colours — near-black shells and white
+// faces both vanish on some canvas background. Blend extremes toward
+// mid-range so every part stays visible in every theme.
+function sliceColor(hex) {
+  const c = new THREE.Color(hex);
+  const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  if (lum < 0.30) c.lerp(new THREE.Color('#ffffff'), 0.55);
+  else if (lum > 0.78) c.lerp(new THREE.Color('#000000'), 0.35);
+  return '#' + c.getHexString();
+}
+function drawSlice() {
+  const cv = els.sliceCanvas;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  // Canvas follows the viewport background (theme-coupled), not a
+  // hardcoded dark panel.
+  ctx.fillStyle = '#' + scene.background.getHexString();
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!state.design) {
+    els.sliceOut.textContent = '—';
+    els.sliceInfo.textContent = 'Type some text to preview its print layers.';
+    return;
+  }
+  const M = sliceLayerCount();
+  const layer = Math.min(Math.max(1, state.slice.layer), M);
+  const b = state.design.bounds;
+  const z = b.min.z + (layer - 0.5) * state.slice.layerH;
+  const pad = 12;
+  const s = Math.min(
+    (cv.width - 2 * pad) / Math.max(1, b.max.x - b.min.x),
+    (cv.height - 2 * pad) / Math.max(1, b.max.y - b.min.y));
+  const ox = pad + (cv.width - 2 * pad - (b.max.x - b.min.x) * s) / 2;
+  const oy = pad + (cv.height - 2 * pad - (b.max.y - b.min.y) * s) / 2;
+  const X = x => ox + (x - b.min.x) * s;
+  const Y = y => cv.height - (oy + (y - b.min.y) * s);
+  // Legend dots always show the true material colours.
+  els.lgShell.style.background = state.colors.shell;
+  els.lgBase.style.background = state.colors.base;
+  els.lgFace.style.background = state.colors.face;
+  // Solid slabs at this height are FILLED from the letters' real
+  // outlines: the back base (bottom), the diffuser face (top), and any
+  // solid letter in between. Hollow channel layers stay outlines only.
+  const zRel = z - b.min.z;
+  const total = b.max.z - b.min.z;
+  const slabPart = zRel < state.baseT ? 'base' : (zRel >= total - state.faceT ? 'face' : null);
+  state.design.letters.forEach((L, i) => {
+    const fillPart = slabPart || (state.letterEdits[i] && state.letterEdits[i].solid ? 'shell' : null);
+    if (!fillPart || !L.outline) return;
+    ctx.beginPath();
+    for (const sub of L.outline) {
+      for (const ring of [sub.outer, ...sub.holes]) {
+        ring.forEach((pt, k) => { if (k) ctx.lineTo(X(pt.x), Y(pt.y)); else ctx.moveTo(X(pt.x), Y(pt.y)); });
+        ctx.closePath();
+      }
+    }
+    ctx.fillStyle = sliceColor(state.colors[fillPart]);
+    ctx.globalAlpha = 0.88;
+    ctx.fill('evenodd');
+    ctx.globalAlpha = 1;
+  });
+  for (const p of PARTS) {
+    const segs = [];
+    crossSectionSegments(state.design.geometries[p], z, segs);
+    if (!segs.length) continue;
+    ctx.strokeStyle = sliceColor(state.colors[p]);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (const [[x1, y1], [x2, y2]] of segs) { ctx.moveTo(X(x1), Y(y1)); ctx.lineTo(X(x2), Y(y2)); }
+    ctx.stroke();
+  }
+  els.sliceOut.textContent = `Layer ${layer} of ${M}`;
+  els.sliceInfo.textContent =
+    `Layer ${layer} of ${M} · layer height ${state.slice.layerH.toFixed(2)} mm · cross-section at z = ${z.toFixed(2)} mm. ` +
+    'Simulation only — not G-code. Export the 3MF or STL and open it in OrcaSlicer to slice for real.';
+}
+function updateSlice() {
+  const M = sliceLayerCount();
+  els.sliceRange.max = Math.max(1, M);
+  if (state.slice.layer > M) state.slice.layer = Math.max(1, M);
+  if (state.slice.layer < 1) state.slice.layer = 1;
+  els.sliceRange.value = state.slice.layer;
+  drawSlice();
+}
+els.sliceLayerH.addEventListener('change', () => {
+  state.slice.layerH = parseFloat(els.sliceLayerH.value) || 0.2;
+  state.slice.layer = 1;
+  updateSlice();
+});
+els.sliceRange.addEventListener('input', () => {
+  state.slice.layer = +els.sliceRange.value;
+  drawSlice();
+});
 
 function updateBom(bom) {
   state.lastBom = bom;
@@ -697,6 +1228,7 @@ async function handleFile(file) {
       return;
     }
     state.targetWidth = null;
+    clearLetterEdits(); // imported artwork resets per-letter edits
     refitOnRebuild = true;
     rebuild();
   } catch (err) {
@@ -720,6 +1252,7 @@ function scheduleRebuild(refit = false) {
 els.textInput.addEventListener('input', () => {
   state.text = els.textInput.value;
   state.targetWidth = null; // new words get their natural width first
+  clearLetterEdits(); // new text resets per-letter edits
   if (state.source.kind !== 'text') {
     state.source = { kind: 'text' };
     els.sourceLabel.textContent = 'Source: typed text';
@@ -824,6 +1357,7 @@ async function ensureLibFont(value) {
 els.fontSelect.addEventListener('change', async () => {
   await ensureLibFont(els.fontSelect.value);
   state.targetWidth = null; // a new font gets its natural width first
+  clearLetterEdits(); // a new font resets per-letter edits
   scheduleRebuild(true);
 });
 
@@ -839,7 +1373,7 @@ bindExpert('wallRange', 'wallOut', v => `${v.toFixed(1)} mm`, v => state.wall = 
 bindExpert('baseRange', 'baseOut', v => `${v} mm`, v => state.baseT = v);
 bindExpert('faceRange', 'faceOut', v => `${v} mm`, v => state.faceT = v);
 bindExpert('tolRange', 'tolOut', v => `${v.toFixed(2)} mm`, v => state.tolerance = v);
-bindExpert('spacingRange', 'spacingOut', v => `${v} mm`, v => { state.spacing = v; state.targetWidth = null; });
+bindExpert('spacingRange', 'spacingOut', v => `${v} mm`, v => { state.spacing = v; state.targetWidth = null; clearLetterEdits(); });
 
 els.colorShell.addEventListener('input', () => { state.colors.shell = els.colorShell.value; scheduleRebuild(); });
 els.colorBase.addEventListener('input', () => { state.colors.base = els.colorBase.value; scheduleRebuild(); });
@@ -891,8 +1425,11 @@ function applyGroupVisibility() {
 }
 function setTarget(t) {
   state.target = t;
-  document.querySelectorAll('.target-btn').forEach(b => b.classList.toggle('active', b.dataset.target === t));
+  document.querySelectorAll('.target-selector .target-btn').forEach(b => b.classList.toggle('active', b.dataset.target === t));
   els.targetBanner.textContent = TARGET_INFO[t].banner;
+  // Slice preview simulates print layers — meaningless for sheet work.
+  els.sliceCard.hidden = t === 'laser';
+  renderEditor();
   // Laser work is 2D: default the export to DXF (SVG stays one click
   // away). Hybrid keeps the printer behaviour and format choice.
   if (t === 'laser') els.exportFormat.value = 'dxf';
@@ -907,7 +1444,9 @@ function setTarget(t) {
   flashCard(els.exportCard);
   flashCard(els.targetBanner);
 }
-document.querySelectorAll('.target-btn').forEach(btn => btn.addEventListener('click', () => setTarget(btn.dataset.target)));
+// Scoped to the Step 3 selector group: the letter editor's Hollow /
+// Solid buttons reuse the .target-btn styling but are NOT targets.
+document.querySelectorAll('.target-selector .target-btn').forEach(btn => btn.addEventListener('click', () => setTarget(btn.dataset.target)));
 
 document.querySelectorAll('#partChecks input').forEach(cb => cb.addEventListener('change', () => {
   state.visible[cb.dataset.part] = cb.checked;

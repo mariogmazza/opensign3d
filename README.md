@@ -29,6 +29,12 @@ Or just open `index.html` from a local server of your choice (a server is needed
 
 **Studio:** Dark Studio / Light Daylight / CAD Blueprint themes, viewport background swatches + custom colour, camera POV presets (Iso, Front, Back, Top, Side) with full orbit controls, Z exploded view, per-part visibility, live LED colour + glow preview, and a live BOM estimate (filament grams, LED strip metres, 12 V PSU wattage).
 
+**Per-letter editing (Layers & Letters):** every letter is its own stack of layers (channel shell, back base, diffuser face) plus a global LED-glow entry, each with a show/hide eye toggle. Click a letter in the panel or directly in the 3D view to select it, then scale it (50–200%), nudge it in X/Y, or switch it between a hollow channel and a filled **solid letter** — letters can be mixed, one solid and the rest hollow, and every edit flows through to the 3D view, the BOM, the sheet nesting, the export preview and all export formats. Changing the text, font or letter spacing resets letter edits; a Reset button undoes them all at once.
+
+**See inside:** a Cut view slider moves a clipping plane front-to-back through the sign so the channels and LED cavity are visible, and a Ghost shell toggle makes the shell translucent. Both are view-only and never affect exports.
+
+**Slice preview:** a print-layer simulation that renders the real cross-section of the current design (triangle/plane intersections of the built geometry) at a chosen layer height (0.12 / 0.20 / 0.28 mm), with a layer slider and layer count. It is a preview, **not G-code** — there is no live slicer integration; exported `.3MF` / `.STL` files open directly in OrcaSlicer (or any slicer) for the real slice.
+
 **Imports:** `.SVG` and `.DXF` artwork (converted to sign outlines), `.3MF` / `.STL` meshes, `.STEP`/`.STP` via the occt-import-js WASM kernel (lazy-loaded, needs network the first time), and custom `.TTF` / `.OTF` / `.WOFF` fonts via opentype.js. The bundled default font is Helvetiker Bold (three.js), loaded from CDN. A bundled library of eight heavy display fonts (Anton, Archivo Black, Bungee, Alfa Slab One, Lilita One, Luckiest Guy, Passion One Black, Righteous) ships in `fonts/` for sign work — see `FONTS.md` for licenses.
 
 **Exports:**
@@ -58,6 +64,9 @@ Offsets use miter-joined polygon offsetting implemented in `js/geometry.js`.
 - **STEP export is faceted** (flat triangles as planar faces), not analytic surfaces. STEP import is solid (OpenCascade via occt-import-js).
 - **DXF import** reads `LWPOLYLINE` / `POLYLINE` contours only (no splines/arcs yet); SVG import samples curves into polylines.
 - Single-line text only; multi-line layout is on the roadmap.
+- **Slice preview is a simulation**, not a slicer: it shows cross-section perimeters at one layer height, with no infill, supports, or G-code. Slice the exported files in OrcaSlicer or your usual slicer for printing.
+- **Cut view and Ghost shell are view-only** aids for inspecting the inside of a letter; exports always contain the full, uncut design.
+- Per-letter scale is a uniform scale of that letter's outlines about its own centre; extreme scales can make strokes too thin to hollow, in which case the existing solid-wall fallback applies.
 - BOM figures are estimates (bounding volumes via mesh volume, one LED run per letter outline) — weigh a test print before ordering materials.
 - First visit needs network for CDN libraries and the bundled font; after that, the service worker caches everything for offline use (STEP import still needs network the first time it is used).
 
