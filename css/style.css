@@ -265,3 +265,18 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent);
   .brand h1 { font-size: 17px; }
   .tagline { display: none; }
 }
+
+/* Studio navigation: keep common actions close to the workplane. */
+.studio-nav { position: sticky; top: -14px; z-index: 5; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; padding: 8px 0; background: var(--panel); }
+.studio-nav .btn { padding-inline: 4px; }
+.panel .card, #design { scroll-margin-top: 60px; }
+.pov-group, .bg-group { flex-wrap: wrap; }
+.btn:focus-visible, .target-btn:focus-visible, .preset-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (min-width: 901px) {
+  body { height: 100dvh; min-height: 0; }
+  .layout { overflow: hidden; grid-template-columns: minmax(320px,360px) minmax(0,1fr); }
+  .panel { max-height: none; min-height: 0; }
+  .stage { min-height: 0; }
+  #viewport { min-height: 0; }
+}
+@media (max-width: 900px) { .studio-nav { position: static; } .panel .card, #design { scroll-margin-top: 150px; } }
