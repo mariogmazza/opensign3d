@@ -1751,6 +1751,11 @@ els.installBtn.addEventListener('click', async () => {
 
 /* Service worker */
 if ('serviceWorker' in navigator) {
+  let existingController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(existingController)toast('App update installed. Save your work, then reload to use the new version.',8000);
+    existingController=true;
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
   });
