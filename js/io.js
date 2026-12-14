@@ -3,6 +3,9 @@
 // Exports: 3MF (colour, multi-part), binary STL, DXF (R12-style
 // LWPOLYLINE), SVG, STEP AP214 (faceted, experimental), ZIP package + BOM.
 import * as THREE from 'three';
+import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { contoursToShapes } from './geometry.js';
@@ -22,36 +25,49 @@ const slug = name => (name || 'sign').replace(/[^\w\- ]+/g, '').trim().replace(/
 /* ================================================================== */
 
 /** Sample every geometry element of an SVG document into contours (mm-ish user units). */
-export function importSvg(text, hostEl) {
-  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
-  const svg = doc.querySelector('svg');
-  if (!svg) throw new Error('No <svg> root element found.');
-  hostEl.innerHTML = '';
-  const live = document.importNode(svg, true);
-  live.setAttribute('width', '1000'); live.setAttribute('height', '1000');
-  hostEl.appendChild(live);
-  const contours = [];
-  const els = live.querySelectorAll('path, rect, circle, ellipse, line, polyline, polygon');
-  els.forEach(el => {
-    if (typeof el.getTotalLength !== 'function') return;
-    const len = el.getTotalLength();
-    if (!len || !isFinite(len)) return;
-    const steps = Math.min(512, Math.max(24, Math.round(len / 1.5)));
-    const ctm = el.getCTM();
-    const pts = [];
-    for (let i = 0; i < steps; i++) {
-      const p = el.getPointAtLength((len * i) / steps);
-      // Apply the element's CTM manually (Vector2 has no homogeneous w):
-      // x' = a*x + c*y + e ; y' = b*x + d*y + f
-      const x = ctm ? ctm.a * p.x + ctm.c * p.y + ctm.e : p.x;
-      const y = ctm ? ctm.b * p.x + ctm.d * p.y + ctm.f : p.y;
-      pts.push(new THREE.Vector2(x, -y)); // SVG y-down -> model y-up
+export function importSvg(text) {
+  // Parse detached XML; never insert user markup into the live page.
+  const parsed = new SVGLoader().parse(text);
+  const shapes=[];
+  const flip=p=>new THREE.Vector2(p.x,-p.y);
+  for(const path of parsed.paths) {
+    const style=path.userData?.style;
+    if(style?.fill==='none' || Number(style?.fillOpacity)===0) continue;
+    for(const shape of SVGLoader.createShapes(path)) {
+      const pts=shape.extractPoints(24);
+      const result=new THREE.Shape(pts.shape.map(flip));
+      for(const hole of pts.holes)result.holes.push(new THREE.Path(hole.map(flip)));
+      shapes.push(result);
     }
-    if (pts.length >= 3) contours.push(pts);
+  }
+  if(!shapes.length)throw Error('No filled vector outlines found. Convert text and strokes to paths first.');
+  return shapes;
+}
+
+export function validateMesh(geo) {
+  const pos=geo?.getAttribute('position');
+  const count=geo?.index?.count ?? pos?.count;
+  if(!pos || !count || count%3!==0)throw Error('No valid triangle mesh found.');
+  for(let i=0;i<pos.count;i++)if(![pos.getX(i),pos.getY(i),pos.getZ(i)].every(Number.isFinite))throw Error('Mesh has invalid coordinates.');
+  if(geo.index)for(let i=0;i<geo.index.count;i++)if(geo.index.getX(i)<0||geo.index.getX(i)>=pos.count)throw Error('Mesh has invalid triangle indices.');
+  geo.computeBoundingBox();
+  geo.computeVertexNormals();
+  return geo;
+}
+export function importObj(text) {
+  const group=new OBJLoader().parse(text);
+  const result=[];
+  group.updateMatrixWorld(true);
+  group.traverse(obj=>{
+    if(obj.isMesh)result.push(validateMesh(obj.geometry.clone().applyMatrix4(obj.matrixWorld)));
   });
-  hostEl.innerHTML = '';
-  if (!contours.length) throw new Error('No usable vector geometry found in the SVG.');
-  return contoursToShapes(contours);
+  if(!result.length)throw Error('OBJ contains no triangle surfaces.');
+  return result;
+}
+export function importPly(buffer) {
+  const geo=new PLYLoader().parse(buffer);
+  if(!geo.index)throw Error('Point-cloud PLY is not a printable surface.');
+  return validateMesh(geo);
 }
 
 /** Minimal DXF reader: LWPOLYLINE and legacy POLYLINE contours. */
@@ -78,38 +94,67 @@ export function importDxf(text) {
 export function importStl(arrayBuffer) {
   const loader = new STLLoader();
   const geo = loader.parse(arrayBuffer);
-  geo.computeVertexNormals();
-  return geo;
+  return validateMesh(geo);
 }
 
 /** 3MF import: reads the first model file in the package and merges its meshes. */
 export async function import3mf(arrayBuffer) {
-  const zip = await JSZip.loadAsync(arrayBuffer);
-  const modelName = Object.keys(zip.files).find(n => /3dmodel\.model$/i.test(n)) || '3D/3dmodel.model';
-  const file = zip.file(modelName);
-  if (!file) throw new Error('No 3D model part found inside the 3MF package.');
-  const xml = await file.async('string');
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  const geos = [];
-  doc.querySelectorAll('mesh').forEach(mesh => {
-    const verts = [];
-    mesh.querySelectorAll('vertex').forEach(v => verts.push([+v.getAttribute('x'), +v.getAttribute('y'), +v.getAttribute('z')]));
-    const pos = [];
-    mesh.querySelectorAll('triangle').forEach(t => {
-      for (const attr of ['v1', 'v2', 'v3']) {
-        const v = verts[+t.getAttribute(attr)];
-        if (v) pos.push(v[0], v[1], v[2]);
+  const zip=await JSZip.loadAsync(arrayBuffer);
+  const modelName=Object.keys(zip.files).find(n=>/^3d\/3dmodel\.model$/i.test(n)) || Object.keys(zip.files).find(n=>/\.model$/i.test(n));
+  const file=modelName&&zip.file(modelName);
+  if(!file)throw Error('No model part found in 3MF.');
+  const xml=await file.async('string');
+  if(xml.length>100*1024*1024)throw Error('Expanded 3MF model exceeds limit.');
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  const root=doc.documentElement;
+  if(root.localName!=='model'||doc.querySelector('parsererror'))throw Error('Invalid 3MF XML.');
+  const children=(node,name)=>Array.from(node?.children||[]).filter(el=>el.localName===name);
+  const child=(node,name)=>children(node,name)[0];
+  const units={micron:.001,millimeter:1,centimeter:10,inch:25.4,foot:304.8,meter:1000};
+  const scale=units[root.getAttribute('unit')||'millimeter'];
+  if(!scale)throw Error('Unsupported 3MF unit.');
+  const objects=new Map(children(child(root,'resources'),'object').map(el=>[el.getAttribute('id'),el]));
+  const transform=el=>{
+    const raw=el.getAttribute('transform');
+    if(!raw)return new THREE.Matrix4();
+    const v=raw.trim().split(/\s+/).map(Number);
+    if(v.length!==12||!v.every(Number.isFinite))throw Error('Invalid 3MF transform.');
+    return new THREE.Matrix4().set(v[0],v[3],v[6],v[9],v[1],v[4],v[7],v[10],v[2],v[5],v[8],v[11],0,0,0,1);
+  };
+  const output=[];
+  let totalTriangles=0;
+  function visit(id,matrix,ancestors) {
+    if(ancestors.has(id)||ancestors.size>32)throw Error('Cyclic or too deeply nested 3MF assembly.');
+    const obj=objects.get(id);if(!obj)throw Error('Missing 3MF object '+id);
+    const mesh=child(obj,'mesh');
+    if(mesh){
+      const vertices=children(child(mesh,'vertices'),'vertex').map(v=>['x','y','z'].map(k=>Number(v.getAttribute(k))));
+      const triangles=children(child(mesh,'triangles'),'triangle');
+      totalTriangles+=triangles.length;
+      if(totalTriangles>2000000)throw Error('3MF exceeds two million imported triangles.');
+      const positions=[];
+      for(const tri of triangles){
+        const order=matrix.determinant()<0?['v1','v3','v2']:['v1','v2','v3'];
+        for(const k of order){const v=vertices[Number(tri.getAttribute(k))];if(!v)throw Error('Invalid 3MF vertex reference.');positions.push(...v);}
       }
-    });
-    if (pos.length) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.computeVertexNormals();
-      geos.push(g);
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+      geo.applyMatrix4(matrix);geo.scale(scale,scale,scale);
+      output.push(validateMesh(geo));
+    }else{
+      const next=new Set(ancestors);next.add(id);
+      for(const component of children(child(obj,'components'),'component')){
+        if(Array.from(component.attributes).some(a=>a.localName==='path'))throw Error('External 3MF component files are not supported.');
+        visit(component.getAttribute('objectid'),matrix.clone().multiply(transform(component)),next);
+      }
     }
-  });
-  if (!geos.length) throw new Error('No meshes found in the 3MF.');
-  return geos;
+  }
+  for(const item of children(child(root,'build'),'item')){
+    if(Array.from(item.attributes).some(a=>a.localName==='path'))throw Error('External 3MF build items are not supported.');
+    visit(item.getAttribute('objectid'),transform(item),new Set());
+  }
+  if(!output.length)throw Error('No build meshes found in 3MF.');
+  return output;
 }
 
 const OCCT_BASE = 'https://unpkg.com/occt-import-js@0.0.23/dist/';
@@ -124,7 +169,7 @@ export async function importStep(arrayBuffer) {
       document.head.appendChild(s);
     }).then(() => window.occtimportjs({ locateFile: f => OCCT_BASE + f }));
   }
-  const occt = await occtPromise;
+  const occt = await occtPromise.catch(err=>{occtPromise=null;throw err;});
   const result = occt.ReadStepFile(new Uint8Array(arrayBuffer), null);
   if (!result || !result.success || !result.meshes || !result.meshes.length) {
     throw new Error('STEP file could not be read (no meshes returned).');
@@ -143,35 +188,47 @@ export async function importStep(arrayBuffer) {
 /* 3MF export (vendor-neutral, named objects + basematerials)         */
 /* ================================================================== */
 
+const xmlEscape=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]));
 function geometryXml(geo, materialIndex) {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  const pos = g.attributes.position;
-  let verts = '', tris = '';
-  for (let i = 0; i < pos.count; i++) {
-    verts += `<vertex x="${pos.getX(i).toFixed(3)}" y="${pos.getY(i).toFixed(3)}" z="${pos.getZ(i).toFixed(3)}"/>`;
+  const pos=geo.attributes.position, index=geo.index;
+  const count=index?.count??pos.count;
+  const vertices=new Map(), verts=[], tris=[];
+  function vertex(i){
+    const coords=[pos.getX(i),pos.getY(i),pos.getZ(i)];
+    if(!coords.every(Number.isFinite))throw Error('Invalid export coordinates.');
+    const key=coords.map(v=>Number(v.toFixed(5))).join(',');
+    if(!vertices.has(key)){
+      vertices.set(key,verts.length);
+      const [x,y,z]=key.split(',');
+      verts.push('<vertex x="'+x+'" y="'+y+'" z="'+z+'"/>');
+    }
+    return vertices.get(key);
   }
-  for (let i = 0; i < pos.count; i += 3) {
-    tris += `<triangle v1="${i}" v2="${i + 1}" v3="${i + 2}" pid="1" p1="${materialIndex}"/>`;
+  for(let i=0;i<count;i+=3){
+    const ids=[0,1,2].map(k=>vertex(index?index.getX(i+k):i+k));
+    if(new Set(ids).size!==3)continue;
+    tris.push('<triangle v1="'+ids[0]+'" v2="'+ids[1]+'" v3="'+ids[2]+'" pid="1" p1="'+materialIndex+'"/>');
   }
-  return { verts, tris };
+  if(!tris.length)throw Error('No non-degenerate triangles to export.');
+  return {verts:verts.join(''),tris:tris.join('')};
 }
 
 export function build3mf(parts, name) {
   // parts: [{ id, name, geometry, colorHex }]
   const zip = new JSZip();
   const mats = parts.map((p, i) =>
-    `<base name="${p.name}" displaycolor="${p.colorHex.replace('#', '').toUpperCase()}FF"/>`).join('');
+    `<base name="${xmlEscape(p.name)}" displaycolor="#${p.colorHex.replace('#', '').toUpperCase()}FF"/>`).join('');
   let objects = '', items = '';
   parts.forEach((p, i) => {
     const { verts, tris } = geometryXml(p.geometry, i);
     const oid = i + 2;
-    objects += `<object id="${oid}" name="${p.name}" type="model"><mesh><vertices>${verts}</vertices><triangles>${tris}</triangles></mesh></object>`;
+    objects += `<object id="${oid}" name="${xmlEscape(p.name)}" type="model" pid="1" pindex="${i}"><mesh><vertices>${verts}</vertices><triangles>${tris}</triangles></mesh></object>`;
     items += `<item objectid="${oid}"/>`;
   });
   const model = `<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02">
 <metadata name="Application">OpenSign3D</metadata>
-<metadata name="Title">${name}</metadata>
+<metadata name="Title">${xmlEscape(name)}</metadata>
 <resources><basematerials id="1">${mats}</basematerials>${objects}</resources>
 <build>${items}</build></model>`;
   zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8"?>
