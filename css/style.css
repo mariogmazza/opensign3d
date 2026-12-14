@@ -284,3 +284,9 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent);
 .project-actions { display:flex; flex-wrap:wrap; gap:4px; }
 #projectStatus { float:right; color:var(--muted); }
 @media(max-width:900px){#projectStatus{display:block;float:none;margin-top:4px;}}
+
+#moveLetters[aria-pressed="true"]{background:var(--accent);color:var(--accent-text);}
+#viewport canvas.move-letters{cursor:move;}
+.print-check{border:1px solid var(--card-border);border-radius:8px;padding:9px;margin:8px 0;}
+.print-check summary{cursor:pointer;font-size:13px;font-weight:600;}
+.print-check .sheet-inputs{margin-top:10px;}
