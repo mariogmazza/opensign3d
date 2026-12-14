@@ -18,6 +18,18 @@ Open **http://localhost:8080** in a current browser with WebGL. Use `python3` or
 
 **Install as a PWA:** use the app's Install button if available, or the browser's install / add-to-home-screen menu. On iPhone/iPad, use Safari → Share → Add to Home Screen. HTTPS or localhost is required. Internet is needed to load CDN dependencies and the first STEP import; offline use depends on successful caching. Keep the app open until the first design loads.
 
+### Fully local build (no CDN at runtime)
+
+With Node.js 22 and npm installed, run:
+
+```sh
+npm install
+npm run build
+python -m http.server 8080 --directory dist
+```
+
+This copies the pinned 3D, font, ZIP and STEP libraries into `dist/`. After building, serve that folder locally or on any HTTPS static host. The PWA caches its own libraries, including the STEP WASM kernel.
+
 ## Design and print
 
 1. Type text or import artwork; choose a font and set dimensions in millimetres.
@@ -52,6 +64,6 @@ The current contour-offset geometry engine can fall back to solid walls or reduc
 
 ## Development
 
-Static ES modules in `js/`, UI in `index.html` and `css/`, offline cache in `sw.js`. Run `node --test tests/studio.test.mjs` with Node.js 20+ when developing. Dependencies are pinned to avoid silent CDN breakage; update the service-worker cache version when changing cached files.
+Static ES modules in `js/`, UI in `index.html` and `css/`, offline cache in `sw.js`. Run `npm test` for regression checks. After the local build, run `npx playwright install chromium` and `npm run test:browser` for a Chromium smoke test. Dependencies are pinned to avoid silent CDN breakage; update the service-worker cache version when changing cached files.
 
 Enable GitHub Pages in repository Settings → Pages to host the static app. MIT license; bundled font licenses in [FONTS.md](FONTS.md).
