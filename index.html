@@ -43,6 +43,13 @@
       <option value="light">Light Daylight</option>
       <option value="blueprint">CAD Blueprint</option>
     </select>
+    <div class="project-actions" role="group" aria-label="Editable text project">
+      <button type="button" id="undoProject" class="btn small" disabled title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="redoProject" class="btn small" disabled title="Redo (Ctrl+Shift+Z)">Redo</button>
+      <button type="button" id="saveProject" class="btn small" disabled>Save project</button>
+      <button type="button" id="openProject" class="btn small">Open project</button>
+      <input type="file" id="projectFile" accept=".os3d,.json" hidden>
+    </div>
     <button type="button" id="quickExport" class="btn accent">Export…</button>
     <button id="helpBtn" class="btn" title="Open the quick-start guide">? Help</button>
     <button id="installBtn" class="btn accent" hidden>⬇ Install App</button>
@@ -299,7 +306,7 @@
       </div>
     </div>
     <div id="viewport"></div>
-    <p class="stage-hint">Drag to orbit · scroll or pinch to zoom · right-drag to pan</p>
+    <p class="stage-hint">Drag to orbit · scroll or pinch to zoom · right-drag to pan <span id="projectStatus" role="status"></span></p>
   </main>
 </div>
 
