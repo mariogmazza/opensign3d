@@ -606,18 +606,73 @@ function selectLetter(i) {
 
 const raycaster = new THREE.Raycaster();
 const ndcPointer = new THREE.Vector2();
-let downX = 0, downY = 0;
-renderer.domElement.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
-renderer.domElement.addEventListener('pointerup', e => {
-  if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return; // it was a drag/orbit
-  const r = renderer.domElement.getBoundingClientRect();
-  ndcPointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(ndcPointer, camera);
-  const hits = raycaster.intersectObjects(
-    signGroup.children.filter(m => m.visible && m.userData && m.userData.letter !== undefined), false);
-  selectLetter(hits.length ? hits[0].object.userData.letter : -1);
+let downX=0,downY=0,drag=null;
+const canvas=renderer.domElement;
+function rayAt(e){
+  const r=canvas.getBoundingClientRect();
+  if(!r.width||!r.height)return false;
+  ndcPointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);
+  raycaster.setFromCamera(ndcPointer,camera);
+  return true;
+}
+function pickedLetter(e){
+  if(!rayAt(e)||!signGroup.visible)return -1;
+  const hits=raycaster.intersectObjects(signGroup.children.filter(m=>m.visible&&m.userData.letter!==undefined),false);
+  return hits.length?hits[0].object.userData.letter:-1;
+}
+const dragButton=$('moveLetters');
+dragButton.addEventListener('click',()=>{
+  const on=dragButton.getAttribute('aria-pressed')!=='true';
+  dragButton.setAttribute('aria-pressed',String(on));
+  canvas.classList.toggle('move-letters',on);
+  if(on)setPov('front');
 });
-
+function dragPoint(e,plane){
+  return rayAt(e)?raycaster.ray.intersectPlane(plane,new THREE.Vector3()):null;
+}
+canvas.addEventListener('pointerdown',e=>{
+  downX=e.clientX;downY=e.clientY;
+  if(e.button!==0||!e.isPrimary||dragButton.getAttribute('aria-pressed')!=='true')return;
+  if(state.target==='laser'||state.source.kind==='mesh'||state.targetWidth!==null){toast('Move letters requires a 3D outline design at natural width.');return;}
+  const i=pickedLetter(e);if(i<0)return;
+  const edit=state.letterEdits[i];if(!edit)return;
+  const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0);
+  const start=dragPoint(e,plane);if(!start)return;
+  selectLetter(i);
+  drag={id:e.pointerId,i,plane,start,dx:edit.dx,dy:edit.dy,mx:0,my:0};
+  controls.enabled=false;
+  canvas.setPointerCapture(e.pointerId);
+  e.preventDefault();e.stopImmediatePropagation();
+},true);
+canvas.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const p=dragPoint(e,drag.plane);if(!p)return;
+  drag.mx=Math.max(-500-drag.dx,Math.min(500-drag.dx,Math.round(p.x-drag.start.x)));
+  drag.my=Math.max(-500-drag.dy,Math.min(500-drag.dy,Math.round(p.y-drag.start.y)));
+  for(const mesh of Object.values(partMeshes))if(mesh.userData.letter===drag.i){mesh.position.x=drag.mx;mesh.position.y=drag.my;}
+  if(selHelper){selHelper.position.x=drag.mx;selHelper.position.y=drag.my;}
+  if(selFill){selFill.position.x+=drag.mx-(drag.lastX||0);selFill.position.y+=drag.my-(drag.lastY||0);}
+  drag.lastX=drag.mx;drag.lastY=drag.my;
+  e.preventDefault();e.stopImmediatePropagation();
+},true);
+function finishDrag(e,commit){
+  if(!drag||e.pointerId!==drag.id)return false;
+  const d=drag;drag=null;controls.enabled=true;
+  if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+  if(commit&&state.letterEdits[d.i]){
+    state.letterEdits[d.i].dx=d.dx+d.mx;
+    state.letterEdits[d.i].dy=d.dy+d.my;
+  }
+  clearTimeout(rebuildTimer);rebuild();
+  return true;
+}
+canvas.addEventListener('pointerup',e=>{
+  if(finishDrag(e,true)){e.preventDefault();e.stopImmediatePropagation();return;}
+  if(e.button!==0||!e.isPrimary||Math.hypot(e.clientX-downX,e.clientY-downY)>6)return;
+  selectLetter(pickedLetter(e));
+},true);
+canvas.addEventListener('pointercancel',e=>finishDrag(e,false),true);
+canvas.addEventListener('lostpointercapture',e=>finishDrag(e,false));
 /* ------------------------------------------------------------------ */
 /* Layers panel + per-letter editor                                    */
 /* ------------------------------------------------------------------ */
@@ -933,9 +988,27 @@ function updateBom(bom) {
 
 /* Design-derived UI that must track every rebuild: the export preview
    panel and the width controls (natural width changes with the design). */
+function updatePrintCheck(){
+  const output=$('printCheck');
+  if(state.target==='laser'){output.textContent='Print checks are for 3D fabrication.';return;}
+  if(!state.design){output.textContent='No editable outline design to inspect.';return;}
+  const x=Number($('bedX').value),y=Number($('bedY').value),z=Number($('bedZ').value);
+  if(![x,y,z].every(v=>Number.isFinite(v)&&v>0)){output.textContent='Enter positive printer dimensions.';return;}
+  let oversize=0;
+  for(const letter of state.design.letters)for(const geo of Object.values(letter.geometries)){
+    if(!geo?.boundingBox)continue;
+    const s=new THREE.Vector3();geo.boundingBox.getSize(s);
+    if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;
+  }
+  const warnings=state.design.letters.reduce((n,d)=>n+(d.warnings?.length||0),0);
+  output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry fallback(s): inspect hollowing and fit.':'No contour fallback reported.')+' This is advisory, not a watertightness or slicer check.';
+}
+for(const id of ['bedX','bedY','bedZ'])$(id).addEventListener('input',updatePrintCheck);
+
 function refreshMeta() {
   updateExportPreview();
   syncWidthUI();
+  updatePrintCheck();
 }
 
 /* ------------------------------------------------------------------ */
