@@ -11,6 +11,8 @@ import {
   build3mf, buildStlBlob, buildDxf, buildSvg, buildStep, buildPackage
 } from './io.js';
 
+import { PROJECT_KEY, readProject, captureProject, createHistory } from './project.js';
+
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
 const PART_EXPLODE = { base: -1, shell: 0, face: 1 };
@@ -341,7 +343,7 @@ function applyLetterEdit(shapes, e) {
   });
 }
 
-function rebuild() {
+function rebuildGeometry() {
   clearGroup();
   state.design = null;
   state.nesting = null;
@@ -1124,6 +1126,8 @@ function updateExportPreview() {
 }
 
 async function doExport() {
+  clearTimeout(rebuildTimer);
+  rebuild();
   const format = els.exportFormat.value;
   const name = state.text.trim() || 'sign';
   try {
@@ -1200,6 +1204,7 @@ function normalizeShapesToHeight(shapes, targetH) {
 
 async function handleFile(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (file.size > 50 * 1024 * 1024) { toast('File exceeds the 50 MB import limit.'); return; }
   try {
     if (['ttf', 'otf', 'woff'].includes(ext)) {
       addUploadedFont(file.name, await file.arrayBuffer());
@@ -1448,6 +1453,7 @@ function setTarget(t) {
   flashCard(els[TARGET_INFO[t].flash]);
   flashCard(els.exportCard);
   flashCard(els.targetBanner);
+  recordProject();
 }
 // Scoped to the Step 3 selector group: the letter editor's Hollow /
 // Solid buttons reuse the .target-btn styling but are NOT targets.
@@ -1470,6 +1476,7 @@ for (const id of ['sheetW', 'sheetH', 'sheetGap']) {
     state.sheet = { w: +els.sheetW.value || 600, h: +els.sheetH.value || 400, gap: +els.sheetGap.value || 0 };
     updateNesting();
     updateBom(state.lastBom);
+    recordProject();
   });
 }
 
@@ -1690,11 +1697,91 @@ $('fitView').addEventListener('click', frameCamera);
 const viewportObserver = new ResizeObserver(resize);
 viewportObserver.observe(els.viewport);
 
+/* Editable text projects and local recovery. Imported assets are not embedded. */
+const history = createHistory();
+let projectReady = false, restoringProject = false;
+function currentProject() {
+  try { return captureProject(state, els.fontSelect.value); } catch { return null; }
+}
+function syncProjectUI() {
+  const p = currentProject();
+  $('saveProject').disabled = !p || restoringProject;
+  $('undoProject').disabled = !p || restoringProject || !history.canUndo;
+  $('redoProject').disabled = !p || restoringProject || !history.canRedo;
+  $('projectStatus').textContent = p ? 'Editable text project' : 'Imported artwork / custom font — project saving unavailable';
+}
+function recordProject() {
+  if (!projectReady || restoringProject) return;
+  const p = currentProject();
+  if (p) {
+    history.push(p);
+    try { localStorage.setItem(PROJECT_KEY, JSON.stringify(p)); } catch { /* storage unavailable */ }
+  } else history.reset();
+  syncProjectUI();
+}
+function rebuild() {
+  rebuildGeometry();
+  recordProject();
+}
+async function restoreProject(raw, resetHistory = false) {
+  const p = readProject(raw);
+  restoringProject = true;
+  syncProjectUI();
+  try {
+    await ensureLibFont(p.font);
+    if (!fontAdapters.has(p.font)) throw Error('Project font unavailable.');
+    clearTimeout(rebuildTimer);
+    const {format,version,font,target,...settings} = p;
+    Object.assign(state,settings);
+    state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;
+    state.letterVis=[]; state.selectedLetter=-1;
+    els.fontSelect.value=font; els.textInput.value=p.text;
+    els.sourceLabel.textContent='Source: typed text';
+    for (const [key,range,num,out] of [['height','heightRange','heightNum','heightOut'],['depth','depthRange','depthNum','depthOut'],['wall','wallRange',null,'wallOut'],['baseT','baseRange',null,'baseOut'],['faceT','faceRange',null,'faceOut'],['tolerance','tolRange',null,'tolOut'],['spacing','spacingRange',null,'spacingOut']]) {
+      els[range].value=p[key]; if(num) els[num].value=p[key]; els[out].textContent=p[key]+' mm';
+    }
+    document.querySelectorAll('.preset-btn').forEach(b=>b.classList.toggle('active',+b.dataset.height===p.height));
+    for(const [part,id] of [['shell','colorShell'],['base','colorBase'],['face','colorFace']]) els[id].value=p.colors[part];
+    els.ledColor.value=p.ledColor; els.ledRange.value=p.ledIntensity; els.ledOut.textContent=Math.round(p.ledIntensity*100)+'%';
+    els.sheetW.value=p.sheet.w; els.sheetH.value=p.sheet.h; els.sheetGap.value=p.sheet.gap;
+    syncAllColorTriggers(); setTarget(target); refitOnRebuild=true; rebuild();
+    if(resetHistory) history.reset();
+  } finally { restoringProject=false; recordProject(); syncProjectUI(); }
+}
+$('saveProject').addEventListener('click',()=>{
+  const p=currentProject(); if(!p)return;
+  download(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}),slug(p.text)+'.os3d');
+});
+$('openProject').addEventListener('click',()=>$('projectFile').click());
+$('projectFile').addEventListener('change',async e=>{
+  const file=e.target.files[0]; e.target.value=''; if(!file)return;
+  if(file.size>1024*1024){toast('Project file is too large.');return;}
+  try {await restoreProject(JSON.parse(await file.text()),true);toast('Project opened.');} catch(err){toast('Project not opened: '+err.message);}
+});
+async function stepHistory(direction) {
+  if(restoringProject || !currentProject())return;
+  recordProject(); const p=history[direction](); if(!p)return;
+  try {await restoreProject(p);} catch(err){toast('History restore failed: '+err.message);}
+}
+$('undoProject').addEventListener('click',()=>stepHistory('undo'));
+$('redoProject').addEventListener('click',()=>stepHistory('redo'));
+document.addEventListener('keydown',e=>{
+  if(e.target.closest?.('input,textarea,select,[contenteditable]') || !(e.ctrlKey||e.metaKey) || e.altKey)return;
+  if(e.key.toLowerCase()==='z'){e.preventDefault();stepHistory(e.shiftKey?'redo':'undo');}
+  else if(e.key.toLowerCase()==='y'){e.preventDefault();stepHistory('redo');}
+});
 /* Boot */
 resize();
 updateFormatWarning();
 updateExportButton();
 updateExportPreview();
 syncAllColorTriggers();
-loadDefaultFont();
+(async ()=>{
+  let draft=null;
+  try { const raw=localStorage.getItem(PROJECT_KEY); if(raw)draft=readProject(JSON.parse(raw)); } catch {}
+  await loadDefaultFont();
+  projectReady=true;
+  if(draft){try{await restoreProject(draft,true);toast('Previous text design restored.');}catch(err){toast('Draft not restored: '+err.message);}}
+  recordProject();
+})();
 animate();
