@@ -253,6 +253,15 @@
         </select>
       </label>
       <div id="formatWarning" class="warning" hidden></div>
+      <details class="print-check">
+        <summary>Printer fit &amp; geometry warnings</summary>
+        <div class="sheet-inputs">
+          <label class="field"><span>Bed X (mm)</span><input id="bedX" type="number" min="1" value="256"></label>
+          <label class="field"><span>Bed Y (mm)</span><input id="bedY" type="number" min="1" value="256"></label>
+          <label class="field"><span>Height (mm)</span><input id="bedZ" type="number" min="1" value="256"></label>
+        </div>
+        <p id="printCheck" class="hint" role="status"></p>
+      </details>
       <div class="export-preview" id="exportPreview">
         <div class="ep-head"><span>Export preview</span><span id="epDims" class="ep-dims"></span></div>
         <div id="epOutline" class="ep-outline"></div>
@@ -288,6 +297,7 @@
   <main class="stage">
     <div class="stage-toolbar">
       <div class="pov-group" role="group" aria-label="Camera point of view">
+        <button type="button" id="moveLetters" class="btn small" aria-pressed="false" title="Switch to front view and drag individual letters">Move letters</button>
         <button type="button" id="fitView" class="btn small" title="Frame the entire sign">Fit</button>
         <button class="btn small" data-pov="iso" title="Camera: three-quarter view">Iso</button>
         <button class="btn small" data-pov="front" title="Camera: straight-on front view">Front</button>
