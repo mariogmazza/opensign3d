@@ -160,7 +160,7 @@ function applyViewportBg(hex) {
 
 function resize() {
   const w = els.viewport.clientWidth || 600, h = els.viewport.clientHeight || 420;
-  renderer.setSize(w, h);
+  renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -178,8 +178,13 @@ function frameCamera() {
   const size = new THREE.Vector3(); box.getSize(size);
   const r = Math.max(size.x, size.y, size.z, 50);
   controls.target.copy(center);
-  camera.position.set(center.x + r * 0.9, center.y + r * 0.55, center.z + r * 1.15);
-  camera.near = Math.max(0.5, r / 100); camera.far = r * 40;
+  const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
+  const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
+  const radius = Math.max(size.length() / 2, 25);
+  const distance = radius / Math.sin(Math.min(halfV, halfH)) * 1.1;
+  const direction = new THREE.Vector3(0.9, 0.55, 1.15).normalize();
+  camera.position.copy(center).addScaledVector(direction, distance);
+  camera.near = Math.max(0.5, r / 100); camera.far = Math.max(r * 40, distance + radius * 2);
   camera.updateProjectionMatrix();
 }
 
@@ -1665,6 +1670,25 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
   });
 }
+
+/* Studio navigation */
+function goToSection(id) {
+  const section = $(id);
+  if (!section || section.hidden) return;
+  section.scrollIntoView({ block: 'start' });
+  const heading = section.matches('h2') ? section : section.querySelector('h2');
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+}
+document.querySelectorAll('[data-section]').forEach(button => {
+  button.addEventListener('click', () => goToSection(button.dataset.section));
+});
+$('quickExport').addEventListener('click', () => goToSection('exportCard'));
+$('fitView').addEventListener('click', frameCamera);
+const viewportObserver = new ResizeObserver(resize);
+viewportObserver.observe(els.viewport);
 
 /* Boot */
 resize();

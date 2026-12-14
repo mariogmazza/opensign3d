@@ -43,15 +43,22 @@
       <option value="light">Light Daylight</option>
       <option value="blueprint">CAD Blueprint</option>
     </select>
+    <button type="button" id="quickExport" class="btn accent">Export…</button>
     <button id="helpBtn" class="btn" title="Open the quick-start guide">? Help</button>
     <button id="installBtn" class="btn accent" hidden>⬇ Install App</button>
   </div>
 </header>
 
 <div class="layout">
-  <aside class="panel">
+  <aside class="panel" aria-label="Design controls">
+    <nav class="studio-nav" aria-label="Design sections">
+      <button class="btn small" data-section="design">Design</button>
+      <button class="btn small" data-section="layersCard">Letters</button>
+      <button class="btn small" data-section="sliceCard">Inspect</button>
+      <button class="btn small" data-section="exportCard">Export</button>
+    </nav>
     <section class="card">
-      <h2>Step 1 · Text &amp; Font</h2>
+      <h2 id="design">Step 1 · Text &amp; Font</h2>
       <p class="step-hint">Type the words for your sign and choose a font — or drop in your own artwork or font file below.</p>
       <label class="field">
         <span>Text</span>
@@ -274,6 +281,7 @@
   <main class="stage">
     <div class="stage-toolbar">
       <div class="pov-group" role="group" aria-label="Camera point of view">
+        <button type="button" id="fitView" class="btn small" title="Frame the entire sign">Fit</button>
         <button class="btn small" data-pov="iso" title="Camera: three-quarter view">Iso</button>
         <button class="btn small" data-pov="front" title="Camera: straight-on front view">Front</button>
         <button class="btn small" data-pov="back" title="Camera: view from behind the sign">Back</button>
