@@ -9,6 +9,7 @@ const APP_SHELL = [
   './js/geometry.js',
   './js/io.js',
   './js/project.js',
+  './js/raster.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './fonts/Anton-Regular.ttf',
