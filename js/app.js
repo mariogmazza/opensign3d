@@ -1666,6 +1666,19 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+/* Studio navigation */
+function goToSection(id) {
+  const section = $(id);
+  if (section && !section.hidden) section.scrollIntoView({ block: 'start' });
+}
+document.querySelectorAll('[data-section]').forEach(button => {
+  button.addEventListener('click', () => goToSection(button.dataset.section));
+});
+$('quickExport').addEventListener('click', () => goToSection('exportCard'));
+$('fitView').addEventListener('click', frameCamera);
+const viewportObserver = new ResizeObserver(resize);
+viewportObserver.observe(els.viewport);
+
 /* Boot */
 resize();
 updateFormatWarning();
