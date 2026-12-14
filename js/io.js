@@ -9,6 +9,7 @@ import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { contoursToShapes } from './geometry.js';
+import { rgbaMask, traceMask } from './raster.js';
 
 export function download(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -42,6 +43,20 @@ export function importSvg(text) {
   }
   if(!shapes.length)throw Error('No filled vector outlines found. Convert text and strokes to paths first.');
   return shapes;
+}
+
+export async function importRaster(file,foreground,threshold){
+  const bitmap=await createImageBitmap(file);
+  try{
+    const scale=Math.min(1,256/Math.max(bitmap.width,bitmap.height));
+    const w=Math.max(1,Math.round(bitmap.width*scale)),h=Math.max(1,Math.round(bitmap.height*scale));
+    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(bitmap,0,0,w,h);
+    const mask=rgbaMask(ctx.getImageData(0,0,w,h).data,foreground,threshold);
+    const contours=traceMask(mask,w,h).map(loop=>loop.map(([x,y])=>new THREE.Vector2(x,-y)));
+    return contoursToShapes(contours);
+  }finally{bitmap.close();}
 }
 
 export function validateMesh(geo) {
