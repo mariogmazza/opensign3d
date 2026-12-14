@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b0f17">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon.svg">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 {
@@ -89,9 +89,15 @@
       </label>
       <div id="dropzone" class="dropzone" tabindex="0" title="Import artwork (.SVG, .DXF, .3MF, .STL, .OBJ, .PLY, .STEP) or a font (.TTF, .OTF, .WOFF)">
         <p><strong>Drop a file</strong> or click to browse</p>
-        <p class="hint">.SVG · .DXF · .3MF · .STL · .OBJ · .PLY · .STEP/.STP artwork, or a .TTF/.OTF/.WOFF font</p>
-        <input type="file" id="fileInput" hidden accept=".svg,.dxf,.3mf,.stl,.obj,.ply,.step,.stp,.ttf,.otf,.woff">
+        <p class="hint">.SVG · .DXF · .PNG · .JPG · .WEBP · .3MF · .STL · .OBJ · .PLY · .STEP/.STP artwork, or a .TTF/.OTF/.WOFF font</p>
+        <input type="file" id="fileInput" hidden accept=".svg,.dxf,.png,.jpg,.jpeg,.webp,.3mf,.stl,.obj,.ply,.step,.stp,.ttf,.otf,.woff">
       </div>
+      <details class="print-check">
+        <summary>Bitmap logo import settings</summary>
+        <label class="field"><span>Foreground (opaque images)</span><select id="rasterForeground"><option value="dark">Dark artwork</option><option value="light">Light artwork</option></select></label>
+        <label class="field"><span>Threshold (0–255)</span><input id="rasterThreshold" type="number" min="1" max="254" value="128"></label>
+        <p class="hint">Set before importing PNG/JPG/WebP. Transparent logos use alpha. Converts a simple silhouette, not colour layers. SVG gives better edges.</p>
+      </details>
       <p id="sourceLabel" class="status-line">Source: typed text</p>
     </section>
 
