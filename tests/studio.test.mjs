@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const load = p => import('data:text/javascript;base64,'+Buffer.from(read(p)).toString('base64'));
+const {readProject,createHistory,captureProject}=await load('js/project.js');
+const {traceMask,rgbaMask}=await load('js/raster.js');
+const sample={format:'opensign3d',version:1,font:'default',text:'OPEN',target:'printer',height:150,depth:60,wall:2.4,baseT:3,faceT:3,tolerance:.3,spacing:0,ledIntensity:.7,targetWidth:null,colors:{shell:'#123456',base:'#000000',face:'#ffffff'},ledColor:'#ffffff',sheet:{w:600,h:400,gap:6},letterEdits:[{scale:100,dx:0,dy:0,solid:false}]};
+test('portable projects validate and reject invalid settings',()=>{
+ assert.deepEqual(readProject(sample),sample);
+ assert.throws(()=>readProject({...sample,font:'https://bad.invalid/font'}));
+ assert.throws(()=>readProject({...sample,depth:Infinity}));
+ assert.throws(()=>readProject({...sample,letterEdits:[{scale:100,dx:NaN,dy:0,solid:false}]}));
+ assert.equal(captureProject({...sample,source:{kind:'mesh'}},'default'),null);
+});
+test('history has bounded snapshots and invalidates redo after editing',()=>{
+ const h=createHistory(3);h.push(sample);h.push({...sample,text:'B'});h.push({...sample,text:'C'});
+ assert.equal(h.undo().text,'B');assert.equal(h.redo().text,'C');
+ h.undo();h.push({...sample,text:'D'});assert.equal(h.canRedo,false);
+ h.push({...sample,text:'E'});assert.equal(h.undo().text,'D');assert.equal(h.undo().text,'B');assert.equal(h.canUndo,false);
+});
+test('raster tracing preserves holes and diagonal islands',()=>{
+ assert.equal(traceMask(Uint8Array.from([1,1,1,1]),2,2).length,1);
+ assert.equal(traceMask(Uint8Array.from([1,0,0,1]),2,2).length,2);
+ assert.equal(traceMask(Uint8Array.from([1,1,1,1,0,1,1,1,1]),3,3).length,2);
+ assert.deepEqual([...rgbaMask([0,0,0,255,255,255,255,255])],[1,0]);
+ assert.deepEqual([...rgbaMask([255,255,255,255,0,0,0,0])],[1,0]);
+ assert.throws(()=>traceMask(new Uint8Array(4),2,2));
+});
+test('all modules parse, controls are unique and app shell is complete',()=>{
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','sw.js']){
+  const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
+  assert.equal(result.status,0,path+': '+result.stderr);
+ }
+ const html=read('index.html'),ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+ assert.equal(ids.length,new Set(ids).size);
+ for(const id of ['saveProject','openProject','undoProject','redoProject','projectFile','projectStatus','moveLetters','bedX','bedY','bedZ','printCheck','rasterForeground','rasterThreshold'])assert.ok(ids.includes(id),id);
+ const sw=read('sw.js'),shell=sw.match(/const APP_SHELL = \[([\s\S]*?)\];/)[1];
+ for(const [,path] of shell.matchAll(/'([^']+)'/g))assert.ok(existsSync(new URL('../'+path,import.meta.url)),path);
+ const manifest=JSON.parse(read('manifest.webmanifest'));
+ assert.equal(manifest.display,'standalone');
+ for(const icon of manifest.icons)assert.ok(existsSync(new URL('../'+icon.src,import.meta.url)));
+});
+test('3MF XML writer escapes names and reuses shared vertices',()=>{
+ const src=read('js/io.js');
+ const start=src.indexOf('const xmlEscape='),end=src.indexOf('export function build3mf',start);
+ const api=new Function(src.slice(start,end)+';return {xmlEscape,geometryXml};')();
+ assert.equal(api.xmlEscape('A&B <x>'),'A&amp;B &lt;x&gt;');
+ const p=[[0,0,0],[1,0,0],[1,1,0],[0,0,0],[1,1,0],[0,1,0]];
+ const geo={attributes:{position:{count:p.length,getX:i=>p[i][0],getY:i=>p[i][1],getZ:i=>p[i][2]}}};
+ const result=api.geometryXml(geo,0);
+ assert.equal((result.verts.match(/<vertex /g)||[]).length,4);
+ assert.equal((result.tris.match(/<triangle /g)||[]).length,2);
+ assert.ok(src.includes('displaycolor="#'));
+});
