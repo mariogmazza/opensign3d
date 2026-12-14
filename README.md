@@ -1,107 +1,57 @@
 # OpenSign3D
 
-Zero-install browser PWA for designing **3D printed channel letters**, **LED neon signs**, and **laser/CNC panel cutouts** — type your text, pick a fabrication target, and export fabrication-ready files. 100% client-side: no backend, no build step, no accounts. Works offline after the first visit.
+Browser-based studio for 3D-printed channel and solid letters, LED signs and laser/CNC cutouts. No account, server or build step required.
 
-**Live demo:** once this repo is pushed to GitHub with Pages enabled, it deploys automatically via `.github/workflows/deploy-pages.yml`.
+## Run
 
-## Run it locally
+**Online:** open your GitHub Pages deployment if enabled.
 
-Any static file server works:
+**Local (Windows, macOS or Linux):**
 
-```bash
+```sh
+git clone https://github.com/mariogmazza/opensign3d.git
 cd opensign3d
-python3 -m http.server 8080
-# open http://localhost:8080
+python -m http.server 8080
 ```
 
-Or just open `index.html` from a local server of your choice (a server is needed for the service worker and ES modules — `file://` will not work).
+Open **http://localhost:8080** in a current browser with WebGL. Use `python3` or Windows `py` if needed. Do not open `index.html` directly from disk.
 
-## What it does
+**Install as a PWA:** use the app's Install button if available, or the browser's install / add-to-home-screen menu. On iPhone/iPad, use Safari → Share → Add to Home Screen. HTTPS or localhost is required. Internet is needed to load CDN dependencies and the first STEP import; offline use depends on successful caching. Keep the app open until the first design loads.
 
-**Fabrication targets** (switchable at any time):
+## Design and print
 
-1. **3D Printer** — hollow channel shells, snap-fit back bases, and front diffusers for FDM/resin printing.
-2. **Laser / CNC Panel Cutter** — flat sheet cutouts (acrylic, PVC, ACM) with a 2D shelf-packed nesting layout on your sheet size.
-3. **Hybrid** — 3D-printed channel walls with DXF/SVG laser-cut acrylic fronts.
+1. Type text or import artwork; choose a font and set dimensions in millimetres.
+2. Choose 3D Printer, Laser/CNC or Hybrid. Switch on Expert for fabrication tolerances.
+3. Select a letter in the viewport or Layers & Letters. Adjust scale, position and solid/hollow mode. **Move letters** enables front-view dragging at natural sign width.
+4. Inspect with exploded, cut and slice previews. Set your printer bed dimensions under Export for advisory per-part fit and geometry fallback warnings.
+5. Export 3MF for separate coloured parts, STL for geometry, or the fabrication ZIP. Open the result in your slicer and check dimensions, manifoldness, fit, orientation and materials before printing.
 
-**Beginner mode (default):** size presets (Desk 80 mm / Wall 150 mm / Shop 250 mm), one depth slider, one-click export.
-**Expert mode:** wall thickness (1.2–6.0 mm), base/face plate thickness, snap-fit tolerance gap (0.0–0.6 mm), letter spacing, per-part filament colours, grid/axes toggles, per-part STL/DXF/SVG exports. Sheet nesting (with its live layout preview and sheet-terms BOM) appears whenever the Laser / CNC or Hybrid target is selected, in either mode; the Laser target also defaults the export format to DXF. All colour controls open a popover editor (hue/saturation/lightness sliders, hex field, presets) that stays inside the viewport.
+**Projects:** Save/Open a portable `.os3d` editable text project. Bundled-font text designs support local draft recovery and a 40-state undo/redo history (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z). Imported artwork and custom fonts are not embedded; keep your originals. Export manufacturing files separately. Preview visibility does not remove geometry from exports.
 
-**Studio:** Dark Studio / Light Daylight / CAD Blueprint themes, viewport background swatches + custom colour, camera POV presets (Iso, Front, Back, Top, Side) with full orbit controls, Z exploded view, per-part visibility, live LED colour + glow preview, and a live BOM estimate (filament grams, LED strip metres, 12 V PSU wattage).
+## File support
 
-**Per-letter editing (Layers & Letters):** every letter is its own stack of layers (channel shell, back base, diffuser face) plus a global LED-glow entry, each with a show/hide eye toggle. Click a letter in the panel or directly in the 3D view to select it, then scale it (50–200%), nudge it in X/Y, or switch it between a hollow channel and a filled **solid letter** — letters can be mixed, one solid and the rest hollow, and every edit flows through to the 3D view, the BOM, the sheet nesting, the export preview and all export formats. Changing the text, font or letter spacing resets letter edits; a Reset button undoes them all at once.
+| Format | Import | Export |
+|---|---|---|
+| SVG | Filled vector shapes; convert text/strokes to paths | Cut outlines |
+| DXF | POLYLINE / LWPOLYLINE contours | Cut outlines |
+| PNG, JPG/JPEG, WebP | Simple threshold/alpha silhouette, up to 256 px tracing resolution | — |
+| STL | Triangle mesh | Binary STL |
+| OBJ | Triangle surfaces; no external materials/textures | — |
+| PLY | Surface meshes with faces; not point clouds | — |
+| 3MF | Core mesh builds, units, local components and transforms | Named objects and base colours |
+| STEP/STP | Tessellated mesh via OpenCascade WASM | Experimental faceted STEP |
+| TTF, OTF, WOFF | Custom fonts | — |
+| OS3D | Bundled-font editable text projects | Editable text project |
+| ZIP | — | Fabrication files and estimated BOM |
 
-**See inside:** a Cut view slider moves a clipping plane front-to-back through the sign so the channels and LED cavity are visible, and a Ghost shell toggle makes the shell translucent. Both are view-only and never affect exports.
+Imported meshes can be re-exported as STL/3MF; imported mesh textures, original material metadata and slicer settings are not preserved. Imported outlines are scaled to the selected letter height. File imports are capped at 50 MB; 3MF has additional expansion/triangle limits.
 
-**Slice preview:** a print-layer simulation that renders the real cross-section of the current design (triangle/plane intersections of the built geometry) at a chosen layer height (0.12 / 0.20 / 0.28 mm), with a layer slider and layer count. It is a preview, **not G-code** — there is no live slicer integration; exported `.3MF` / `.STL` files open directly in OrcaSlicer (or any slicer) for the real slice.
+## Limitations
 
-**Imports:** `.SVG` and `.DXF` artwork (converted to sign outlines), `.3MF` / `.STL` meshes, `.STEP`/`.STP` via the occt-import-js WASM kernel (lazy-loaded, needs network the first time), and custom `.TTF` / `.OTF` / `.WOFF` fonts via opentype.js. The bundled default font is Helvetiker Bold (three.js), loaded from CDN. A bundled library of eight heavy display fonts (Anton, Archivo Black, Bungee, Alfa Slab One, Lilita One, Luckiest Guy, Passion One Black, Righteous) ships in `fonts/` for sign work — see `FONTS.md` for licenses.
+The current contour-offset geometry engine can fall back to solid walls or reduced fit clearances; it is not a certified manifold boolean kernel. Slice previews are cross-sections, not G-code. Bed checks are bounding-box estimates per letter part, not automatic nesting. 3MF material assignments vary by slicer; verify before printing. Text is currently single-line. DXF curves and external 3MF component files are not supported. LED glow and BOM are estimates.
 
-**Exports:**
+## Development
 
-| Format | Contents |
-|---|---|
-| `.3MF` (recommended) | Vendor-neutral package with separate named objects (`Channel_Shell`, `Back_Base`, `Diffuser_Face`) and `<basematerials>` RGB colours. Not tied to any printer brand or slicer profile. |
-| `.STL` | Binary, per part. **Geometry only** — the app warns in the UI that STL cannot store colours or part names. |
-| `.DXF` | R12 minimal DXF with closed `POLYLINE` outlines (nested layout for laser/hybrid). 2D only: no Z-depth, no materials. |
-| `.SVG` | Same outlines as vector paths, sized in mm. |
-| `.STEP` | AP214 faceted B-Rep (experimental — one planar face per triangle). |
-| `.ZIP` | Full fabrication package: 3MF + per-part STLs + DXF + SVG + `BOM.txt`. |
+Static ES modules in `js/`, UI in `index.html` and `css/`, offline cache in `sw.js`. Run `node --test tests/studio.test.mjs` with Node.js 20+ when developing. Dependencies are pinned to avoid silent CDN breakage; update the service-worker cache version when changing cached files.
 
-## How the geometry works (v1)
-
-Text is laid out per glyph (opentype.js for uploaded fonts, three.js FontLoader for the bundled font). Each glyph outline becomes:
-
-- a **back base** — the solid outline extruded to base thickness;
-- a **channel shell** — a wall ring (outer contour minus an inward offset) extruded to channel depth, plus a ring around every letter counter, so the channel is genuinely hollow and open at the front;
-- a **diffuser face** — the outline shrunk by the snap-fit tolerance gap, set into the channel front.
-
-Offsets use miter-joined polygon offsetting implemented in `js/geometry.js`.
-
-## Known limitations
-
-- **No CSG kernel yet.** Hollowing is done with 2D contour offsets, not true 3D booleans. Very thin strokes, sharp serifs, or large wall-thickness values can produce self-intersecting offsets; the app falls back to a solid wall block when a contour cannot be hollowed. The planned upgrade is **manifold-3d (WASM)** for boolean-guaranteed watertight solids — see `docs/AGENT_PROMPT.md`.
-- **STEP export is faceted** (flat triangles as planar faces), not analytic surfaces. STEP import is solid (OpenCascade via occt-import-js).
-- **DXF import** reads `LWPOLYLINE` / `POLYLINE` contours only (no splines/arcs yet); SVG import samples curves into polylines.
-- Single-line text only; multi-line layout is on the roadmap.
-- **Slice preview is a simulation**, not a slicer: it shows cross-section perimeters at one layer height, with no infill, supports, or G-code. Slice the exported files in OrcaSlicer or your usual slicer for printing.
-- **Cut view and Ghost shell are view-only** aids for inspecting the inside of a letter; exports always contain the full, uncut design.
-- Per-letter scale is a uniform scale of that letter's outlines about its own centre; extreme scales can make strokes too thin to hollow, in which case the existing solid-wall fallback applies.
-- BOM figures are estimates (bounding volumes via mesh volume, one LED run per letter outline) — weigh a test print before ordering materials.
-- First visit needs network for CDN libraries and the bundled font; after that, the service worker caches everything for offline use (STEP import still needs network the first time it is used).
-
-## Roadmap
-
-- manifold-3d WASM boolean kernel (watertight shells, true unions for multi-letter words)
-- clipper2-js contour offsetting (robust self-intersection handling)
-- Analytic STEP export via a full OpenCascade writer
-- Multi-line text, neon-tube mode (single-stroke centreline → tube geometry), mounting-hole patterns, LED segment planner
-- Arc/spline support in DXF import
-
-## Project layout
-
-```
-index.html                  app shell + UI
-css/style.css               themes and layout
-js/app.js                   studio UI, three.js viewport, state
-js/geometry.js              outlines, offsets, part construction, BOM, nesting
-js/io.js                    importers and exporters (3MF/STL/DXF/SVG/STEP/ZIP)
-manifest.webmanifest        PWA manifest
-sw.js                       cache-first service worker
-icons/                      PWA icon (SVG)
-docs/AGENT_PROMPT.md        architecture notes + standing maintenance instructions
-mcp/opensign3d-mcp.js       small Node MCP server (design JSON + BOM estimates)
-.github/workflows/          GitHub Pages deployment
-```
-
-## MCP server
-
-`mcp/opensign3d-mcp.js` is a dependency-free Node MCP server (stdio, JSON-RPC) exposing `generate_sign_design`, `estimate_bom`, and `list_export_formats` tools:
-
-```bash
-node mcp/opensign3d-mcp.js
-```
-
-## License
-
-MIT — see `LICENSE`. Bundled fonts are under their own licenses — see `FONTS.md`.
+Enable GitHub Pages in repository Settings → Pages to host the static app. MIT license; bundled font licenses in [FONTS.md](FONTS.md).
