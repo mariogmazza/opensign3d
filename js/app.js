@@ -7,7 +7,7 @@ import {
   buildParts, estimateBom, nestContours, contourLength, mergeGeometryList
 } from './geometry.js';
 import {
-  download, slug, importSvg, importDxf, importStl, import3mf, importStep,
+  download, slug, importSvg, importDxf, importStl, import3mf, importStep, importObj, importPly, validateMesh,
   build3mf, buildStlBlob, buildDxf, buildSvg, buildStep, buildPackage
 } from './io.js';
 
@@ -1134,7 +1134,17 @@ async function doExport() {
     if (state.source.kind === 'mesh') {
       if (!state.importedGeos) { toast('Nothing to export yet.'); return; }
       if (format === 'stl') {
-        download(buildStlBlob(state.importedGeos[0]), `${slug(name)}-imported.stl`);
+        const triangles=state.importedGeos.map(g=>{
+          const src=g.index?g.toNonIndexed():g;
+          const out=new THREE.BufferGeometry();
+          out.setAttribute('position',src.getAttribute('position').clone());
+          if(src!==g)src.dispose();
+          return out;
+        });
+        const merged=mergeGeometryList(triangles);
+        download(buildStlBlob(merged), `${slug(name)}-imported.stl`);
+        if(!triangles.includes(merged))merged.dispose();
+        triangles.forEach(g=>g.dispose());
       } else if (format === '3mf') {
         const parts = state.importedGeos.map((g, i) => ({ id: 'm' + i, name: 'Imported_' + (i + 1), geometry: g, colorHex: state.colors.shell }));
         download(await build3mf(parts, name), `${slug(name)}.3mf`);
@@ -1210,33 +1220,24 @@ async function handleFile(file) {
       addUploadedFont(file.name, await file.arrayBuffer());
       return;
     }
-    if (ext === 'svg') {
-      const shapes = importSvg(await file.text(), els.svgImportHost);
-      state.source = { kind: 'shapes' };
-      state.shapes = normalizeShapesToHeight(shapes, state.height);
-      els.sourceLabel.textContent = `Source: ${file.name} (SVG artwork)`;
-    } else if (ext === 'dxf') {
-      const shapes = importDxf(await file.text());
-      state.source = { kind: 'shapes' };
-      state.shapes = normalizeShapesToHeight(shapes, state.height);
-      els.sourceLabel.textContent = `Source: ${file.name} (DXF artwork)`;
-    } else if (ext === 'stl') {
-      state.source = { kind: 'mesh' };
-      state.importedGeos = [importStl(await file.arrayBuffer())];
-      els.sourceLabel.textContent = `Source: ${file.name} (STL mesh)`;
-    } else if (ext === '3mf') {
-      state.source = { kind: 'mesh' };
-      state.importedGeos = await import3mf(await file.arrayBuffer());
-      els.sourceLabel.textContent = `Source: ${file.name} (3MF mesh)`;
-    } else if (ext === 'step' || ext === 'stp') {
-      toast('Loading STEP kernel (first time needs network)…', 5000);
-      state.source = { kind: 'mesh' };
-      state.importedGeos = await importStep(await file.arrayBuffer());
-      els.sourceLabel.textContent = `Source: ${file.name} (STEP mesh)`;
-    } else {
-      toast('Unsupported file type: .' + ext);
-      return;
-    }
+    let shapes=null, geos=null;
+    if(ext==='svg')shapes=normalizeShapesToHeight(importSvg(await file.text()),state.height);
+    else if(ext==='dxf')shapes=normalizeShapesToHeight(importDxf(await file.text()),state.height);
+    else if(ext==='stl')geos=[importStl(await file.arrayBuffer())];
+    else if(ext==='obj')geos=importObj(await file.text());
+    else if(ext==='ply')geos=[importPly(await file.arrayBuffer())];
+    else if(ext==='3mf')geos=await import3mf(await file.arrayBuffer());
+    else if(ext==='step'||ext==='stp'){
+      toast('Loading STEP kernel (first time needs network)…',5000);
+      geos=(await importStep(await file.arrayBuffer())).map(validateMesh);
+    }else{toast('Unsupported file type: .'+ext);return;}
+    if(shapes&&!shapes.length)throw Error('No usable outlines.');
+    if(geos&&!geos.length)throw Error('No usable meshes.');
+    clearTimeout(rebuildTimer);
+    state.source={kind:shapes?'shapes':'mesh'};
+    state.shapes=shapes;state.importedGeos=geos;
+    if(geos&&state.target==='laser')setTarget('printer');
+    els.sourceLabel.textContent='Source: '+file.name+' ('+ext.toUpperCase()+')';
     state.targetWidth = null;
     clearLetterEdits(); // imported artwork resets per-letter edits
     refitOnRebuild = true;
