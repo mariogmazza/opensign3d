@@ -7,7 +7,7 @@ import {
   buildParts, estimateBom, nestContours, contourLength, mergeGeometryList
 } from './geometry.js';
 import {
-  download, slug, importSvg, importDxf, importStl, import3mf, importStep, importObj, importPly, validateMesh,
+  download, slug, importSvg, importDxf, importStl, import3mf, importStep, importObj, importPly, importRaster, validateMesh,
   build3mf, buildStlBlob, buildDxf, buildSvg, buildStep, buildPackage
 } from './io.js';
 
@@ -260,10 +260,15 @@ function currentParams() {
 }
 
 function clearGroup() {
-  for (const key of Object.keys(partMeshes)) {
-    signGroup.remove(partMeshes[key]);
-    delete partMeshes[key];
+  const geometries=new Set(),materials=new Set();
+  for(const mesh of Object.values(partMeshes)){
+    geometries.add(mesh.geometry);materials.add(mesh.material);signGroup.remove(mesh);
   }
+  for(const key of Object.keys(partMeshes))delete partMeshes[key];
+  for(const g of Object.values(state.design?.geometries||{}))if(g)geometries.add(g);
+  const keep=new Set(state.source.kind==='mesh'?state.importedGeos:[]);
+  for(const g of geometries)if(g&&!keep.has(g))g.dispose();
+  for(const m of materials)if(m)m.dispose();
 }
 
 function addPartMesh(key, geometry, material) {
@@ -349,8 +354,8 @@ function rebuildGeometry() {
   state.nesting = null;
   state.signMats = [];
   state.faceMat = null;
-  if (selHelper) { signGroup.remove(selHelper); selHelper = null; }
-  if (selFill) { signGroup.remove(selFill); selFill = null; }
+  if (selHelper) { signGroup.remove(selHelper); selHelper.geometry.dispose(); selHelper.material.dispose(); selHelper = null; }
+  if (selFill) { signGroup.remove(selFill); selFill.geometry.dispose(); selFill.material.dispose(); selFill = null; }
 
   if (state.source.kind === 'mesh' && state.importedGeos) {
     state.naturalWidth = null;
@@ -1148,7 +1153,7 @@ function updateExportButton() {
 
 const FORMAT_WHAT = {
   '3mf': 'You get: one 3MF file with the shell, back base and diffuser as separate parts, with your colours saved in the file.',
-  stl: 'You get: one STL per visible part — geometry only, no colours (STL cannot store them).',
+  stl: 'You get: one STL per fabrication part — geometry only, no colours (STL cannot store them).',
   step: 'You get: one STEP file with the three parts as a faceted solid (experimental).',
   zip: 'You get: a ZIP with the 3MF model, per-part STLs, DXF + SVG cut files and a BOM text file.'
 };
@@ -1233,9 +1238,7 @@ async function doExport() {
     if (format === '3mf') {
       download(await build3mf(parts, name), `${slug(name)}.3mf`);
     } else if (format === 'stl') {
-      const visible = parts.filter(p => state.visible[p.id] && targetShowsPart(p.id));
-      const use = visible.length ? visible : parts;
-      for (const p of use) download(buildStlBlob(p.geometry), `${slug(name)}-${p.name}.stl`);
+      for (const p of parts) download(buildStlBlob(p.geometry), `${slug(name)}-${p.name}.stl`);
       toast('STL exported (geometry only — colours are not stored in STL).');
     } else if (format === 'dxf') {
       const { list } = cutContours();
@@ -1296,6 +1299,7 @@ async function handleFile(file) {
     let shapes=null, geos=null;
     if(ext==='svg')shapes=normalizeShapesToHeight(importSvg(await file.text()),state.height);
     else if(ext==='dxf')shapes=normalizeShapesToHeight(importDxf(await file.text()),state.height);
+    else if(['png','jpg','jpeg','webp'].includes(ext))shapes=normalizeShapesToHeight(await importRaster(file,$('rasterForeground').value,Number($('rasterThreshold').value)),state.height);
     else if(ext==='stl')geos=[importStl(await file.arrayBuffer())];
     else if(ext==='obj')geos=importObj(await file.text());
     else if(ext==='ply')geos=[importPly(await file.arrayBuffer())];
