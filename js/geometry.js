@@ -339,6 +339,7 @@ export function buildParts(shapes, opts) {
   const { depth, wall, baseT, faceT, tolerance } = opts;
   const shellGeos = [], baseGeos = [], faceGeos = [];
   const contours = [];
+  const warnings = [];
   let perimeter = 0;
 
   for (const shape of shapes) {
@@ -408,13 +409,14 @@ export function buildParts(shapes, opts) {
             if (counterGeo) break;
           }
         }
-        if (!counterGeo) counterGeo = extrudeChecked(new THREE.Shape(h), depth, baseT, holeArea);
+        if (!counterGeo) { warnings.push('Counter wall fallback'); counterGeo = extrudeChecked(new THREE.Shape(h), depth, baseT, holeArea); }
         if (counterGeo) shellGeos.push(counterGeo);
       }
     } else {
       // Stroke too thin to hollow at this wall thickness: solid wall
       // block. The solid already contains the counter walls, so no
       // counter rings are added on top of it.
+      warnings.push('Hollow channel fallback');
       shellGeos.push(extrude(baseShape, depth, baseT));
     }
 
@@ -424,6 +426,7 @@ export function buildParts(shapes, opts) {
     // the un-offset contour rather than emitting broken geometry.
     let faceOuter = offsetPolygon(outer, -tolerance);
     if (faceOuter.length < 3 || Math.abs(signedArea(faceOuter)) >= outerArea) {
+      if(tolerance>0)warnings.push('Face outline tolerance fallback');
       faceOuter = outer;
     }
     const faceHoles = [];
@@ -431,6 +434,7 @@ export function buildParts(shapes, opts) {
     for (const h of holes) {
       let shrunkHole = offsetPolygon(h, tolerance);
       if (shrunkHole.length < 3 || Math.abs(signedArea(shrunkHole)) <= Math.abs(signedArea(h))) {
+        if(tolerance>0)warnings.push('Face counter tolerance fallback');
         shrunkHole = h;
       }
       faceHoles.push(shrunkHole);
@@ -441,6 +445,7 @@ export function buildParts(shapes, opts) {
     let faceGeo = extrudeChecked(faceShape, faceT, baseT + depth - faceT, faceArea);
     if (!faceGeo) {
       // Zero-tolerance fallback: the exact outline, counters included.
+      warnings.push('Face extrusion fallback');
       const exactShape = new THREE.Shape(outer);
       for (const h of holes) exactShape.holes.push(new THREE.Path(h));
       faceGeo = extrude(exactShape, faceT, baseT + depth - faceT);
@@ -455,7 +460,7 @@ export function buildParts(shapes, opts) {
   for (const g of Object.values(geometries)) {
     if (g) { g.computeBoundingBox(); box.union(g.boundingBox); }
   }
-  return { geometries, contours, perimeter, bounds: box };
+  return { geometries, contours, perimeter, bounds: box, warnings };
 }
 
 /* ------------------------------------------------------------------ */
