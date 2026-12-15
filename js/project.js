@@ -2,13 +2,15 @@
 import { readObjects } from './object-data.js';
 import { validFontID } from './font-library.js';
 import { readPlane } from './construction-plane.js';
+import { readTextLayout, validText } from './text-layout.js';
 export const PROJECT_KEY = 'opensign3d-text-draft-v1';
 const ranges = {height:[20,1000], depth:[5,500], wall:[1.2,6], baseT:[1,10], faceT:[1,8], tolerance:[0,0.6], spacing:[-5,40], ledIntensity:[0,1]};
 const finite = (v,min,max) => typeof v === 'number' && Number.isFinite(v) && v>=min && v<=max;
 const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 export function readProject(p) {
-  if (!p || p.format !== 'opensign3d' || p.version !== 1 || typeof p.text !== 'string' || p.text.length > 24 || !validFontID(p.font) || !['printer','laser','hybrid'].includes(p.target)) throw Error('Invalid or unsupported OpenSign3D text project.');
+  if (!p || p.format !== 'opensign3d' || p.version !== 1 || !validText(p.text) || !validFontID(p.font) || !['printer','laser','hybrid'].includes(p.target)) throw Error('Invalid or unsupported OpenSign3D text project.');
   const out = {format:p.format,version:1,text:p.text,font:p.font,target:p.target};
+  if(p.textLayout!==undefined)out.textLayout=readTextLayout(p.textLayout);
   for (const [key,[min,max]] of Object.entries(ranges)) {
     if (!finite(p[key],min,max)) throw Error('Invalid project setting: '+key);
     out[key]=p[key];
@@ -23,7 +25,9 @@ export function readProject(p) {
   out.letterEdits=p.letterEdits.map(e=>{
     if (!e || !finite(e.scale,50,200) || !finite(e.dx,-500,500) || !finite(e.dy,-500,500) || typeof e.solid!=='boolean') throw Error('Invalid letter edit.');
     if(e.rotation!==undefined&&!finite(e.rotation,-180,180))throw Error('Invalid letter rotation.');
-    return {scale:e.scale,dx:e.dx,dy:e.dy,solid:e.solid,...(e.rotation===undefined?{}:{rotation:e.rotation})};
+    const out={scale:e.scale,dx:e.dx,dy:e.dy,solid:e.solid,...(e.rotation===undefined?{}:{rotation:e.rotation})};
+    if(e.colors!==undefined){if(!e.colors||typeof e.colors!=='object'||Array.isArray(e.colors)||Object.entries(e.colors).some(([k,v])=>!['shell','base','face'].includes(k)||!hex(v)))throw Error('Invalid letter colour.');if(Object.keys(e.colors).length)out.colors={...e.colors};}
+    return out;
   });
   if(p.objects!==undefined)out.objects=readObjects(p.objects);
   if(p.workplane!==undefined)out.workplane=readPlane(p.workplane);
@@ -33,6 +37,7 @@ export function captureProject(state,font) {
   if(state.source.kind!=='text' || !validFontID(font)) return null;
   const p={format:'opensign3d',version:1,font,text:state.text,target:state.target,targetWidth:state.targetWidth,colors:state.colors,ledColor:state.ledColor,sheet:state.sheet,letterEdits:state.letterEdits};
   for(const key of Object.keys(ranges)) p[key]=state[key];
+  if(state.textLayout&&(state.textLayout.align!=='left'||state.textLayout.lineHeight!==140))p.textLayout=state.textLayout;
   if(state.objects?.length)p.objects=state.objects;
   if(state.workplane&&(state.workplane.axis!=='z'||state.workplane.offset!==0))p.workplane=state.workplane;
   return readProject(p);
