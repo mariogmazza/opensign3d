@@ -371,3 +371,5 @@ body.panel-closed #designPanel{display:none;}
 @media(max-width:900px){.object-inspector{max-height:34vh;}.object-inspector-head .worktools{flex-wrap:wrap;}.object-inspector-head .tool-btn{padding:5px 8px;min-width:0;}.object-inspector #objectFields{gap:6px;}.object-inspector .object-xyz input{width:62px;}}
 
 @media(max-width:480px){#quickObjects,#panelToggle{flex:1;min-width:0;}.object-inspector-head .worktools{max-width:100%;}.object-inspector{max-height:38vh;}}
+
+.object-inspector #objectFields[hidden]{display:none;}
