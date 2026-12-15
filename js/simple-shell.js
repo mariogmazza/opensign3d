@@ -20,6 +20,7 @@ const ICON = {
   box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>',
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-2.4z"/>',
   check: '<path d="m5 12 5 5L20 7"/>',
+  xray: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3" stroke-dasharray="2 2"/>',
   warn: '<path d="M12 3 2 21h20z"/><path d="M12 10v5"/><path d="M12 18h.01"/>',
   fit: '<path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/>',
   front: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
@@ -323,6 +324,14 @@ function startSimpleShell() {
     if (!showDims) dims.innerHTML = '';
   });
   pill.append(sizesBtn);
+  // See-through: makes the whole sign glassy so the inside of the letters shows (view only).
+  const xrayBtn = el('button', { type: 'button', class: 'tool-btn', id: 'sXray', 'aria-pressed': 'false', title: 'See through the sign (view only, never exported)' }, icon('xray', 18) + '<span class="s-pill-label">See-through</span>');
+  xrayBtn.addEventListener('click', () => {
+    const on = xrayBtn.getAttribute('aria-pressed') !== 'true';
+    xrayBtn.setAttribute('aria-pressed', String(on));
+    window.dispatchEvent(new CustomEvent('os3d:xray', { detail: { on } }));
+  });
+  pill.append(xrayBtn);
   const objBtn = $('quickObjects'); objBtn.classList.add('s-pro', 'tool-btn'); objBtn.innerHTML = icon('box', 18) + '<span class="s-pill-label">Shapes</span>'; pill.append(objBtn);
   stage.append(pill);
   const chip = el('div', { class: 's-status', role: 'status', 'aria-live': 'polite' });
@@ -369,16 +378,22 @@ function startSimpleShell() {
     const txt = fit.textContent || '';
     const fil = ($('bomFilament').textContent || '').trim();
     const size = ($('bomSize').textContent || '').trim();
-    if (laser) { chip.className = 's-status ok'; chip.innerHTML = `${icon('check', 16)} Cut outlines ready · ${size}`; return; }
+    if (laser) { chip.className = 's-status ok'; chip.title = ''; chip.innerHTML = `${icon('check', 16)} Cut outlines ready · ${size}`; return; }
     if (!txt) { chip.className = 's-status'; chip.textContent = 'Checking your sign…'; return; }
     const m = txt.match(/(\d+) individual parts exceed/);
     if (m) {
-      chip.className = 's-status warn';
+      chip.className = 's-status warn'; chip.title = '';
       chip.innerHTML = `${icon('warn', 16)} <span>${m[1]} parts are too big for your ${printerName()}</span><button type="button" id="sShrink">Shrink to fit</button>`;
       $('sShrink').onclick = shrinkToFit;
     } else {
+      // The fit check is per piece. When the whole sign is wider than the bed,
+      // say plainly that it prints one letter at a time.
+      const [w, h, d] = (size.match(/[\d.]+/g) || []).map(Number);
+      const [bx, by, bz] = ['bedX', 'bedY', 'bedZ'].map(id => Number($(id).value) || 0);
+      const whole = !w || !bx || (((w <= bx && h <= by) || (w <= by && h <= bx)) && (!d || d <= bz));
       chip.className = 's-status ok';
-      chip.innerHTML = `${icon('check', 16)} <span>Fits your ${printerName()} · ${size || ''}${fil && fil !== '–' ? ` · about ${fil} filament` : ''}</span>`;
+      chip.title = whole ? '' : 'The whole sign is bigger than the print bed, but every letter fits, so you print the letters one at a time and put them together.';
+      chip.innerHTML = `${icon('check', 16)} <span>${whole ? `Fits your ${printerName()}` : `Fits your ${printerName()} one letter at a time`} · ${whole ? '' : 'sign is '}${size || ''}${fil && fil !== '–' ? ` · about ${fil} filament` : ''}</span>`;
     }
   }
   async function shrinkToFit() {
@@ -421,10 +436,12 @@ function startSimpleShell() {
     if (!$('helpOverlay').hidden) $('helpClose').click();
     setLevel(document.body.dataset.level);
     if (intent === 'name') { const t = $('textInput'); t.value = 'NAME'; fire(t); show('words'); qs('[data-height="80"]').click(); qs('[data-style="plain"]').click(); const d = $('depthRange'); d.value = 15; fire(d); }
+    if (intent === 'led') { const h = $('heightRange'); h.value = 100; fire(h); const d = $('depthRange'); d.value = 35; fire(d); }
     if (intent === 'laser') { qs('[data-target="laser"]').click(); show('make'); }
     if (intent === 'template') $('browseTemplates').click();
     fire($('sPrinter'), 'change');
     await wait(900); $('fitView').click(); updateChip();
+    if (intent === 'laser') qs('[data-pov="front"]').click(); // flat cut pieces read best face-on
     if (intent === 'name') { $('textInput').focus(); $('textInput').select(); }
   }
   intro.addEventListener('click', e => { const b = e.target.closest('[data-intent]'); if (b) begin(b.dataset.intent); });

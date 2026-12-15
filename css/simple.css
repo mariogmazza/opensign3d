@@ -141,7 +141,9 @@ body[data-level="simple"] #selectionTools label:has(#quickX), body[data-level="s
   .s-page-head h2{font-size:18px}
   .s-page-head p{display:none}
   .s-pill{bottom:10px;padding:4px}
-  .s-pill .tool-btn{min-width:48px;min-height:48px;font-size:10.5px;padding:4px}
+  .s-pill .tool-btn{min-width:44px;min-height:48px;font-size:10.5px;padding:4px 2px}
+  .s-pill{max-width:calc(100% - 12px);gap:0}
+  .s-pill .s-sep{margin:0 2px}
   .s-status{left:10px;top:10px;font-size:12.5px;padding:7px 11px}
   .s-intents{grid-template-columns:1fr}
   .simple-ui .safe-card{padding:22px}

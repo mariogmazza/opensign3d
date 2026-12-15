@@ -173,9 +173,9 @@
       <h2>Step 4 · Appearance</h2>
       <p class="step-hint">Part colours, the LED glow colour, and which parts you see in the preview.</p>
       <div class="color-grid">
-        <div class="color-field"><span>Shell</span><button type="button" class="color-trigger" data-color-input="colorShell" data-color-title="Shell colour" aria-label="Choose shell colour" title="Colour of the channel letter walls"><span class="color-chip"></span><span class="color-hex">#2f6fed</span></button><input type="color" id="colorShell" value="#2f6fed" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
-        <div class="color-field"><span>Back base</span><button type="button" class="color-trigger" data-color-input="colorBase" data-color-title="Back base colour" aria-label="Choose back base colour" title="Colour of the back plate"><span class="color-chip"></span><span class="color-hex">#39424f</span></button><input type="color" id="colorBase" value="#39424f" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
-        <div class="color-field"><span>Diffuser</span><button type="button" class="color-trigger" data-color-input="colorFace" data-color-title="Diffuser face colour" aria-label="Choose diffuser face colour" title="Colour of the front face that the light shines through"><span class="color-chip"></span><span class="color-hex">#f5f7fa</span></button><input type="color" id="colorFace" value="#f5f7fa" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
+        <div class="color-field"><span>Letter walls</span><button type="button" class="color-trigger" data-color-input="colorShell" data-color-title="Letter walls colour" aria-label="Choose letter walls colour" title="Colour of the sides of the letters"><span class="color-chip"></span><span class="color-hex">#2f6fed</span></button><input type="color" id="colorShell" value="#2f6fed" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
+        <div class="color-field"><span>Back plate</span><button type="button" class="color-trigger" data-color-input="colorBase" data-color-title="Back plate colour" aria-label="Choose back plate colour" title="Colour of the back plate"><span class="color-chip"></span><span class="color-hex">#39424f</span></button><input type="color" id="colorBase" value="#39424f" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
+        <div class="color-field"><span>Front cover</span><button type="button" class="color-trigger" data-color-input="colorFace" data-color-title="Front cover colour" aria-label="Choose front cover colour" title="Colour of the front cover that the light shines through"><span class="color-chip"></span><span class="color-hex">#f5f7fa</span></button><input type="color" id="colorFace" value="#f5f7fa" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
       </div>
       <div class="field"><span>LED colour</span>
         <button type="button" class="color-trigger" data-color-input="ledColor" data-color-title="LED colour" aria-label="Choose LED colour" title="Colour of the LED light glowing through the face"><span class="color-chip"></span><span class="color-hex">#ffd9a0</span></button>
@@ -183,9 +183,9 @@
       <label class="field"><span>LED glow <output id="ledOut">70%</output></span>
         <input type="range" id="ledRange" min="0" max="1" step="0.05" value="0.7" title="How strongly the face glows in the preview"></label>
       <div class="check-col" id="partChecks">
-        <label title="Show or hide the channel letter walls"><input type="checkbox" data-part="shell" checked> Channel shell</label>
-        <label title="Show or hide the back plate"><input type="checkbox" data-part="base" checked> Back base</label>
-        <label title="Show or hide the front diffuser face"><input type="checkbox" data-part="face" checked> Diffuser face</label>
+        <label title="Show or hide the channel letter walls"><input type="checkbox" data-part="shell" checked> Letter walls</label>
+        <label title="Show or hide the back plate"><input type="checkbox" data-part="base" checked> Back plate</label>
+        <label title="Show or hide the front diffuser face"><input type="checkbox" data-part="face" checked> Front cover</label>
       </div>
       <label class="field"><span>Exploded view (Z)</span>
         <input type="range" id="explodeRange" min="0" max="1" step="0.01" value="0" title="Pull the parts apart along Z to see how the sign assembles"></label>
@@ -247,11 +247,11 @@
       <p class="step-hint">Fine fabrication settings: wall thickness, part thicknesses, snap-fit gap and letter spacing.</p>
       <label class="field"><span>Wall thickness <output id="wallOut">2.4 mm</output></span>
         <input type="range" id="wallRange" min="1.2" max="6" step="0.2" value="2.4"></label>
-      <label class="field"><span>Back base thickness <output id="baseOut">3 mm</output></span>
+      <label class="field"><span>Back plate thickness <output id="baseOut">3 mm</output></span>
         <input type="range" id="baseRange" min="1" max="10" step="0.5" value="3"></label>
-      <label class="field"><span>Diffuser face thickness <output id="faceOut">3 mm</output></span>
+      <label class="field"><span>Front cover thickness <output id="faceOut">3 mm</output></span>
         <input type="range" id="faceRange" min="1" max="8" step="0.5" value="3"></label>
-      <label class="field"><span>Snap-fit tolerance gap <output id="tolOut">0.30 mm</output></span>
+      <label class="field"><span>Gap so the pieces snap together <output id="tolOut">0.30 mm</output></span>
         <input type="range" id="tolRange" min="0" max="0.6" step="0.05" value="0.3"></label>
       <label class="field"><span>Letter spacing <output id="spacingOut">0 mm</output></span>
         <input type="range" id="spacingRange" min="-5" max="40" step="1" value="0"></label>
@@ -317,11 +317,11 @@
         </div>
       </div>
       <div class="bom" id="bomBox">
-        <h3>Bill of materials (estimate)</h3>
+        <h3>What you'll need (estimate)</h3>
         <ul>
           <li><span id="bomLabelFilament">Filament:</span> <strong id="bomFilament">–</strong></li>
           <li><span id="bomLabelLed">LED strip:</span> <strong id="bomLed">–</strong></li>
-          <li><span id="bomLabelPsu">12V PSU:</span> <strong id="bomPsu">–</strong></li>
+          <li><span id="bomLabelPsu">12 V power supply:</span> <strong id="bomPsu">–</strong></li>
           <li><span id="bomLabelSize">Sign size:</span> <strong id="bomSize">–</strong></li>
         </ul>
       </div>

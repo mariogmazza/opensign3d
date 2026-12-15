@@ -66,6 +66,7 @@ const state = {
   meshVis: [],              // per imported-mesh visibility (mesh source)
   cut: 0,                   // cutaway amount 0..1 (0 = off) — view only
   ghost: false,             // ghost shell — view only
+  xray: false,              // see-through view of the whole sign — view only
   signMats: [],             // sign materials (for clipping / ghost)
   faceMat: null,
   slice: { layerH: 0.2, layer: 1 }
@@ -705,12 +706,26 @@ function applyViewFx() {
   } else {
     for (const m of mats) m.clippingPlanes = null;
   }
-  for(const shell of mats.filter(m=>m.userData.part==='shell'||state.source.kind==='mesh')){
-    shell.transparent = state.ghost;
-    shell.opacity = state.ghost ? 0.25 : 1;
-    shell.needsUpdate = true;
+  // See-through view: every part goes glassy so the inside of the letters,
+  // the LED cavity and the joins show. Ghost shell only fades the walls.
+  const XRAY_OPACITY = { shell: 0.2, base: 0.45, face: 0.25 };
+  for (const m of mats) {
+    const part = state.source.kind === 'mesh' ? 'shell' : m.userData.part;
+    const restOpacity = part === 'face' ? 0.96 : 1;
+    if (state.xray) {
+      m.transparent = true;
+      m.opacity = XRAY_OPACITY[part] ?? 0.3;
+      m.depthWrite = false;
+    } else if (state.ghost && part === 'shell') {
+      m.transparent = true; m.opacity = 0.25; m.depthWrite = true;
+    } else {
+      m.transparent = part === 'face'; m.opacity = restOpacity; m.depthWrite = true;
+    }
+    m.needsUpdate = true;
   }
 }
+// The simple shell's See-through button sends this event (view only).
+window.addEventListener('os3d:xray', e => { state.xray = !!(e.detail && e.detail.on); applyViewFx(); });
 els.cutRange.addEventListener('input', () => {
   state.cut = parseFloat(els.cutRange.value);
   els.cutOut.textContent = state.cut <= 0 ? 'Off' : Math.round(state.cut * 100) + '%';
@@ -1208,13 +1223,13 @@ function updateBom(bom) {
   const laser = state.target === 'laser';
   els.bomLabelFilament.textContent = laser ? 'Sheets needed:' : 'Filament:';
   els.bomLabelLed.textContent = laser ? 'Sheet size:' : 'LED strip:';
-  els.bomLabelPsu.textContent = laser ? 'Cut length:' : '12V PSU:';
+  els.bomLabelPsu.textContent = laser ? 'Cut length:' : '12 V power supply:';
   if (!bom) {
     els.bomFilament.textContent = els.bomLed.textContent = els.bomPsu.textContent = els.bomSize.textContent = '–';
     refreshMeta();
     return;
   }
-  els.bomSize.textContent = `${bom.widthMm.toFixed(0)} × ${bom.heightMm.toFixed(0)} × ${bom.depthMm.toFixed(0)} mm`;
+  els.bomSize.textContent = laser ? `${bom.widthMm.toFixed(0)} × ${bom.heightMm.toFixed(0)} mm` : `${bom.widthMm.toFixed(0)} × ${bom.heightMm.toFixed(0)} × ${bom.depthMm.toFixed(0)} mm`;
   if (laser && state.design) {
     // Sheet-goods BOM: sheets consumed, sheet size, total cut length.
     let cutMm = 0;
@@ -1309,8 +1324,12 @@ function buildSheetGroup() {
     new THREE.LineBasicMaterial({ color: 0x8899aa })
   ));
   const byIdx = new Map(state.nesting.items.map(it => [it.idx, it]));
-  const faceMat = new THREE.MeshStandardMaterial({ color: state.colors.face, roughness: 0.6, side: THREE.DoubleSide });
-  const overMat = new THREE.MeshStandardMaterial({ color: 0xdc3545, roughness: 0.6, side: THREE.DoubleSide });
+  // Pieces are drawn as a solid blue fill with a dark cut line, so they stand
+  // out on the pale sheet whatever colour the sign face is.
+  const faceMat = new THREE.MeshBasicMaterial({ color: 0x7fa6ec, side: THREE.DoubleSide });
+  const overMat = new THREE.MeshBasicMaterial({ color: 0xf08a95, side: THREE.DoubleSide });
+  const cutLine = new THREE.LineBasicMaterial({ color: 0x14306b });
+  const overLine = new THREE.LineBasicMaterial({ color: 0xa3111f });
   state.design.contours.forEach((c, idx) => {
     const it = byIdx.get(idx);
     if (!it) return;
@@ -1318,6 +1337,10 @@ function buildSheetGroup() {
     const shape = new THREE.Shape(c.outer.map(map));
     for (const hole of c.holes) shape.holes.push(new THREE.Path(hole.map(map)));
     sheetGroup.add(new THREE.Mesh(new THREE.ShapeGeometry(shape, 4), it.overflow ? overMat : faceMat));
+    for (const loop of [c.outer, ...c.holes]) {
+      const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(loop.map(p => { const v = map(p); return new THREE.Vector3(v.x, v.y, 0.3); })), it.overflow ? overLine : cutLine);
+      sheetGroup.add(line);
+    }
   });
 }
 
@@ -1368,10 +1391,10 @@ function cutContours() {
 }
 
 const FORMAT_NOTES = {
-  stl: '⚠ STL stores geometry only — it cannot save part colours or part names. Use .3MF if you want the shell / base / diffuser colours preserved.',
-  dxf: 'ℹ DXF is a 2D format: it carries the flat outlines only, with no Z-depth and no materials. Channel depth is set on the machine / by the printed shell.',
-  svg: 'ℹ SVG is a 2D format: it carries the flat outlines only, with no Z-depth and no materials.',
-  step: 'ℹ STEP export is faceted (one planar face per triangle) and experimental. For fabrication, prefer .3MF or .STL.'
+  stl: '⚠ STL saves the shape only, with no colours or part names. Pick 3MF to keep your colours.',
+  dxf: 'ℹ DXF holds flat cut lines only, with no depth and no colours. Most CNC and laser programs open it.',
+  svg: 'ℹ SVG holds flat cut lines only, with no depth and no colours. Most laser programs open it.',
+  step: 'ℹ STEP is for CAD programs and is still experimental. For printing, 3MF or STL is the better choice.'
 };
 
 function updateFormatWarning() {
@@ -1397,23 +1420,23 @@ function updateExportButton() {
 }
 
 const FORMAT_WHAT = {
-  '3mf': 'You get: one 3MF file with the shell, back base and diffuser as separate parts, with your colours saved in the file.',
-  stl: 'You get: one STL per fabrication part — geometry only, no colours (STL cannot store them).',
-  step: 'You get: one STEP file with the three parts as a faceted solid (experimental).',
-  zip: 'You get: a ZIP with the 3MF model, per-part STLs, DXF + SVG cut files and a BOM text file.'
+  '3mf': 'You get: one 3MF file with the letter walls, back plate and front cover as separate pieces, with your colours saved in the file.',
+  stl: 'You get: one STL file for each piece, shape only, with no colours.',
+  step: 'You get: one STEP file with the three pieces, for CAD programs (experimental).',
+  zip: 'You get: a ZIP with the 3MF model, an STL for each piece, DXF and SVG cut files, and a shopping list.'
 };
 function formatWhat() {
   const f = els.exportFormat.value;
   if (f === 'dxf' || f === 'svg') {
     const kind = f.toUpperCase();
     return state.target === 'printer'
-      ? `You get: one ${kind} file with the flat outlines of the sign face, ready to cut.`
-      : `You get: one ${kind} file with the flat outlines laid out on the sheet (see the sheet layout), ready to cut.`;
+      ? `You get: one ${kind} file with the flat outline of the sign front, ready to cut.`
+      : `You get: one ${kind} file with the letters laid out on your sheet, ready to cut.`;
   }
   return FORMAT_WHAT[f] || '';
 }
 
-const EP_PART_NAME = { shell: 'Channel shell', base: 'Back base', face: 'Diffuser face' };
+const EP_PART_NAME = { shell: 'Letter walls', base: 'Back plate', face: 'Front cover (light shines through)' };
 function contourPathD(pts) {
   return pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${(-p.y).toFixed(1)}`).join(' ') + ' Z';
 }
@@ -1439,7 +1462,7 @@ function updateExportPreview() {
   els.epOutline.innerHTML =
     `<svg viewBox="${b.min.x.toFixed(1)} ${(-b.max.y).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="Top view outline of the current design">${paths}</svg>`;
   const size = new THREE.Vector3(); new THREE.Box3().copy(b).union(new THREE.Box3().setFromObject(objectEditor.group)).getSize(size);
-  els.epDims.textContent = `${size.x.toFixed(0)} × ${size.y.toFixed(0)} × ${size.z.toFixed(0)} mm overall`;
+  els.epDims.textContent = state.target === 'laser' ? `${size.x.toFixed(0)} × ${size.y.toFixed(0)} mm overall` : `${size.x.toFixed(0)} × ${size.y.toFixed(0)} × ${size.z.toFixed(0)} mm overall`;
   if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length)){
     els.epParts.innerHTML='<li>'+exportParts().length+' independent letter components · individual colours in 3MF</li>';return;
   }
@@ -1447,6 +1470,7 @@ function updateExportPreview() {
     const g = state.design.geometries[p];
     if (!g || !g.boundingBox) return '';
     const s = new THREE.Vector3(); g.boundingBox.getSize(s);
+    if (state.target === 'laser') return p === 'shell' ? '' : `<li>${EP_PART_NAME[p]}: ${s.x.toFixed(0)} × ${s.y.toFixed(0)} mm, cut from flat sheet</li>`;
     return `<li>${EP_PART_NAME[p]}: ${s.x.toFixed(0)} × ${s.y.toFixed(0)} × ${s.z.toFixed(0)} mm</li>`;
   }).join('');
 }
@@ -1784,15 +1808,15 @@ els.themeSelect.addEventListener('change', () => {
    the action, and the affected cards flash so the eye catches it. */
 const TARGET_INFO = {
   printer: {
-    banner: '3D Printer — hollow channel letters you print in 3D. Exports a 3MF model with the shell, back base and diffuser in your colours.',
+    banner: '3D printer: hollow letters you print, with a back plate and a front cover the light shines through. You get one 3MF file in your colours.',
     flash: 'exportCard'
   },
   laser: {
-    banner: 'Laser / CNC — flat parts cut from sheet. Exports DXF/SVG outlines.',
+    banner: 'Laser or CNC: flat letters cut from a sheet. You get an SVG or DXF cut file.',
     flash: 'sheetCard'
   },
   hybrid: {
-    banner: 'Hybrid — 3D-printed channel shells with laser-cut flat fronts. Exports the 3MF model plus the sheet layout for the fronts.',
+    banner: 'Hybrid: printed letter walls with laser-cut fronts. You get the 3MF model plus a cut layout for the fronts.',
     flash: 'sheetCard'
   }
 };
@@ -1815,9 +1839,10 @@ function setTarget(t) {
   // Slice preview simulates print layers — meaningless for sheet work.
   els.sliceCard.hidden = t === 'laser';
   renderEditor();
-  // Laser work is 2D: default the export to DXF (SVG stays one click
-  // away). Hybrid keeps the printer behaviour and format choice.
-  if (t === 'laser') els.exportFormat.value = 'dxf';
+  // Laser work is 2D: default the export to SVG, which nearly every laser
+  // program opens (DXF stays one click away). Hybrid keeps the printer
+  // behaviour and format choice.
+  if (t === 'laser') els.exportFormat.value = 'svg';
   updateFormatWarning();
   updateExportButton();
   updateNesting();

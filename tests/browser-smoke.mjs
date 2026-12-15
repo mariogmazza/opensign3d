@@ -283,6 +283,15 @@ try{
  await sp.waitForFunction(()=>document.querySelector('.s-status.ok')&&Number(document.querySelector('#heightRange').value)<250,{},{timeout:60000});
  await sp.locator('.s-stepper [data-step="make"]').click();
  assert.equal(await sp.locator('#sDownload').isVisible(),true);
+ // See-through view toggles on and off (view only)
+ await sp.locator('#sXray').click();
+ assert.equal(await sp.locator('#sXray').getAttribute('aria-pressed'),'true');
+ await sp.locator('#sXray').click();
+ assert.equal(await sp.locator('#sXray').getAttribute('aria-pressed'),'false');
+ // Laser work defaults to an SVG cut file
+ await sp.locator('#designPanel [data-target="laser"]').click();
+ assert.equal(await sp.locator('#exportFormat').inputValue(),'svg');
+ await sp.locator('#designPanel [data-target="printer"]').click();
  await sp.locator('.s-levels [data-level="pro"]').click();
  assert.equal(await sp.locator('.s-stepper [data-step="more"]').isVisible(),true);
  await sp.locator('.s-levels [data-level="simple"]').click();
