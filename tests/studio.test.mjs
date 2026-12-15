@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const dataUrl=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js')))).replace("'./font-library.js'",JSON.stringify(dataUrl(read('js/font-library.js')))).replace("'./construction-plane.js'",JSON.stringify(dataUrl(read('js/construction-plane.js'))))));
+const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js')))).replace("'./font-library.js'",JSON.stringify(dataUrl(read('js/font-library.js')))).replace("'./construction-plane.js'",JSON.stringify(dataUrl(read('js/construction-plane.js')))).replace("'./text-layout.js'",JSON.stringify(dataUrl(read('js/text-layout.js'))))));
 const {readProject,createHistory,captureProject}=await load('js/project.js');
 const {traceMask,rgbaMask}=await load('js/raster.js');
 const sample={format:'opensign3d',version:1,font:'default',text:'OPEN',target:'printer',height:150,depth:60,wall:2.4,baseT:3,faceT:3,tolerance:.3,spacing:0,ledIntensity:.7,targetWidth:null,colors:{shell:'#123456',base:'#000000',face:'#ffffff'},ledColor:'#ffffff',sheet:{w:600,h:400,gap:6},letterEdits:[{scale:100,dx:0,dy:0,solid:false}]};
@@ -30,7 +30,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','js/guide-checks.js','js/guide-ui.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','js/guide-checks.js','js/guide-ui.js','js/text-layout.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -163,4 +163,21 @@ test('guided design uses actual readiness and does not certify manufacturing',()
  assert.equal(assess({...valid,format:'step'})[5].level,'warning');
  assert.equal(assess({...valid,target:'laser',format:'svg',overflow:1})[4].level,'warning');
  assert.equal(assess({...valid,failed:true})[5].level,'error');
+});
+const {rowOffsets,readTextLayout,validText,letterColor}=await load('js/text-layout.js');
+test('multiline layout alignment and bounded text',()=>{
+ const rows=[{min:2,max:12},{min:1,max:5},{min:Infinity,max:-Infinity}];
+ assert.deepEqual(rowOffsets(rows,'left'),[-2,-1,0]);
+ assert.deepEqual(rowOffsets(rows,'center'),[-2,2,0]);
+ assert.deepEqual(rowOffsets(rows,'right'),[-2,5,0]);
+ assert.ok(validText('HI\nTHERE'));assert.ok(!validText('a\nb\nc\nd\ne'));
+ assert.ok(!validText('x'.repeat(25)));assert.throws(()=>readTextLayout({align:'center',lineHeight:0}));
+});
+test('individual letter colors and layout survive project validation',()=>{
+ const edit={...sample.letterEdits[0],colors:{face:'#ff2244'}};
+ const p=readProject({...sample,text:'HI\nTHERE',textLayout:{align:'center',lineHeight:160},letterEdits:[edit]});
+ assert.deepEqual(p.letterEdits[0],edit);assert.equal(p.textLayout.lineHeight,160);
+ assert.equal(letterColor(edit,sample.colors,'face'),'#ff2244');assert.equal(letterColor(edit,sample.colors,'shell'),sample.colors.shell);
+ assert.throws(()=>readProject({...sample,letterEdits:[{...edit,colors:{face:'red'}}]}));
+ assert.throws(()=>readProject({...sample,letterEdits:[{...edit,colors:{unknown:'#123456'}}]}));
 });
