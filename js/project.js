@@ -1,4 +1,5 @@
 // Versioned portable text projects. No executable content or external URLs.
+import { readObjects } from './object-data.js';
 export const PROJECT_KEY = 'opensign3d-text-draft-v1';
 const ranges = {height:[20,1000], depth:[5,500], wall:[1.2,6], baseT:[1,10], faceT:[1,8], tolerance:[0,0.6], spacing:[-5,40], ledIntensity:[0,1]};
 const fonts = ['default', ...['Anton-Regular.ttf','ArchivoBlack-Regular.ttf','Bungee-Regular.ttf','AlfaSlabOne-Regular.ttf','LilitaOne-Regular.ttf','LuckiestGuy-Regular.ttf','PassionOne-Black.ttf','Righteous-Regular.ttf'].map(f=>'lib:'+f)];
@@ -23,18 +24,20 @@ export function readProject(p) {
     if(e.rotation!==undefined&&!finite(e.rotation,-180,180))throw Error('Invalid letter rotation.');
     return {scale:e.scale,dx:e.dx,dy:e.dy,solid:e.solid,...(e.rotation===undefined?{}:{rotation:e.rotation})};
   });
+  if(p.objects!==undefined)out.objects=readObjects(p.objects);
   return out;
 }
 export function captureProject(state,font) {
   if(state.source.kind!=='text' || !fonts.includes(font)) return null;
   const p={format:'opensign3d',version:1,font,text:state.text,target:state.target,targetWidth:state.targetWidth,colors:state.colors,ledColor:state.ledColor,sheet:state.sheet,letterEdits:state.letterEdits};
   for(const key of Object.keys(ranges)) p[key]=state[key];
+  if(state.objects?.length)p.objects=state.objects;
   return readProject(p);
 }
 export function createHistory(limit=40) {
   let entries=[],cursor=-1;
   return {
-    push(p) {const next=JSON.stringify(p); if(entries[cursor]===next)return; entries=entries.slice(0,cursor+1); entries.push(next); if(entries.length>limit) entries.shift(); cursor=entries.length-1;},
+    push(p) {const next=JSON.stringify(p); if(entries[cursor]===next)return; entries=entries.slice(0,cursor+1); entries.push(next); while(entries.length>limit||(entries.length>1&&entries.reduce((n,s)=>n+s.length,0)>8000000))entries.shift(); cursor=entries.length-1;},
     reset(){entries=[];cursor=-1;},
     get canUndo(){return cursor>0;},
     get canRedo(){return cursor>=0 && cursor<entries.length-1;},
