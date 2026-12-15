@@ -30,7 +30,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','js/guide-checks.js','js/guide-ui.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -148,4 +148,19 @@ test('construction plane placement, project persistence and reflected winding',(
  assert.throws(()=>readPlane({axis:'q',offset:0}));assert.throws(()=>readPlane({axis:'z',offset:Infinity}));
  assert.deepEqual(readProject({...sample,workplane:{axis:'y',offset:42}}).workplane,{axis:'y',offset:42});
  assert.equal(readProject(sample).workplane,undefined);
+});
+const {STEPS,assess}=await load('js/guide-checks.js');
+test('guided design uses actual readiness and does not certify manufacturing',()=>{
+ const valid={outline:true,mesh:false,objects:0,dimensions:[100,80,20],target:'printer',format:'3mf',pending:false,failed:false};
+ assert.equal(STEPS.length,6);assert.deepEqual(assess(valid).map(x=>x.level),Array(6).fill('ready'));
+ assert.equal(assess({...valid,outline:false,dimensions:null})[0].level,'error');
+ assert.equal(assess({...valid,pending:true})[1].level,'wait');
+ assert.equal(assess({...valid,oversize:2})[4].level,'warning');
+ assert.match(assess({...valid,oversize:2})[4].message,/2 part/);
+ assert.equal(assess({...valid,invalidBed:true})[4].level,'error');
+ assert.equal(assess({...valid,target:'laser',outline:false,mesh:true})[2].level,'error');
+ assert.equal(assess({...valid,objects:1,format:'svg'})[5].level,'error');
+ assert.equal(assess({...valid,format:'step'})[5].level,'warning');
+ assert.equal(assess({...valid,target:'laser',format:'svg',overflow:1})[4].level,'warning');
+ assert.equal(assess({...valid,failed:true})[5].level,'error');
 });
