@@ -17,7 +17,7 @@ const unitGeometry=o=>{
 export function createObjectEditor({state,scene,signGroup,camera,canvas,controls,toast,changed,clearLetterSelection,frameCamera,signBounds}){
  const group=new THREE.Group();group.name='Scene objects';signGroup.add(group);
  const gizmo=new TransformControls(camera,canvas);gizmo.setSize(.8);gizmo.setSpace('world');scene.add(gizmo);gizmo.detach();
- const selected=new Set(),meshes=new Map();let mode='translate',multi=false,gesture=false,serial=0,groupStart=null;
+ const selected=new Set(),meshes=new Map();let mode='translate',multi=false,gesture=false,serial=0,groupStart=null,solidBusy=false;
  const proxy=new THREE.Object3D();scene.add(proxy);
  const chosen=()=>[...selected].map(find).filter(Boolean);
  const canMove=()=>chosen().length>0&&chosen().every(o=>!o.locked&&!o.hidden);
@@ -50,6 +50,9 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   $('objectAlign').hidden=selected.size<2;
   $('objectGroup').disabled=selected.size<2||chosen().some(o=>o.locked);
   $('objectUngroup').disabled=!chosen().some(o=>o.group)||chosen().some(o=>o.locked);
+  $('solidTools').hidden=selected.size<2;
+  $('solidApply').disabled=solidBusy||selected.size<2||selected.size>8||!canMove();
+  $('solidOrder').textContent=chosen().map(o=>o.name).join(' → ');
   const list=$('objectList');list.replaceChildren();
   for(const o of state.objects){
    const btn=document.createElement('button');btn.type='button';btn.className='btn object-row';btn.dataset.objectId=o.id;btn.setAttribute('aria-pressed',String(selected.has(o.id)));btn.title=o.name+' — select';
@@ -139,6 +142,34 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
  $('objectColor').addEventListener('change',e=>edit('color',e.target.value));$('objectName').addEventListener('change',e=>edit('name',e.target.value.slice(0,100)||'Object'));
  $('objectGroup').addEventListener('click',()=>{if(chosen().length<2||chosen().some(o=>o.locked))return;const key=id();mutate(os=>os.map(o=>selected.has(o.id)?{...o,group:key}:o));});
  $('objectUngroup').addEventListener('click',()=>{if(chosen().some(o=>o.locked))return;mutate(os=>os.map(o=>{if(selected.has(o.id))delete o.group;return o;}));});
+ $('solidApply').addEventListener('click',runBoolean);
+ async function runBoolean(){
+  if(solidBusy||!canMove()||selected.size<2||selected.size>8)return;
+  const operation=$('solidOperation').value,chosenIds=[...selected],original=JSON.stringify(state.objects),target=state.target,first=find(chosenIds[0]);
+  const inputs=[];let worker,timer;
+  solidBusy=true;sync();$('solidStatus').textContent='Computing on CPU…';
+  try{
+   for(const k of chosenIds){const m=meshes.get(k),g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();try{m.updateMatrix();g.applyMatrix4(m.matrix);inputs.push(new Float32Array(g.getAttribute('position').array));}finally{g.dispose();}}
+   if(inputs.reduce((n,a)=>n+a.length/9,0)>10000)throw Error('Boolean selection exceeds 10,000 triangles.');
+   worker=new Worker(new URL('./solid-worker.js',import.meta.url),{type:'module'});
+   const result=await new Promise((resolve,reject)=>{
+    timer=setTimeout(()=>reject(Error('Boolean timed out; originals preserved.')),20000);
+    worker.onerror=()=>reject(Error('Geometry worker unavailable. Check the network or offline build.'));
+    worker.onmessage=e=>e.data.error?reject(Error(e.data.error)):resolve(e.data);
+    worker.postMessage({operation,inputs},inputs.map(a=>a.buffer));
+   });
+   if(JSON.stringify(state.objects)!==original||state.target!==target)throw Error('Scene changed during operation; originals preserved.');
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(result.positions,3));
+   try{
+    g.computeBoundingBox();const center=g.boundingBox.getCenter(new THREE.Vector3()),size=g.boundingBox.getSize(new THREE.Vector3()).toArray().map(n=>Math.max(.01,n));
+    const solid=newObject(id(),'mesh',center.toArray(),size);solid.name=operation==='difference'?'Cut solid':operation==='union'?'Union solid':'Intersection solid';solid.color=first.color;
+    solid.positions=Array.from(result.positions,(n,i)=>(n-center.getComponent(i%3))/size[i%3]);
+    const next=readObjects([...state.objects.filter(o=>!chosenIds.includes(o.id)),solid]);
+    state.objects=next;selected.clear();selected.add(solid.id);commit(true);$('solidStatus').textContent='';toast('Solid created · '+Math.round(result.volume)+' mm³. Undo restores the inputs in editable text projects.');
+   }finally{g.dispose();}
+  }catch(err){$('solidStatus').textContent=err.message;toast(err.message);}
+  finally{clearTimeout(timer);worker?.terminate();solidBusy=false;sync();}
+ }
  $('objectDuplicate').addEventListener('click',duplicate);
  $('objectDelete').addEventListener('click',()=>{mutate(os=>os.filter(o=>!selected.has(o.id)||o.locked),true);});
  $('objectLock').addEventListener('click',()=>{const locked=![...selected].every(k=>find(k)?.locked);mutate(os=>os.map(o=>selected.has(o.id)?{...o,locked}:o));});
