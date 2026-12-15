@@ -23,14 +23,14 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
  const boxOf=m=>new THREE.Box3().setFromObject(m);
  const boxes=()=>[...meshes.values()].map(m=>boxOf(m)).concat(signBounds()||[]).filter(b=>!b.isEmpty()).map(b=>({min:b.min.toArray(),max:b.max.toArray()}));
  const apply=(o,m)=>{m.position.fromArray(o.position);m.rotation.set(...o.rotation.map(n=>n*rad),'XYZ');m.scale.fromArray(o.size);m.material.color.set(o.color);m.visible=!o.hidden&&state.target!=='laser';m.updateMatrixWorld(true);};
- const setMode=v=>{mode=v;gizmo.setMode(v);gizmo.setSpace(v==='scale'?'local':'world');sync();};
+ const setMode=v=>{mode=v;if(v!=='view'){gizmo.setMode(v);gizmo.setSpace(v==='scale'?'local':'world');}sync();};
  function sync(){
   group.visible=state.target!=='laser';
   for(const o of state.objects){const m=meshes.get(o.id);if(m)apply(o,m);}
   for(const key of [...selected])if(!find(key))selected.delete(key);
   const single=selected.size===1?find([...selected][0]):null;
   const m=single&&meshes.get(single.id);
-  if(m&&!single.hidden&&!single.locked&&group.visible&&mode!=='view'){gizmo.attach(m);gizmo.setMode(mode);}
+  if(m&&!single.hidden&&!single.locked&&group.visible&&mode!=='view'){gizmo.attach(m);gizmo.setMode(mode);gizmo.setSpace(mode==='scale'?'local':'world');}
   else gizmo.detach();
   $('objectInspector').hidden=!selected.size||!group.visible;
   $('objectFields').hidden=!single;
@@ -79,15 +79,19 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   if(state.target==='laser')throw Error('Switch to 3D Printer or Hybrid to import 3D objects.');
   if(state.objects.length+geos.length>MAX_OBJECTS)throw Error('Object limit exceeded.');
   const next=[],occupied=boxes();
+  const assembly=new THREE.Box3();for(const g of geos){g.computeBoundingBox();assembly.union(g.boundingBox);}
+  const asize=assembly.getSize(new THREE.Vector3()).toArray(),acenter=assembly.getCenter(new THREE.Vector3());
+  const anchor=nextPlacement(occupied,asize);
   for(const [i,g] of geos.entries()){
    const src=g.index?g.toNonIndexed():g;
    try{
     const a=src.getAttribute('position');if(!a||!a.count||a.count%3)throw Error('Invalid triangle mesh.');
     src.computeBoundingBox();const center=src.boundingBox.getCenter(new THREE.Vector3()),s=src.boundingBox.getSize(new THREE.Vector3());
     const size=s.toArray().map(n=>Math.max(.01,n));
-    const o=newObject(id(),'mesh',nextPlacement(occupied,size),size);o.name=(name+(geos.length>1?' '+(i+1):'')).slice(0,100);o.positions=[];
+    const o=newObject(id(),'mesh',center.clone().sub(acenter).add(new THREE.Vector3(...anchor)).toArray(),size);o.name=(name+(geos.length>1?' '+(i+1):'')).slice(0,100);o.positions=[];
     if(a.count*3>MAX_COORDS)throw Error('Mesh exceeds the editable project triangle budget. Simplify the mesh or use the existing mesh import.');
-    for(let k=0;k<a.count;k++)o.positions.push(round((a.getX(k)-center.x)/size[0]),round((a.getY(k)-center.y)/size[1]),round((a.getZ(k)-center.z)/size[2]));
+    const precise=n=>Math.round(n*1e6)/1e6;
+    for(let k=0;k<a.count;k++)o.positions.push(precise((a.getX(k)-center.x)/size[0]),precise((a.getY(k)-center.y)/size[1]),precise((a.getZ(k)-center.z)/size[2]));
     next.push(o);occupied.push({max:o.position.map((v,j)=>v+size[j]/2)});
    }finally{if(src!==g)src.dispose();}
   }
@@ -131,5 +135,6 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
  const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
  function pick(e){if(!group.visible)return null;const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return null;ndc.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);camera.updateMatrixWorld();ray.setFromCamera(ndc,camera);return ray.intersectObjects([...meshes.values()].filter(m=>m.visible),false)[0]||null;}
  function parts(){return state.objects.map(o=>{const m=meshes.get(o.id);m.updateMatrix();const g=m.geometry.clone().applyMatrix4(m.matrix);return {id:o.id,name:o.name,colorHex:o.color,geometry:g};});}
- return {sync,rebuild,select,deselect,pick,parts,importGeometries,hasSelection:()=>selected.size>0,isGizmoActive:()=>!!gizmo.axis||gesture,setMode,group};
+ function bounds(){return [...meshes.values()].map(m=>boxOf(m));}
+ return {sync,rebuild,select,deselect,pick,parts,bounds,importGeometries,hasSelection:()=>selected.size>0,isGizmoActive:()=>!!gizmo.axis||gesture,setMode,group};
 }
