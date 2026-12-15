@@ -75,6 +75,7 @@
         <textarea id="textInput" rows="2" maxlength="24" autocomplete="off" title="The words on your sign; Enter adds a new line" aria-describedby="textLayoutHint">OPEN</textarea>
       </label>
       <div class="text-layout-controls"><label>Alignment<select id="textAlign" title="Align visible outlines across lines"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label><label>Line spacing (%)<input type="number" id="lineHeight" min="100" max="250" step="10" value="140" inputmode="numeric"></label></div><p class="hint" id="textLayoutHint">Enter adds a line. Up to 4 lines and 24 characters total. Line spacing is relative to letter height.</p>
+      <details class="arc-controls"><summary>Curve lettering</summary><label for="textArc">Baseline curve <output id="textArcValue" for="textArc">0°</output></label><input id="textArc" type="range" min="-90" max="90" step="5" value="0" aria-describedby="arcHint"><div class="arc-labels"><span>Bowl</span><span>Straight</span><span>Arch</span></div><p id="arcHint" class="hint">Drag left for a bowl, right for an arch.</p><button type="button" class="btn" id="arcReset" disabled>Reset to straight</button></details>
       <label class="field">
         <span>Font</span>
         <select id="fontSelect" title="Sign font — heavy display fonts print best as channel letters">
