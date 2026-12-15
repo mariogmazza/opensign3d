@@ -290,6 +290,18 @@ function cacheFont(value,font){
   // Keep only a few parsed fonts resident; all others load again on demand.
   while(parsedFonts.size>4){const key=[...parsedFonts.keys()].find(k=>k!==value&&k!==activeFont);if(!key)break;parsedFonts.delete(key);fontAdapters.delete(key);}
 }
+function validateFontText(font,text){
+  if(!font)return;
+  let total=0;
+  for(const ch of text){
+    if(ch===' ')continue;
+    const glyph=font.charToGlyph(ch);if(!glyph||glyph.index===0)continue;
+    const path=glyph.getPath(0,0,48);
+    const points=path.commands.reduce((n,c)=>n+(c.type==='C'?10:c.type==='Q'?8:1),0);
+    total+=points;
+    if(points>3000||total>12000||path.commands.filter(c=>c.type==='M').length>128)throw Error('The current text is too detailed for this font. Shorten it or select a simpler font.');
+  }
+}
 function safeParseFont(bytes){
   if(!bytes.byteLength||bytes.byteLength>MAX_FONT_BYTES)throw Error('Font exceeds the 5 MB limit.');
   const font=window.opentype.parse(bytes);
@@ -298,7 +310,8 @@ function safeParseFont(bytes){
 }
 async function addUploadedFont(name,arrayBuffer){
   const request=++fontRequest;
-  const font=safeParseFont(arrayBuffer),row=await storeCustom(name,arrayBuffer);
+  const font=safeParseFont(arrayBuffer);validateFontText(font,state.text);
+  const row=await storeCustom(name,arrayBuffer);
   if(request!==fontRequest)return;
   cacheFont(row.id,font);
   customFonts=await listCustom();
@@ -1662,6 +1675,7 @@ els.fontSelect.addEventListener('change',async()=>{
  $('fontInfo').textContent='Loading selected font…';
  try{
   await ensureLibFont(value);if(request!==fontRequest)return;
+  validateFontText(parsedFonts.get(value),state.text);
   activeFont=value;state.targetWidth=null;clearLetterEdits();renderFontOptions();updateFontPreview();scheduleRebuild(true);
  }catch(e){if(request!==fontRequest)return;renderFontOptions();updateFontPreview();toast('Could not load font: '+e.message);}
 });
@@ -2032,11 +2046,13 @@ function rebuild() {
 async function restoreProject(raw, resetHistory = false) {
   const p = readProject(raw);
   restoringProject = true;
+  let restored=false;
   syncProjectUI();
   try {
     ++fontRequest;
     await ensureLibFont(p.font);
     if (!fontAdapters.has(p.font)) throw Error('Project font unavailable.');
+    validateFontText(parsedFonts.get(p.font),p.text);
     clearTimeout(rebuildTimer);
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
@@ -2052,9 +2068,9 @@ async function restoreProject(raw, resetHistory = false) {
     for(const [part,id] of [['shell','colorShell'],['base','colorBase'],['face','colorFace']]) els[id].value=p.colors[part];
     els.ledColor.value=p.ledColor; els.ledRange.value=p.ledIntensity; els.ledOut.textContent=Math.round(p.ledIntensity*100)+'%';
     els.sheetW.value=p.sheet.w; els.sheetH.value=p.sheet.h; els.sheetGap.value=p.sheet.gap;
-    syncAllColorTriggers(); setTarget(target); refitOnRebuild=true; rebuild();
-    if(resetHistory) history.reset();
-  } finally { restoringProject=false; recordProject(); syncProjectUI(); }
+    syncAllColorTriggers(); setTarget(target); refitOnRebuild=true;if(!rebuild())throw Error('Project outline could not be rebuilt.');
+    if(resetHistory) history.reset();restored=true;
+  } finally { restoringProject=false;if(restored)recordProject();syncProjectUI(); }
 }
 $('saveProject').addEventListener('click',()=>{
   const p=currentProject(); if(!p)return;
@@ -2069,7 +2085,7 @@ $('projectFile').addEventListener('change',async e=>{
 async function stepHistory(direction) {
   if(restoringProject || !currentProject())return;
   recordProject(); const p=history[direction](); if(!p)return;
-  try {await restoreProject(p);} catch(err){toast('History restore failed: '+err.message);}
+  try {await restoreProject(p);} catch(err){history[direction==='undo'?'redo':'undo']();syncProjectUI();toast('History restore failed: '+err.message);}
 }
 $('undoProject').addEventListener('click',()=>stepHistory('undo'));
 $('redoProject').addEventListener('click',()=>stepHistory('redo'));
@@ -2107,7 +2123,7 @@ syncAllColorTriggers();
   await initFontLibrary();
   await loadDefaultFont();
   projectReady=true;
-  if(draft){try{await restoreProject(draft,true);toast('Previous text design restored.');}catch(err){try{localStorage.setItem(PROJECT_KEY+'-recovery',JSON.stringify(draft));}catch{}toast('Draft not restored: '+err.message);}}
+  if(draft){try{await restoreProject(draft,true);toast('Previous text design restored.');}catch(err){try{localStorage.setItem(PROJECT_KEY+'-recovery',JSON.stringify(draft));}catch{}toast('Draft not restored; original draft retained: '+err.message);syncProjectUI();return;}}
   recordProject();
 })();
 requestRender();
