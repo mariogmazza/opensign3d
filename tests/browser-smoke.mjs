@@ -146,6 +146,13 @@ try{
  await solid.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects.length===2);
  await solid.locator('#planeReset').click();
  await solid.waitForFunction(()=>!JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).workplane);
+ await solid.locator('#objectList [data-object-id]').first().click();
+ await solid.locator('[data-pov="front"]').click();
+ await solid.locator('#placeObject').click();
+ assert.equal(await solid.locator('#placeObject').getAttribute('aria-pressed'),'true');
+ await solid.locator('#viewport canvas').click();
+ await solid.waitForFunction(()=>{const a=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects;return a.length===2&&a.every(o=>Math.abs(o.position[2]-o.size[2]/2)<.01);});
+ assert.equal(await solid.locator('#placeObject').getAttribute('aria-pressed'),'false');
  await solidContext.close();
  // Font library: real bundled outlines, search, local import and reload recovery.
  const fontContext=await browser.newContext({viewport:{width:1440,height:1000}});
