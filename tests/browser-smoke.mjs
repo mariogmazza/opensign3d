@@ -240,6 +240,23 @@ try{
  assert.equal(await gp.locator('#templateDialog').isVisible(),false);
  await gp.locator('#undoProject').click();
  await gp.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1'));return p.text==='HI\nA'&&p.letterEdits[0].colors?.face==='#ff2244';});
+ // Curved baseline is persisted and changes the exported geometry, not just its appearance.
+ await gp.locator('#textInput').fill('OPEN');
+ await gp.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).text==='OPEN');
+ await gp.locator('#quickExport').click();await gp.locator('#exportFormat').selectOption('3mf');
+ const straight=gp.waitForEvent('download');await gp.locator('#exportBtn').click();
+ const straightXml=await (await JSZip.loadAsync(await readFile(await (await straight).path()))).file('3D/3dmodel.model').async('string');
+ await gp.locator('.arc-controls summary').click();
+ await gp.locator('#textArc').fill('60');
+ await gp.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).textLayout?.arc===60);
+ const curved=gp.waitForEvent('download');await gp.locator('#exportBtn').click();
+ const curvedXml=await (await JSZip.loadAsync(await readFile(await (await curved).path()))).file('3D/3dmodel.model').async('string');
+ assert.notEqual(curvedXml,straightXml);
+ await gp.reload();await gp.locator('#resumeDraft').click();
+ await gp.waitForFunction(()=>document.querySelector('#textArc').value==='60'&&!document.querySelector('#saveProject').disabled);
+ await gp.locator('#textInput').fill('A\nB');
+ await gp.waitForFunction(()=>{const d=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1'));return d.text==='A\nB'&&!d.textLayout?.arc;});
+ assert.equal(await gp.locator('#textArc').isDisabled(),true);
  await guided.close();
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');

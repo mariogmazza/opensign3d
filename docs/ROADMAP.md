@@ -21,7 +21,7 @@ Mario has authorized autonomous code review, testing, fixes and merging of OpenS
 
 ## Remaining milestones (in order)
 
-- [ ] Curved baseline lettering: intuitive arc controls, readable preview, bounded geometry, project persistence, undo, regression tests and compatibility with multiline layouts (explicit restrictions where needed).
+- [ ] 0.12 curved baseline lettering (implementation committed; CI pending): intuitive arc controls, readable preview, bounded geometry, project persistence, undo, regression tests and compatibility with multiline layouts (explicit restrictions where needed).
 - [ ] Independent letter depth and wall/base/diffuser thickness: inherited defaults, positive geometry constraints, correct part bounds, per-letter slice/BOM accuracy and export tests.
 - [ ] Full XYZ parametric letter placement: maintain editable source glyphs; correctly transform fabrication meshes; distinguish planar laser outputs from 3D-only transforms; update fit checks and slice preview.
 - [ ] Larger editable mesh imports: bounded memory/triangle limits, responsive worker processing where practical, preservation of multipart placement, reliable project storage and failure recovery. No unlimited imports.
