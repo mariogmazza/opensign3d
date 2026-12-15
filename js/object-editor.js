@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { readObjects,newObject,nextPlacement,alignPositions,MAX_OBJECTS,MAX_COORDS } from './object-data.js';
 import { distribute, magneticDelta, patternOffsets } from './arrangement.js';
+import { readPlane,axisIndex,placementDelta,reflectPoint,reflectTriangles } from './construction-plane.js';
 const rad=Math.PI/180, round=n=>Math.round(n*1000)/1000;
 const $=id=>document.getElementById(id);
 const unitGeometry=o=>{
@@ -15,10 +16,10 @@ const unitGeometry=o=>{
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(o.positions,3));g.computeVertexNormals();return g;
 };
-export function createObjectEditor({state,scene,signGroup,camera,canvas,controls,toast,changed,clearLetterSelection,frameCamera,signBounds}){
+export function createObjectEditor({state,scene,signGroup,camera,canvas,controls,toast,changed,clearLetterSelection,frameCamera,signBounds,planeChanged}){
  const group=new THREE.Group();group.name='Scene objects';signGroup.add(group);
  const gizmo=new TransformControls(camera,canvas);gizmo.setSize(.8);gizmo.setSpace('world');scene.add(gizmo);gizmo.detach();
- const selected=new Set(),meshes=new Map();let mode='translate',multi=false,gesture=false,serial=0,groupStart=null,solidBusy=false;
+ const selected=new Set(),meshes=new Map();let mode='translate',multi=false,gesture=false,serial=0,groupStart=null,solidBusy=false,placing=false;
  const proxy=new THREE.Object3D();scene.add(proxy);
  const chosen=()=>[...selected].map(find).filter(Boolean);
  const canMove=()=>chosen().length>0&&chosen().every(o=>!o.locked&&!o.hidden);
@@ -35,8 +36,8 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   for(const key of [...selected])if(!find(key))selected.delete(key);
   const single=selected.size===1?find([...selected][0]):null;
   const m=single&&meshes.get(single.id);
-  if(m&&!single.hidden&&!single.locked&&group.visible&&mode!=='view'){gizmo.attach(m);gizmo.setMode(mode);gizmo.setSpace(mode==='scale'?'local':'world');}
-  else if(selected.size>1&&canMove()&&group.visible&&['translate','rotate'].includes(mode)){proxy.position.copy(selectionBounds().getCenter(new THREE.Vector3()));proxy.quaternion.identity();proxy.scale.setScalar(1);proxy.updateMatrixWorld(true);gizmo.attach(proxy);gizmo.setMode(mode);gizmo.setSpace('world');}
+  if(m&&!single.hidden&&!single.locked&&group.visible&&mode!=='view'&&!placing){gizmo.attach(m);gizmo.setMode(mode);gizmo.setSpace(mode==='scale'?'local':'world');}
+  else if(selected.size>1&&canMove()&&group.visible&&!placing&&['translate','rotate'].includes(mode)){proxy.position.copy(selectionBounds().getCenter(new THREE.Vector3()));proxy.quaternion.identity();proxy.scale.setScalar(1);proxy.updateMatrixWorld(true);gizmo.attach(proxy);gizmo.setMode(mode);gizmo.setSpace('world');}
   else gizmo.detach();
   $('objectInspector').hidden=!selected.size||!group.visible;
   $('objectFields').hidden=!single;
@@ -54,6 +55,14 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   $('distributeApply').disabled=selected.size<3||!canMove()||chosen().some(o=>o.group);
   $('objectAlignApply').disabled=!canMove()||chosen().some(o=>o.group);
   $('patternApply').disabled=!canMove();
+  $('mirrorApply').disabled=!canMove();$('placeObject').disabled=!canMove();
+  if(!canMove())placing=false;
+  $('placeObject').setAttribute('aria-pressed',String(placing));
+  $('placeObject').textContent=placing?'Cancel placement':'Place on workplane';
+  const plane=readPlane(state.workplane);$('planeAxis').value=plane.axis;$('planeOffset').value=plane.offset;
+  $('planeReset').disabled=plane.axis==='z'&&plane.offset===0;
+  $('planeStatus').textContent=({z:'XY',y:'XZ',x:'YZ'})[plane.axis]+' · '+plane.axis.toUpperCase()+' = '+plane.offset+' mm';
+  planeChanged(plane);
   $('groupScaleHint').hidden=!(selected.size>1&&mode==='scale');
   $('objectGroup').disabled=selected.size<2||chosen().some(o=>o.locked);
   $('objectUngroup').disabled=!chosen().some(o=>o.group)||chosen().some(o=>o.locked);
@@ -77,7 +86,7 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   const remove=add&&keys.every(k=>selected.has(k));for(const k of keys)if(remove)selected.delete(k);else selected.add(k);
   sync();
  }
- function deselect(){selected.clear();gizmo.detach();sync();}
+ function deselect(){placing=false;selected.clear();gizmo.detach();sync();}
  function rebuild(){
   gizmo.detach();
   for(const m of meshes.values()){group.remove(m);m.geometry.dispose();m.material.dispose();}meshes.clear();
@@ -90,16 +99,20 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   if(state.objects.length>=MAX_OBJECTS){toast('Object limit reached.');return;}
   const size=kind==='sphere'?[24,24,24]:kind==='ring'?[30,30,5]:kind==='cylinder'?[24,24,8]:[50,30,5];
   const o=newObject(id(),kind,nextPlacement(boxes(),size),size);
+  const plane=readPlane(state.workplane),k=axisIndex(plane.axis);o.position[k]=plane.offset+size[k]/2;
+  if(k===0){const occupied=boxes();o.position[1]=(occupied.length?Math.max(...occupied.map(b=>b.max[1])):0)+8+size[1]/2;}
   try{readObjects([...state.objects,o]);}catch(e){toast(e.message);return;}
   state.objects.push(o);selected.clear();selected.add(o.id);clearLetterSelection();mode='translate';commit(true);frameCamera();
  }
  function importGeometries(geos,name,materials=[]){
+  placing=false;
   if(state.target==='laser')throw Error('Switch to 3D Printer or Hybrid to import 3D objects.');
   if(state.objects.length+geos.length>MAX_OBJECTS)throw Error('Object limit exceeded.');
   const next=[],occupied=boxes();
   const assembly=new THREE.Box3();for(const g of geos){g.computeBoundingBox();assembly.union(g.boundingBox);}
   const asize=assembly.getSize(new THREE.Vector3()).toArray(),acenter=assembly.getCenter(new THREE.Vector3());
-  const anchor=nextPlacement(occupied,asize);
+  const anchor=nextPlacement(occupied,asize),plane=readPlane(state.workplane),k=axisIndex(plane.axis);anchor[k]=plane.offset+asize[k]/2;
+  if(k===0)anchor[1]=(occupied.length?Math.max(...occupied.map(b=>b.max[1])):0)+8+asize[1]/2;
   for(const [i,g] of geos.entries()){
    const src=g.index?g.toNonIndexed():g;
    try{
@@ -136,8 +149,48 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   const deltas=new Map(alignPositions(items,axis,mode).map(x=>[x.id,x.delta]));
   mutate(os=>os.map(o=>{if(deltas.has(o.id))o.position[k]+=deltas.get(o.id);return o;}));
  }
- function drop(){if(!canMove())return;const dz=-selectionBounds().min.z;mutate(os=>os.map(o=>{if(selected.has(o.id))o.position[2]+=dz;return o;}));}
+ function drop(){if(!canMove())return;moveToPlane();}
  function center(){if(!canMove())return;const p=selectionBounds().getCenter(new THREE.Vector3());mutate(os=>os.map(o=>{if(selected.has(o.id)){o.position[0]-=p.x;o.position[1]-=p.y;}return o;}));}
+ function moveToPlane(point=null){
+  const b=selectionBounds(),delta=placementDelta({min:b.min.toArray(),max:b.max.toArray()},readPlane(state.workplane),point);
+  mutate(os=>os.map(o=>selected.has(o.id)?{...o,position:o.position.map((v,i)=>round(v+delta[i]))}:o));
+ }
+ function setPlane(axis,offset){
+  try{state.workplane=readPlane({axis,offset});placing=false;commit();}catch(e){toast(e.message);sync();}
+ }
+ $('planeAxis').addEventListener('change',()=>setPlane($('planeAxis').value,Number($('planeOffset').value)));
+ $('planeOffset').addEventListener('change',()=>setPlane($('planeAxis').value,Number($('planeOffset').value)));
+ $('planeReset').addEventListener('click',()=>setPlane('z',0));
+ $('placeObject').addEventListener('click',()=>{if(!canMove())return;placing=!placing;sync();toast(placing?'Tap the visible workplane to place the selection. Esc cancels.':'Placement cancelled.');});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&placing){placing=false;sync();toast('Placement cancelled.');}});
+ function placeAt(e){
+  if(!placing)return false;
+  const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return true;
+  const plane=readPlane(state.workplane),k=axisIndex(plane.axis),normal=new THREE.Vector3();normal.setComponent(k,1);
+  ndc.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);camera.updateMatrixWorld();ray.setFromCamera(ndc,camera);
+  if(Math.abs(ray.ray.direction.dot(normal))<.025){toast('Turn the view toward the workplane before placing.');return true;}
+  const point=ray.ray.intersectPlane(new THREE.Plane(normal,-plane.offset),new THREE.Vector3());
+  if(!point){toast('The workplane is behind the camera. Change your view.');return true;}
+  const step=Number($('snapStep').value),coords=point.toArray().map((v,i)=>i===k?plane.offset:step?Math.round(v/step)*step:v);
+  placing=false;moveToPlane(coords);return true;
+ }
+ $('mirrorApply').addEventListener('click',()=>{
+  if(!canMove())return;
+  try{
+   const axis=$('mirrorAxis').value,k=axisIndex(axis),offset=Number($('mirrorOffset').value),copy=$('mirrorCopy').checked;
+   readPlane({axis,offset});
+   const groupIds=new Map(),ids=new Set(selected),results=chosen().map(o=>{
+    // S R S is a proper rotation. Reflect local mesh and reverse triangle winding.
+    const q=quaternion(o);for(const [i,key] of ['x','y','z'].entries())if(i!==k)q[key]*=-1;
+    const result={...o,position:reflectPoint(o.position,axis,offset).map(round),rotation:degrees(q)};
+    if(o.kind==='mesh')result.positions=reflectTriangles(o.positions,axis);
+    if(copy){result.id=id();result.name=(o.name+' mirror').slice(0,100);if(o.group){if(!groupIds.has(o.group))groupIds.set(o.group,id());result.group=groupIds.get(o.group);}}
+    return result;
+   });
+   const next=readObjects(copy?[...state.objects,...results]:state.objects.map(o=>ids.has(o.id)?results.find(x=>x.id===o.id):o));
+   state.objects=next;selected.clear();results.forEach(o=>selected.add(o.id));commit(true);frameCamera();
+  }catch(e){toast(e.message);}
+ });
  function quaternion(o){return new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.rotation.map(v=>v*rad),'XYZ'));}
  function degrees(q){const e=new THREE.Euler().setFromQuaternion(q,'XYZ');return [e.x,e.y,e.z].map(v=>round(v/rad));}
  function groupValues(o,origin,position,q,k=1){
@@ -230,5 +283,5 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
  function pick(e){if(!group.visible)return null;const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return null;ndc.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);camera.updateMatrixWorld();ray.setFromCamera(ndc,camera);return ray.intersectObjects([...meshes.values()].filter(m=>m.visible),false)[0]||null;}
  function parts(){return state.objects.map(o=>{const m=meshes.get(o.id);m.updateMatrix();const g=m.geometry.clone().applyMatrix4(m.matrix);return {id:o.id,name:o.name,colorHex:o.color,geometry:g};});}
  function bounds(){return [...meshes.values()].map(m=>boxOf(m));}
- return {sync,rebuild,select,deselect,pick,parts,bounds,importGeometries,hasSelection:()=>selected.size>0,isGizmoActive:()=>!!gizmo.axis||gesture,setMode,group};
+ return {sync,rebuild,select,deselect,pick,parts,bounds,importGeometries,placeAt,isPlacing:()=>placing,hasSelection:()=>selected.size>0,isGizmoActive:()=>!!gizmo.axis||gesture,setMode,group};
 }
