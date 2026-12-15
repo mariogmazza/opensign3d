@@ -293,7 +293,7 @@ function cacheFont(value,font){
 function safeParseFont(bytes){
   if(!bytes.byteLength||bytes.byteLength>MAX_FONT_BYTES)throw Error('Font exceeds the 5 MB limit.');
   const font=window.opentype.parse(bytes);
-  if(!font.unitsPerEm||!font.glyphs?.length)throw Error('Font has no supported outlines.');
+  if(!Number.isFinite(font.unitsPerEm)||font.unitsPerEm<=0||!font.glyphs?.length)throw Error('Font has no supported outlines.');
   return font;
 }
 async function addUploadedFont(name,arrayBuffer){
@@ -312,7 +312,7 @@ function allFontEntries(){return [...BUNDLED,...customFonts,...(fontCatalog?.ent
 function fontEntry(id){return BUNDLED.find(f=>f.id===id)||customFonts.find(f=>f.id===id)||fontCatalog?.byID.get(id);}
 function renderFontOptions(){
   const q=$('fontSearch').value,category=$('fontCategory').value,all=allFontEntries();
-  const filtered=all.filter(f=>fontMatches(f,q)&&(category==='all'||(category==='recommended'?f.category!=='All other families':f.category===category)));
+  const filtered=all.filter(f=>fontMatches(f,q)&&(category==='all'||(category==='recommended'?(q.trim()||f.category!=='All other families'):f.category===category)));
   const pages=Math.max(1,Math.ceil(filtered.length/FONT_PAGE_SIZE));fontPage=Math.max(0,Math.min(fontPage,pages-1));
   const page=filtered.slice(fontPage*FONT_PAGE_SIZE,(fontPage+1)*FONT_PAGE_SIZE);
   if(!page.some(f=>f.id===activeFont)){const current=fontEntry(activeFont);if(current)page.unshift({...current,category:'Current font'});}
@@ -2025,15 +2025,15 @@ function recordProject() {
   syncProjectUI();
 }
 function rebuild() {
-  rebuildGeometry();
-  objectEditor.sync();
-  recordProject();updateFontPreview();requestRender();
+  try{rebuildGeometry();objectEditor.sync();recordProject();updateFontPreview();requestRender();}
+  catch(err){console.error(err);toast('Design preview paused: '+err.message,6000);requestRender();}
 }
 async function restoreProject(raw, resetHistory = false) {
   const p = readProject(raw);
   restoringProject = true;
   syncProjectUI();
   try {
+    ++fontRequest;
     await ensureLibFont(p.font);
     if (!fontAdapters.has(p.font)) throw Error('Project font unavailable.');
     clearTimeout(rebuildTimer);
