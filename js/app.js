@@ -336,8 +336,8 @@ function updateFontPreview(){
    const b=p.getBoundingBox();
    if(![b.x1,b.y1,b.x2,b.y2].every(Number.isFinite)||b.x2<=b.x1||b.y2<=b.y1)throw Error('Empty preview');
    const pad=8;svg.setAttribute('viewBox',[b.x1-pad,b.y1-pad,b.x2-b.x1+2*pad,b.y2-b.y1+2*pad].join(' '));
-   path.setAttribute('d',p.toPathData(2));svg.hidden=false;
-  }catch{svg.hidden=true;$('fontPreviewFallback').hidden=false;$('fontPreviewFallback').textContent=activeFont==='default'?'Helvetiker Bold — see 3D preview':'See 3D preview for '+(f?.name||'this font');}
+   path.setAttribute('d',p.toPathData(2));svg.removeAttribute('hidden');
+  }catch{svg.setAttribute('hidden','');$('fontPreviewFallback').hidden=false;$('fontPreviewFallback').textContent=activeFont==='default'?'Helvetiker Bold — see 3D preview':'See 3D preview for '+(f?.name||'this font');}
   const license=$('fontLicense');license.hidden=!(f?.licensePath||f?.localLicense);
   if(f?.localLicense){license.href=f.localLicense;license.textContent=f.license+' · license and copyright';}
   else if(f?.licensePath){license.href=upstreamURL(fontCatalog.revision,f.licensePath);license.textContent=f.license+' · license and copyright';}
@@ -1399,8 +1399,8 @@ function updateExportPreview() {
 }
 
 async function doExport() {
-  clearTimeout(rebuildTimer);
-  rebuild();
+  clearTimeout(rebuildTimer);rebuildTimer=null;
+  if(!rebuild())return;
   const format = els.exportFormat.value;
   const name = state.text.trim() || 'sign';
   let objectParts=[];
@@ -2026,8 +2026,8 @@ function recordProject() {
   syncProjectUI();
 }
 function rebuild() {
-  try{rebuildGeometry();objectEditor.sync();recordProject();updateFontPreview();requestRender();}
-  catch(err){console.error(err);toast('Design preview paused: '+err.message,6000);requestRender();}
+  try{rebuildGeometry();objectEditor.sync();recordProject();updateFontPreview();requestRender();return true;}
+  catch(err){console.error(err);toast('Design could not be rebuilt: '+err.message,6000);requestRender();return false;}
 }
 async function restoreProject(raw, resetHistory = false) {
   const p = readProject(raw);
