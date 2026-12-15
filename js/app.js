@@ -15,11 +15,14 @@ import { PROJECT_KEY, readProject, captureProject, createHistory } from './proje
 
 import { clamp, dragEdit, transformPoint } from './workplane.js';
 
+import { createObjectEditor } from './object-editor.js';
+
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
 const PART_EXPLODE = { base: -1, shell: 0, face: 1 };
 
 const state = {
+  objects: [],
   target: 'printer',
   expert: false,
   text: 'OPEN',
@@ -610,6 +613,7 @@ function updateSelHelper() {
   }
 }
 function selectLetter(i) {
+  if(i>=0)objectEditor.deselect();
   state.selectedLetter=i;
   renderLayers();
   syncQuickInspector();
@@ -619,6 +623,7 @@ const raycaster = new THREE.Raycaster();
 const ndcPointer = new THREE.Vector2();
 let downX=0,downY=0,drag=null,activeTool='move';
 const canvas=renderer.domElement;
+const objectEditor=createObjectEditor({state,scene,signGroup,camera,canvas,controls,toast,changed:()=>{recordProject();updateExportPreview();updatePrintCheck();},clearLetterSelection:()=>{state.selectedLetter=-1;renderLayers();},frameCamera,signBounds:()=>state.design?[state.design.bounds]:state.importedGeos?state.importedGeos.map(g=>{g.computeBoundingBox();return g.boundingBox;}):[]});
 const tips={
  move:'Tap a letter to select it. Drag a letter to move it, or empty space to orbit.',
  orbit:'Drag to orbit. Pinch to zoom and use two fingers to pan.',
@@ -641,6 +646,7 @@ function setTool(tool){
   document.querySelectorAll('[data-worktool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.worktool===tool)));
   $('workplaneTip').textContent=tips[tool];
   canvas.classList.toggle('move-letters',tool==='move');
+  if(objectEditor.hasSelection()){objectEditor.setMode(({move:'translate',scale:'scale',rotate:'rotate',orbit:'view'})[tool]);$('workplaneTip').textContent='Drag the colored XYZ gizmo for 3D editing. Use exact dimensions or rotation in Objects.';return;}
   if(tool==='scale'||tool==='rotate')setPov('front');
 }
 document.querySelectorAll('[data-worktool]').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.worktool)));
@@ -705,7 +711,7 @@ els.viewport.addEventListener('pointerdown',e=>{
   downX=e.clientX;downY=e.clientY;
   const handle=e.target.closest?.('[data-handle]');
   if(!handle&&e.target!==canvas)return;
-  if(activeTool==='orbit')return;
+  if(activeTool==='orbit'||(!handle&&(objectEditor.hasSelection()||objectEditor.isGizmoActive()||objectEditor.pick(e))))return;
   if(rebuildTimer!==null){clearTimeout(rebuildTimer);rebuildTimer=null;rebuild();}
   const i=handle?state.selectedLetter:pickedLetter(e);if(i<0)return;
   const tool=handle?handle.dataset.handle:activeTool;
@@ -733,7 +739,10 @@ els.viewport.addEventListener('pointermove',e=>{
 els.viewport.addEventListener('pointerup',e=>{
   if(finishDrag(e,true)){e.preventDefault();e.stopImmediatePropagation();return;}
   if(e.target!==canvas||e.button!==0||!e.isPrimary||Math.hypot(e.clientX-downX,e.clientY-downY)>6)return;
-  if(activeTool!=='orbit')selectLetter(pickedLetter(e));
+  if(activeTool==='orbit'||objectEditor.isGizmoActive())return;
+  const objectHit=objectEditor.pick(e);
+  if(objectHit){objectEditor.select(objectHit.object.userData.objectId);return;}
+  objectEditor.deselect();selectLetter(pickedLetter(e));
 },true);
 els.viewport.addEventListener('pointercancel',e=>finishDrag(e,false),true);
 canvas.addEventListener('lostpointercapture',e=>finishDrag(e,false));
@@ -1078,16 +1087,18 @@ function updateBom(bom) {
 function updatePrintCheck(){
   const output=$('printCheck');
   if(state.target==='laser'){output.textContent='Print checks are for 3D fabrication.';return;}
-  if(!state.design){output.textContent='No editable outline design to inspect.';return;}
+  if(!state.design&&!state.objects.length){output.textContent='No editable design to inspect.';return;}
   const x=Number($('bedX').value),y=Number($('bedY').value),z=Number($('bedZ').value);
   if(![x,y,z].every(v=>Number.isFinite(v)&&v>0)){output.textContent='Enter positive printer dimensions.';return;}
   let oversize=0;
-  for(const letter of state.design.letters)for(const geo of Object.values(letter.geometries)){
+  for(const letter of state.design?.letters||[])for(const geo of Object.values(letter.geometries)){
     if(!geo?.boundingBox)continue;
     const s=new THREE.Vector3();geo.boundingBox.getSize(s);
     if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;
   }
-  const warnings=state.design.letters.reduce((n,d)=>n+(d.warnings?.length||0),0);
+  const objectGeos=objectEditor.parts();
+  try{for(const p of objectGeos){p.geometry.computeBoundingBox();const s=p.geometry.boundingBox.getSize(new THREE.Vector3());if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;}}finally{objectGeos.forEach(p=>p.geometry.dispose());}
+  const warnings=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
   output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry fallback(s): inspect hollowing and fit.':'No contour fallback reported.')+' This is advisory, not a watertightness or slicer check.';
 }
 for(const id of ['bedX','bedY','bedZ'])$(id).addEventListener('input',updatePrintCheck);
@@ -1181,7 +1192,7 @@ function updateNesting() {
 /* ------------------------------------------------------------------ */
 
 function exportParts() {
-  if (!state.design) return null;
+  if (!state.design) return [];
   return PARTS.filter(p => state.design.geometries[p]).map(p => ({
     id: p, name: PART_LABEL[p], geometry: state.design.geometries[p], colorHex: state.colors[p]
   }));
@@ -1255,7 +1266,7 @@ function contourPathD(pts) {
   return pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${(-p.y).toFixed(1)}`).join(' ') + ' Z';
 }
 function updateExportPreview() {
-  els.epNote.textContent = formatWhat();
+  els.epNote.textContent = formatWhat()+(state.objects.length?(state.target==='laser'?' 3D objects are omitted in Laser mode.':' Includes '+state.objects.length+' 3D objects in 3MF/STL/STEP/ZIP; cut outlines and BOM exclude them. Hidden objects still export.'):'');
   if (state.source.kind === 'mesh') {
     els.epDims.textContent = '';
     els.epParts.innerHTML = '';
@@ -1263,9 +1274,9 @@ function updateExportPreview() {
     return;
   }
   if (!state.design) {
-    els.epDims.textContent = '';
+    els.epDims.textContent = state.objects.length?state.objects.length+' 3D scene objects':'';
     els.epParts.innerHTML = '';
-    els.epOutline.innerHTML = '<p class="hint">Type some text to see the outline here.</p>';
+    els.epOutline.innerHTML = '<p class="hint">Type text to see sign outlines, or add 3D shapes for a model-only project.</p>';
     return;
   }
   const b = state.design.bounds;
@@ -1275,7 +1286,7 @@ function updateExportPreview() {
   ).join('');
   els.epOutline.innerHTML =
     `<svg viewBox="${b.min.x.toFixed(1)} ${(-b.max.y).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="Top view outline of the current design">${paths}</svg>`;
-  const size = new THREE.Vector3(); b.getSize(size);
+  const size = new THREE.Vector3(); new THREE.Box3().copy(b).union(new THREE.Box3().setFromObject(objectEditor.group)).getSize(size);
   els.epDims.textContent = `${size.x.toFixed(0)} × ${size.y.toFixed(0)} × ${size.z.toFixed(0)} mm overall`;
   els.epParts.innerHTML = PARTS.map(p => {
     const g = state.design.geometries[p];
@@ -1290,11 +1301,17 @@ async function doExport() {
   rebuild();
   const format = els.exportFormat.value;
   const name = state.text.trim() || 'sign';
+  let objectParts=[];
   try {
+    if(state.objects.length&&state.target!=='laser'){
+      if(format==='dxf'||format==='svg'){toast('3D scene objects cannot be exported as cut outlines. Use 3MF or STL.');return;}
+      if(format==='zip'&&!state.design){toast('Use STL or 3MF for object-only designs.');return;}
+      objectParts=objectEditor.parts();
+    }
     if (state.source.kind === 'mesh') {
       if (!state.importedGeos) { toast('Nothing to export yet.'); return; }
       if (format === 'stl') {
-        const triangles=state.importedGeos.map(g=>{
+        const triangles=[...state.importedGeos,...objectParts.map(p=>p.geometry)].map(g=>{
           const src=g.index?g.toNonIndexed():g;
           const out=new THREE.BufferGeometry();
           out.setAttribute('position',src.getAttribute('position').clone());
@@ -1307,20 +1324,20 @@ async function doExport() {
         triangles.forEach(g=>g.dispose());
       } else if (format === '3mf') {
         const parts = state.importedGeos.map((g, i) => ({ id: 'm' + i, name: 'Imported_' + (i + 1), geometry: g, colorHex: state.colors.shell }));
-        download(await build3mf(parts, name), `${slug(name)}.3mf`);
+        download(await build3mf([...parts,...objectParts], name), `${slug(name)}.3mf`);
       } else {
         toast('Imported meshes can be re-exported as .STL or .3MF only.');
       }
       return;
     }
 
-    const parts = exportParts();
-    if (!parts) { toast('Design is empty — type some text or import artwork first.'); return; }
+    const parts = [...exportParts(),...objectParts];
+    if (!parts.length) { toast('Design is empty — type some text or import artwork first.'); return; }
 
     if (format === '3mf') {
       download(await build3mf(parts, name), `${slug(name)}.3mf`);
     } else if (format === 'stl') {
-      for (const p of parts) download(buildStlBlob(p.geometry), `${slug(name)}-${p.name}.stl`);
+      for (const p of parts) download(buildStlBlob(p.geometry), `${slug(name)}-${slug(p.name)}-${p.id}.stl`);
       toast('STL exported (geometry only — colours are not stored in STL).');
     } else if (format === 'dxf') {
       const { list } = cutContours();
@@ -1344,7 +1361,7 @@ async function doExport() {
   } catch (err) {
     console.error(err);
     toast('Export failed: ' + err.message);
-  }
+  } finally { objectParts.forEach(p=>p.geometry.dispose()); }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1595,6 +1612,7 @@ function applyGroupVisibility() {
 }
 function setTarget(t) {
   state.target = t;
+  objectEditor.sync();
   document.querySelectorAll('.target-selector .target-btn').forEach(b => b.classList.toggle('active', b.dataset.target === t));
   els.targetBanner.textContent = TARGET_INFO[t].banner;
   // Slice preview simulates print layers — meaningless for sheet work.
@@ -1893,6 +1911,7 @@ function recordProject() {
 }
 function rebuild() {
   rebuildGeometry();
+  objectEditor.sync();
   recordProject();
 }
 async function restoreProject(raw, resetHistory = false) {
@@ -1905,6 +1924,7 @@ async function restoreProject(raw, resetHistory = false) {
     clearTimeout(rebuildTimer);
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
+    state.objects=p.objects||[];objectEditor.deselect();objectEditor.rebuild();
     state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;
     state.letterVis=[]; state.selectedLetter=-1;
     els.fontSelect.value=font; els.textInput.value=p.text;
@@ -1942,7 +1962,15 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='z'){e.preventDefault();stepHistory(e.shiftKey?'redo':'undo');}
   else if(e.key.toLowerCase()==='y'){e.preventDefault();stepHistory('redo');}
 });
+$('objectImport').addEventListener('click',()=>$('objectFile').click());
+$('objectFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;let geos=[];
+  try{if(f.size>50*1024*1024)throw Error('File exceeds 50 MB.');const ext=f.name.split('.').pop().toLowerCase();
+  if(ext==='stl')geos=[importStl(await f.arrayBuffer())];else if(ext==='obj')geos=importObj(await f.text());else if(ext==='ply')geos=[importPly(await f.arrayBuffer())];else if(ext==='3mf')geos=await import3mf(await f.arrayBuffer());else if(ext==='step'||ext==='stp')geos=(await importStep(await f.arrayBuffer())).map(validateMesh);else throw Error('Choose STL, OBJ, PLY, 3MF or STEP.');
+  objectEditor.importGeometries(geos,f.name);toast('3D object imported.');}catch(err){toast('Object import failed: '+err.message);}finally{geos.forEach(g=>g.dispose());}
+});
 /* Boot */
+objectEditor.sync();
 if(window.matchMedia('(max-width: 900px)').matches)setPanel(false);
 els.themeSelect.dispatchEvent(new Event('change'));
 setTool('move');
