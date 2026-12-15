@@ -1,6 +1,6 @@
 // Pure checks for guided design. A pass is a limited application check, not manufacturing certification.
 export const STEPS=[
- {id:'design',label:'Artwork',title:'Create your design',tip:'Type your text (Enter adds a line), choose a font, or import artwork. For 3D shapes use Objects.',action:'Edit artwork'},
+ {id:'design',label:'Artwork',title:'Create your design',tip:'Choose a starter template, type your text (Enter adds a line), select a font, or import artwork. For 3D shapes use Objects.',action:'Edit artwork'},
  {id:'sizeCard',label:'Size',title:'Set the dimensions',tip:'All dimensions are in millimetres. Check the overall size and depth in the preview.',action:'Set size'},
  {id:'targetCard',label:'Method',title:'Choose how to make it',tip:'Choose 3D printing, laser/CNC or Hybrid. The right choice controls which files are useful.',action:'Choose method'},
  {id:'colorsCard',label:'Style',title:'Choose the appearance',tip:'Pick sign colours, or select a letter and open Individual letter colours. LED glow is a preview, not an electrical simulation.',action:'Choose colours'},
