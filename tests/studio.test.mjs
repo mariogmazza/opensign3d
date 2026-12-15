@@ -128,6 +128,7 @@ test('font catalog is pinned, licensed, searchable and project-safe',()=>{
  assert.match(catalog.revision,/^[a-f0-9]{40}$/);
  assert.ok(catalog.entries.length>=3000);
  assert.equal(new Set(catalog.entries.map(f=>f.id)).size,catalog.entries.length);
+ assert.ok(catalog.entries.every(f=>validFontID(f.id)));
  const pop=catalog.entries.find(f=>f.path==='ofl/poppins/Poppins-Bold.ttf');assert.ok(pop);assert.equal(pop.license,'OFL-1.1');assert.ok(fontMatches(pop,'poppins bold'));assert.ok(validFontID(pop.id));
  assert.equal(readProject({...sample,font:pop.id}).font,pop.id);
  assert.equal(readProject({...sample,font:'custom:'+'a'.repeat(64)}).font,'custom:'+'a'.repeat(64));
