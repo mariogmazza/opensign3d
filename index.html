@@ -71,8 +71,9 @@
       <p class="step-hint">Type the words for your sign and choose a font — or drop in your own artwork or font file below.</p>
       <label class="field">
         <span>Text</span>
-        <input type="text" id="textInput" value="OPEN" maxlength="24" autocomplete="off" title="The words on your sign">
+        <textarea id="textInput" rows="2" maxlength="24" autocomplete="off" title="The words on your sign; Enter adds a new line" aria-describedby="textLayoutHint">OPEN</textarea>
       </label>
+      <div class="text-layout-controls"><label>Alignment<select id="textAlign" title="Align visible outlines across lines"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label><label>Line spacing (%)<input type="number" id="lineHeight" min="100" max="250" step="10" value="140" inputmode="numeric"></label></div><p class="hint" id="textLayoutHint">Enter adds a line. Up to 4 lines and 24 characters total. Line spacing is relative to letter height.</p>
       <label class="field">
         <span>Font</span>
         <select id="fontSelect" title="Sign font — heavy display fonts print best as channel letters">
@@ -388,6 +389,7 @@
       <button type="button" class="btn" id="quickSolid" aria-pressed="false" title="Switch between hollow and solid lettering">Hollow</button>
       <button type="button" class="btn" id="quickReset" title="Reset selected letter's edits">Reset</button>
       <button type="button" class="btn" id="letterToObjects" title="Make a separate 3D copy of this letter with its component colors">Copy as 3D</button>
+      <details class="letter-style"><summary>Individual letter colours</summary><div class="letter-color-grid"><div class="letter-color-row"><label for="letterColor-shell">Shell</label><input id="letterColor-shell" type="color" aria-label="Selected letter shell colour"><label><input type="checkbox" id="letterInherit-shell" checked> Use sign colour</label></div><div class="letter-color-row"><label for="letterColor-base">Back</label><input id="letterColor-base" type="color" aria-label="Selected letter base colour"><label><input type="checkbox" id="letterInherit-base" checked> Use sign colour</label></div><div class="letter-color-row"><label for="letterColor-face">Diffuser</label><input id="letterColor-face" type="color" aria-label="Selected letter face colour"><label><input type="checkbox" id="letterInherit-face" checked> Use sign colour</label></div></div><p class="hint" id="letterStyleNote">Using the sign’s global colours.</p></details>
       <div id="widthConstraint" hidden>Width is locked. <button type="button" class="btn" id="quickNatural">Use natural width</button></div>
     </div>
     <p id="graphicsWarning" class="warning" role="alert" hidden></p>

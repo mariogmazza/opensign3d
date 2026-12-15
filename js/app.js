@@ -22,6 +22,8 @@ import { BUNDLED, OFFLINE_CATALOG, getCatalog, fontMatches, upstreamURL, fetchFo
 import { createGuide } from './guide-ui.js';
 import { assess } from './guide-checks.js';
 
+import {DEFAULT_TEXT_LAYOUT,readTextLayout,validText,letterColor} from './text-layout.js';
+
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
 const PART_EXPLODE = { base: -1, shell: 0, face: 1 };
@@ -29,6 +31,7 @@ const PART_EXPLODE = { base: -1, shell: 0, face: 1 };
 let guideController=null,guideBuildFailed=false;
 const state = {
   objects: [],
+  textLayout:{...DEFAULT_TEXT_LAYOUT},
   workplane:{axis:'z',offset:0},
   target: 'printer',
   expert: false,
@@ -307,7 +310,7 @@ function validateFontText(font,text){
   if(!font)return;
   let total=0;
   for(const ch of text){
-    if(ch===' ')continue;
+    if(ch===' '||ch==='\n')continue;
     const glyph=font.charToGlyph(ch);if(!glyph||glyph.index===0)continue;
     const path=glyph.getPath(0,0,48);
     const points=path.commands.reduce((n,c)=>n+(c.type==='C'?10:c.type==='Q'?8:1),0);
@@ -353,7 +356,7 @@ function renderFontOptions(){
 }
 function updateFontPreview(){
   const f=fontEntry(activeFont),font=parsedFonts.get(activeFont),svg=$('fontPreview'),path=$('fontPreviewPath');
-  const sample=(state.text.trim()||'OPEN').slice(0,24);
+  const sample=(state.text.trim().split('\n').find(line=>line.trim())||'OPEN').slice(0,24);
   path.setAttribute('d','');$('fontPreviewFallback').hidden=true;
   try{
    if(!font)throw Error('No parsed font');
@@ -406,7 +409,7 @@ function clearGroup() {
   for(const g of Object.values(state.design?.geometries||{}))if(g)geometries.add(g);
   const keep=new Set(state.source.kind==='mesh'?state.importedGeos:[]);
   for(const g of geometries)if(g&&!keep.has(g))g.dispose();
-  for(const m of materials)if(m)m.dispose();
+  for(const m of new Set([...materials,...(state.signMats||[])]))if(m)m.dispose();
 }
 
 function addPartMesh(key, geometry, material) {
@@ -448,7 +451,7 @@ function scaleShapesX(shapes, k, originX) {
 /* Per-letter editing state                                            */
 /* ------------------------------------------------------------------ */
 
-const defaultLetterEdit = () => ({ scale: 100, dx: 0, dy: 0, rotation: 0, solid: false });
+const defaultLetterEdit = () => ({ scale: 100, dx: 0, dy: 0, rotation: 0, solid: false, colors:{} });
 const defaultLetterVis = () => ({ shell: true, base: true, face: true });
 
 function clearLetterEdits() {
@@ -525,7 +528,7 @@ function rebuildGeometry() {
       updateBom(null); renderLayers(); updateSlice();
       return;
     }
-    letters = layoutTextLetters(state.text, state.height, state.spacing, adapter.charShapes, adapter.advanceOf)
+    letters = layoutTextLetters(state.text, state.height, state.spacing, adapter.charShapes, adapter.advanceOf,state.textLayout)
       .letters.map(L => ({ label: L.char, shapes: L.shapes }));
   }
   if (!letters || !letters.length) { state.letterLabels = []; updateBom(null); renderLayers(); updateSlice(); return; }
@@ -589,26 +592,23 @@ function rebuildGeometry() {
   });
   state.design = design;
 
-  const mats = {
-    shell: new THREE.MeshStandardMaterial({ color: state.colors.shell, roughness: 0.5, metalness: 0.05 }),
-    base: new THREE.MeshStandardMaterial({ color: state.colors.base, roughness: 0.7, metalness: 0.05 }),
-    face: new THREE.MeshStandardMaterial({
-      color: state.colors.face, roughness: 0.35, metalness: 0.0,
-      emissive: new THREE.Color(state.ledColor), emissiveIntensity: state.ledIntensity * 0.55,
-      transparent: true, opacity: 0.96
-    })
-  };
-  state.signMats = [mats.shell, mats.base, mats.face];
-  state.faceMat = mats.face;
-  edited.forEach((L, i) => {
-    for (const p of PARTS) {
-      const g = letterDesigns[i].geometries[p];
-      if (g) {
-        addPartMesh(`L${i}:${p}`, g, mats[p]);
-        partMeshes[`L${i}:${p}`].userData = { letter: i, part: p };
-      }
+  const mats=new Map();
+  function material(i,p){
+    const color=letterColor(state.letterEdits[i],state.colors,p),key=p+':'+color;
+    if(!mats.has(key)){
+      const props={color,roughness:p==='base'?.7:p==='face'?.35:.5,metalness:p==='face'?0:.05};
+      if(p==='face')Object.assign(props,{emissive:new THREE.Color(state.ledColor),emissiveIntensity:state.ledIntensity*.55,transparent:true,opacity:.96});
+      const m=new THREE.MeshStandardMaterial(props);m.userData.part=p;mats.set(key,m);
+    }
+    return mats.get(key);
+  }
+  edited.forEach((L,i)=>{
+    for(const p of PARTS){
+      const g=letterDesigns[i].geometries[p];
+      if(g){addPartMesh(`L${i}:${p}`,g,material(i,p));partMeshes[`L${i}:${p}`].userData={letter:i,part:p};}
     }
   });
+  state.signMats=[...mats.values()];
   applyVisibility();
   applyExplode();
   applyViewFx();
@@ -661,9 +661,7 @@ function applyExplode() {
 }
 function applyLed() {
   ledLight.visible = state.ledVisible;
-  if (state.faceMat) {
-    state.faceMat.emissiveIntensity = state.ledVisible ? state.ledIntensity * 0.55 : 0;
-  }
+  for(const m of state.signMats||[])if(m.userData.part==='face')m.emissiveIntensity=state.ledVisible?state.ledIntensity*.55:0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -689,8 +687,7 @@ function applyViewFx() {
   } else {
     for (const m of mats) m.clippingPlanes = null;
   }
-  const shell = mats[0];
-  if (shell) {
+  for(const shell of mats.filter(m=>m.userData.part==='shell'||state.source.kind==='mesh')){
     shell.transparent = state.ghost;
     shell.opacity = state.ghost ? 0.25 : 1;
     shell.needsUpdate = true;
@@ -793,6 +790,8 @@ function syncQuickInspector(){
   $('quickSolid').textContent=edit.solid?'Solid':'Hollow';
   $('quickSolid').setAttribute('aria-pressed',String(edit.solid));
   $('widthConstraint').hidden=state.targetWidth===null;
+  for(const part of PARTS){const input=$('letterColor-'+part);input.value=letterColor(edit,state.colors,part);$('letterInherit-'+part).checked=!edit.colors?.[part];input.disabled=!edit.colors?.[part];}
+  $('letterStyleNote').textContent=Object.keys(edit.colors||{}).length?'Individual colours are included in 3MF exports.':'Using the sign’s global colours.';
 }
 function positionHandles(){
   const host=$('workplaneHandles');
@@ -883,6 +882,11 @@ function editSelected(patch){
 for(const [id,key,min,max] of [['quickX','dx',-500,500],['quickY','dy',-500,500],['quickScale','scale',50,200],['quickRotation','rotation',-180,180]]){
   $(id).addEventListener('change',()=>{const v=Number($(id).value);if(Number.isFinite(v)){const n=clamp(v,min,max);$(id).value=n;editSelected({[key]:n});}});
 }
+for(const part of PARTS){
+ const input=$('letterColor-'+part),inherit=$('letterInherit-'+part);
+ inherit.addEventListener('change',()=>{const edit=editableLetter();if(!edit)return;const colors={...edit.colors};if(inherit.checked)delete colors[part];else colors[part]=input.value;editSelected({colors});});
+ input.addEventListener('change',()=>{const edit=editableLetter();if(edit)editSelected({colors:{...edit.colors,[part]:input.value}});});
+}
 $('quickSolid').addEventListener('click',()=>{const e=editableLetter();if(e)editSelected({solid:!e.solid});});
 $('quickReset').addEventListener('click',()=>editSelected(defaultLetterEdit()));
 $('quickNatural').addEventListener('click',()=>{state.targetWidth=null;rebuild();});
@@ -919,7 +923,7 @@ function renderLayers() {
   host.innerHTML = '';
   // Reset only makes sense once at least one letter actually differs.
   els.resetEditsBtn.disabled = !state.letterEdits.some(
-    e => e && (e.scale !== 100 || e.dx !== 0 || e.dy !== 0 || e.rotation || e.solid));
+    e => e && (e.scale !== 100 || e.dx !== 0 || e.dy !== 0 || e.rotation || e.solid || Object.keys(e.colors||{}).length));
 
   if (state.source.kind === 'mesh' && state.importedGeos) {
     state.importedGeos.forEach((g, i) => {
@@ -1143,16 +1147,16 @@ function drawSlice() {
         ctx.closePath();
       }
     }
-    ctx.fillStyle = sliceColor(state.colors[fillPart]);
+    ctx.fillStyle = sliceColor(letterColor(state.letterEdits[i],state.colors,fillPart));
     ctx.globalAlpha = 0.88;
     ctx.fill('evenodd');
     ctx.globalAlpha = 1;
   });
-  for (const p of PARTS) {
+  for(const [i,L] of state.design.letters.entries())for (const p of PARTS) {
     const segs = [];
-    crossSectionSegments(state.design.geometries[p], z, segs);
+    crossSectionSegments(L.geometries[p], z, segs);
     if (!segs.length) continue;
-    ctx.strokeStyle = sliceColor(state.colors[p]);
+    ctx.strokeStyle = sliceColor(letterColor(state.letterEdits[i],state.colors,p));
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     for (const [[x1, y1], [x2, y2]] of segs) { ctx.moveTo(X(x1), Y(y1)); ctx.lineTo(X(x2), Y(y2)); }
@@ -1322,6 +1326,7 @@ function updateNesting() {
 
 function exportParts() {
   if (!state.design) return [];
+  if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length))return state.design.letters.flatMap((d,i)=>PARTS.filter(p=>d.geometries[p]).map(p=>({id:'L'+(i+1)+'-'+p,name:'Letter '+(i+1)+' '+PART_LABEL[p],geometry:d.geometries[p],colorHex:letterColor(state.letterEdits[i],state.colors,p)})));
   return PARTS.filter(p => state.design.geometries[p]).map(p => ({
     id: p, name: PART_LABEL[p], geometry: state.design.geometries[p], colorHex: state.colors[p]
   }));
@@ -1410,13 +1415,16 @@ function updateExportPreview() {
   }
   const b = state.design.bounds;
   const w = Math.max(1, b.max.x - b.min.x), h = Math.max(1, b.max.y - b.min.y);
-  const paths = state.design.contours.map(c =>
-    `<path d="${contourPathD(c.outer)}${c.holes.map(contourPathD).join('')}" fill="${state.colors.face}" fill-rule="evenodd" stroke="#39424f" stroke-width="${Math.max(w, h) / 220}"/>`
+  const paths = state.design.letters.flatMap((d,i)=>d.contours.map(c=>({c,color:letterColor(state.letterEdits[i],state.colors,'face')}))).map(({c,color}) =>
+    `<path d="${contourPathD(c.outer)}${c.holes.map(contourPathD).join('')}" fill="${color}" fill-rule="evenodd" stroke="#39424f" stroke-width="${Math.max(w, h) / 220}"/>`
   ).join('');
   els.epOutline.innerHTML =
     `<svg viewBox="${b.min.x.toFixed(1)} ${(-b.max.y).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="Top view outline of the current design">${paths}</svg>`;
   const size = new THREE.Vector3(); new THREE.Box3().copy(b).union(new THREE.Box3().setFromObject(objectEditor.group)).getSize(size);
   els.epDims.textContent = `${size.x.toFixed(0)} × ${size.y.toFixed(0)} × ${size.z.toFixed(0)} mm overall`;
+  if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length)){
+    els.epParts.innerHTML='<li>'+exportParts().length+' independent letter components · individual colours in 3MF</li>';return;
+  }
   els.epParts.innerHTML = PARTS.map(p => {
     const g = state.design.geometries[p];
     if (!g || !g.boundingBox) return '';
@@ -1430,7 +1438,7 @@ async function doExport() {
   if(!rebuild())return;
   const check=assess(guideSnapshot())[5];if(check.level==='error'){toast(check.message,5000);guideController?.showExport();goToSection('exportCard');return;}
   const format = els.exportFormat.value;
-  const name = state.text.trim() || 'sign';
+  const name = state.text.trim().replace(/\s+/g,' ') || 'sign';
   let objectParts=[];
   try {
     if(state.objects.length&&state.target!=='laser'){
@@ -1577,6 +1585,7 @@ function scheduleRebuild(refit = false) {
 }
 
 els.textInput.addEventListener('input', () => {
+  if(!validText(els.textInput.value)){els.textInput.value=state.text;toast('Use up to 24 characters and four lines.');return;}
   state.text = els.textInput.value;
   state.targetWidth = null; // new words get their natural width first
   clearLetterEdits(); // new text resets per-letter edits
@@ -1585,6 +1594,11 @@ els.textInput.addEventListener('input', () => {
     els.sourceLabel.textContent = 'Source: typed text';
   }
   scheduleRebuild(true);
+});
+
+for(const id of ['textAlign','lineHeight'])$(id).addEventListener('change',()=>{
+  try{state.textLayout=readTextLayout({align:$('textAlign').value,lineHeight:Number($('lineHeight').value)});state.targetWidth=null;scheduleRebuild(true);}
+  catch(e){toast(e.message);$('textAlign').value=state.textLayout.align;$('lineHeight').value=state.textLayout.lineHeight;}
 });
 
 /* --- Step 2 · Size: height, overall width, depth (sliders + typing) --- */
@@ -2075,6 +2089,7 @@ async function restoreProject(raw, resetHistory = false) {
     clearTimeout(rebuildTimer);rebuildTimer=null;
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
+    state.textLayout=p.textLayout||{...DEFAULT_TEXT_LAYOUT};$('textAlign').value=state.textLayout.align;$('lineHeight').value=state.textLayout.lineHeight;
     state.objects=p.objects||[];state.workplane=p.workplane||{axis:'z',offset:0};objectEditor.deselect();objectEditor.rebuild();
     state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;
     state.letterVis=[]; state.selectedLetter=-1;
@@ -2116,7 +2131,7 @@ document.addEventListener('keydown',e=>{
 $('letterToObjects').addEventListener('click',()=>{
   const d=state.design?.letters?.[state.selectedLetter];if(!d)return;
   const keys=PARTS.filter(p=>d.geometries[p]);
-  try{objectEditor.importGeometries(keys.map(p=>d.geometries[p]),'Letter',keys.map(p=>({name:(state.letterLabels[state.selectedLetter]||'Letter')+' '+PART_LABEL[p],color:state.colors[p]})));toast('3D copy created beside the original letter.');}catch(e){toast('Copy failed: '+e.message);}
+  try{objectEditor.importGeometries(keys.map(p=>d.geometries[p]),'Letter',keys.map(p=>({name:(state.letterLabels[state.selectedLetter]||'Letter')+' '+PART_LABEL[p],color:letterColor(state.letterEdits[state.selectedLetter],state.colors,p)})));toast('3D copy created beside the original letter.');}catch(e){toast('Copy failed: '+e.message);}
 });
 $('quickObjects').addEventListener('click',()=>goToSection('objectsCard'));
 $('objectImport').addEventListener('click',()=>$('objectFile').click());
@@ -2142,7 +2157,7 @@ function guideSnapshot(){
   if(dimensions&&state.target==='laser')dimensions[2]=0;
   const fallbacks=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
   return {outline,mesh,objects,dimensions,invalidBed,invalidSheet,oversize,overflow,fallbacks,target:state.target,format:els.exportFormat.value,pending:!projectReady||restoringProject||rebuildTimer!==null,failed:guideBuildFailed,
-   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
+   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.textLayout,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
 }
 function refreshGuide(){guideController?.refresh();}
 guideController=createGuide({snapshot:guideSnapshot,navigate:goToSection});

@@ -50,6 +50,10 @@ The review checks dimensions, advisory printer fit, sheet overflow, contour fall
 
 **Projects:** Save/Open a portable `.os3d` editable text project. Bundled-font text designs and their scene objects support local draft recovery and up to a 40-state undo/redo history (bounded by memory) (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z). Imported artwork and custom fonts are not embedded; keep your originals. Export manufacturing files separately. Preview visibility does not remove geometry from exports.
 
+## Multiline text and letter colours
+
+Press Enter in the text field to create up to four lines (24 characters total). Set left, center or right outline alignment and baseline spacing as a percentage of letter height. The font specimen previews the first nonempty line; the workplane displays the full design. Select a letter, expand **Individual letter colours**, and turn off Use sign colour for any shell, back or diffuser you want to customize. Global colours still apply to inherited parts. 3MF and ZIP exports split customized signs into independently coloured letter components; STL exports geometry only. Project files and undo/redo preserve these settings. The 2D laser output remains cut geometry, not a colour print workflow.
+
 ## Font library
 
 Search thousands of open-license TrueType styles, or filter by Modern, Bold, Luxury, Script, Tech, Retro and the offline or local collections. The dropdown is paginated to keep tablets responsive; type any family or style name to find it. The preview uses the selected font's outlines, and its upstream license is linked. The 17 bundled TTF fonts plus the default Helvetiker are available offline. Additional catalog fonts download individually and the last 24 downloaded files are cached for offline use. Variable fonts use their default instance only. Thin, connected or complex-script lettering may require manual adjustments; advanced shaping is not supported.
