@@ -1,4 +1,4 @@
-import {readTextLayout,rowOffsets,validText} from './text-layout.js';
+import {readTextLayout,rowOffsets,validText,arcPose} from './text-layout.js';
 // OpenSign3D geometry core.
 // Builds channel-letter parts (back base, hollow wall shell, diffuser face)
 // from THREE.Shape outlines. All units are millimetres. Model space: text
@@ -201,7 +201,7 @@ export function opentypePathToContours(path) {
  * Returns { letters: [{char, shapes}], width }.
  */
 export function layoutTextLetters(text, size, spacing, charShapes, advanceOf, options) {
-  const {align,lineHeight}=readTextLayout(options);
+  const {align,lineHeight,arc=0}=readTextLayout(options);
   if(!validText(text))throw Error('Use up to 24 characters and four lines.');
   const rows=text.split('\n'),rowLetters=[],bounds=[];
   let totalPoints=0,width=0;
@@ -236,7 +236,19 @@ export function layoutTextLetters(text, size, spacing, charShapes, advanceOf, op
       return sh;
     });
   }
-  return {letters:rowLetters.flat(),width};
+  const letters=rowLetters.flat();
+  if(arc&&rows.length===1&&letters.length>1){
+    const {min,max}=bounds[0];
+    for(const letter of letters){
+      let lo=Infinity,hi=-Infinity;
+      const extracted=letter.shapes.map(s=>s.extractPoints(1));
+      for(const pts of extracted)for(const p of pts.shape){lo=Math.min(lo,p.x);hi=Math.max(hi,p.x);}
+      const pivot=(lo+hi)/2,pose=arcPose(pivot,min,max,arc),c=Math.cos(pose.angle),s=Math.sin(pose.angle);
+      const move=p=>new THREE.Vector2(pose.x+(p.x-pivot)*c-p.y*s,pose.y+(p.x-pivot)*s+p.y*c);
+      letter.shapes=extracted.map(pts=>{const sh=new THREE.Shape(pts.shape.map(move));for(const hole of pts.holes)sh.holes.push(new THREE.Path(hole.map(move)));return sh;});
+    }
+  }
+  return {letters,width};
 }
 
 export function layoutText(text, size, spacing, charShapes, advanceOf) {
