@@ -13,6 +13,8 @@ import {
 
 import { PROJECT_KEY, readProject, captureProject, createHistory } from './project.js';
 
+import { clamp, dragEdit, transformPoint } from './workplane.js';
+
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
 const PART_EXPLODE = { base: -1, shell: 0, face: 1 };
@@ -203,9 +205,12 @@ function setPov(name) {
   const c = new THREE.Vector3(); box.getCenter(c);
   const s = new THREE.Vector3(); box.getSize(s);
   const r = Math.max(s.x, s.y, s.z, 50);
-  const [x, y, z] = POVS[name](c, r);
-  camera.position.set(x, y, z);
-  controls.target.copy(c);
+  const [x,y,z]=POVS[name](c,r);
+  const dir=new THREE.Vector3(x-c.x,y-c.y,z-c.z).normalize();
+  const halfV=THREE.MathUtils.degToRad(camera.fov/2),halfH=Math.atan(Math.tan(halfV)*camera.aspect);
+  const distance=Math.max(s.length()/2,25)/Math.sin(Math.min(halfV,halfH))*1.1;
+  camera.position.copy(c).addScaledVector(dir,distance);controls.target.copy(c);
+  camera.far=Math.max(camera.far,distance+r*4);camera.updateProjectionMatrix();controls.update();camera.updateMatrixWorld();
 }
 document.querySelectorAll('[data-pov]').forEach(btn => btn.addEventListener('click', () => setPov(btn.dataset.pov)));
 
@@ -310,7 +315,7 @@ function scaleShapesX(shapes, k, originX) {
 /* Per-letter editing state                                            */
 /* ------------------------------------------------------------------ */
 
-const defaultLetterEdit = () => ({ scale: 100, dx: 0, dy: 0, solid: false });
+const defaultLetterEdit = () => ({ scale: 100, dx: 0, dy: 0, rotation: 0, solid: false });
 const defaultLetterVis = () => ({ shell: true, base: true, face: true });
 
 function clearLetterEdits() {
@@ -328,7 +333,7 @@ function ensureLetterState(n) {
 
 /** Apply one letter's scale (about its own centre) and nudge to its shapes. */
 function applyLetterEdit(shapes, e) {
-  if (!e || (e.scale === 100 && !e.dx && !e.dy)) return shapes;
+  if (!e || (e.scale === 100 && !e.dx && !e.dy && !e.rotation)) return shapes;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const s of shapes) {
     const pts = s.extractPoints(6);
@@ -341,7 +346,7 @@ function applyLetterEdit(shapes, e) {
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, k = e.scale / 100;
   return shapes.map(s => {
     const pts = s.extractPoints(6);
-    const map = p => new THREE.Vector2(cx + (p.x - cx) * k + e.dx, cy + (p.y - cy) * k + e.dy);
+    const map = p => new THREE.Vector2(...transformPoint(p.x,p.y,cx,cy,k,e.rotation||0,e.dx,e.dy));
     const out = new THREE.Shape(pts.shape.map(map));
     for (const h of pts.holes) out.holes.push(new THREE.Path(h.map(map)));
     return out;
@@ -420,6 +425,10 @@ function rebuildGeometry() {
   const bounds = new THREE.Box3();
   const letterDesigns = edited.map((L, i) => {
     const d = buildParts(L.shapes, { ...params, solid: !!state.letterEdits[i].solid });
+    const box=new THREE.Box2();
+    for(const shape of letters[i].shapes) for(const pt of shape.extractPoints(6).shape) box.expandByPoint(pt);
+    const pivot=box.getCenter(new THREE.Vector2()),edit=state.letterEdits[i];
+    d.editPivot=new THREE.Vector2(pivot.x+edit.dx,pivot.y+edit.dy);
     for (const p of PARTS) if (d.geometries[p]) merged[p].push(d.geometries[p]);
     allContours.push(...d.contours);
     perimeter += d.perimeter;
@@ -600,84 +609,136 @@ function updateSelHelper() {
   }
 }
 function selectLetter(i) {
-  state.selectedLetter = i;
+  state.selectedLetter=i;
   renderLayers();
-  // Bring the editor into view — on a long panel it opens below the
-  // letter list, and without the scroll the click looks like a no-op.
-  if (i >= 0) requestAnimationFrame(() => {
-    if (!els.letterEditor.hidden) els.letterEditor.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  });
+  syncQuickInspector();
 }
 
 const raycaster = new THREE.Raycaster();
 const ndcPointer = new THREE.Vector2();
-let downX=0,downY=0,drag=null;
+let downX=0,downY=0,drag=null,activeTool='move';
 const canvas=renderer.domElement;
+const tips={
+ move:'Tap a letter to select it. Drag a letter to move it, or empty space to orbit.',
+ orbit:'Drag to orbit. Pinch to zoom and use two fingers to pan.',
+ scale:'Drag a letter away from its centre to resize it. Use Size for exact values.',
+ rotate:'Drag around a letter’s centre to rotate it. Use Angle for exact values.'
+};
 function rayAt(e){
   const r=canvas.getBoundingClientRect();
   if(!r.width||!r.height)return false;
   ndcPointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);
-  raycaster.setFromCamera(ndcPointer,camera);
-  return true;
+  camera.updateMatrixWorld();raycaster.setFromCamera(ndcPointer,camera);return true;
 }
 function pickedLetter(e){
   if(!rayAt(e)||!signGroup.visible)return -1;
   const hits=raycaster.intersectObjects(signGroup.children.filter(m=>m.visible&&m.userData.letter!==undefined),false);
   return hits.length?hits[0].object.userData.letter:-1;
 }
-const dragButton=$('moveLetters');
-dragButton.addEventListener('click',()=>{
-  const on=dragButton.getAttribute('aria-pressed')!=='true';
-  dragButton.setAttribute('aria-pressed',String(on));
-  canvas.classList.toggle('move-letters',on);
-  if(on)setPov('front');
-});
-function dragPoint(e,plane){
-  return rayAt(e)?raycaster.ray.intersectPlane(plane,new THREE.Vector3()):null;
+function setTool(tool){
+  activeTool=tool;
+  document.querySelectorAll('[data-worktool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.worktool===tool)));
+  $('workplaneTip').textContent=tips[tool];
+  canvas.classList.toggle('move-letters',tool==='move');
+  if(tool==='scale'||tool==='rotate')setPov('front');
 }
-canvas.addEventListener('pointerdown',e=>{
-  downX=e.clientX;downY=e.clientY;
-  if(e.button!==0||!e.isPrimary||dragButton.getAttribute('aria-pressed')!=='true')return;
-  if(state.target==='laser'||state.source.kind==='mesh'||state.targetWidth!==null){toast('Move letters requires a 3D outline design at natural width.');return;}
-  const i=pickedLetter(e);if(i<0)return;
-  const edit=state.letterEdits[i];if(!edit)return;
-  const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0);
-  const start=dragPoint(e,plane);if(!start)return;
-  selectLetter(i);
-  drag={id:e.pointerId,i,plane,start,dx:edit.dx,dy:edit.dy,mx:0,my:0};
-  controls.enabled=false;
-  canvas.setPointerCapture(e.pointerId);
-  e.preventDefault();e.stopImmediatePropagation();
-},true);
-canvas.addEventListener('pointermove',e=>{
-  if(!drag||e.pointerId!==drag.id)return;
-  const p=dragPoint(e,drag.plane);if(!p)return;
-  drag.mx=Math.max(-500-drag.dx,Math.min(500-drag.dx,Math.round(p.x-drag.start.x)));
-  drag.my=Math.max(-500-drag.dy,Math.min(500-drag.dy,Math.round(p.y-drag.start.y)));
-  for(const mesh of Object.values(partMeshes))if(mesh.userData.letter===drag.i){mesh.position.x=drag.mx;mesh.position.y=drag.my;}
-  if(selHelper){selHelper.position.x=drag.mx;selHelper.position.y=drag.my;}
-  if(selFill){selFill.position.x+=drag.mx-(drag.lastX||0);selFill.position.y+=drag.my-(drag.lastY||0);}
-  drag.lastX=drag.mx;drag.lastY=drag.my;
-  e.preventDefault();e.stopImmediatePropagation();
-},true);
+document.querySelectorAll('[data-worktool]').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.worktool)));
+function editableLetter(){
+  const i=state.selectedLetter;
+  return state.target!=='laser'&&state.source.kind!=='mesh'&&state.design?.letters?.[i]&&state.letterEdits[i];
+}
+function syncQuickInspector(){
+  const edit=editableLetter(),bar=$('selectionTools');
+  bar.hidden=!edit;
+  if(!edit)return;
+  $('selectedName').textContent=state.letterLabels[state.selectedLetter]||'Shape';
+  for(const [id,key] of [['quickX','dx'],['quickY','dy'],['quickScale','scale'],['quickRotation','rotation']])
+    if(document.activeElement!==$(id))$(id).value=edit[key]||0;
+  $('quickSolid').textContent=edit.solid?'Solid':'Hollow';
+  $('quickSolid').setAttribute('aria-pressed',String(edit.solid));
+  $('widthConstraint').hidden=state.targetWidth===null;
+}
+function dragPoint(e,plane){return rayAt(e)?raycaster.ray.intersectPlane(plane,new THREE.Vector3()):null;}
+function previewTransform(d,next){
+  const angle=((next.rotation||0)-(d.edit.rotation||0))*Math.PI/180,k=next.scale/d.edit.scale;
+  const pivot=d.pivot,cos=Math.cos(angle),sin=Math.sin(angle);
+  const px=pivot.x-(pivot.x*cos-pivot.y*sin)*k+next.dx-d.edit.dx;
+  const py=pivot.y-(pivot.x*sin+pivot.y*cos)*k+next.dy-d.edit.dy;
+  for(const mesh of Object.values(partMeshes))if(mesh.userData.letter===d.i){
+    mesh.position.x=px;mesh.position.y=py;mesh.scale.set(k,k,1);mesh.rotation.z=angle;
+  }
+  if(selHelper)selHelper.visible=false;if(selFill)selFill.visible=false;
+  $('dragReadout').hidden=false;
+  $('dragReadout').textContent=d.tool==='move'?'X '+next.dx+' mm · Y '+next.dy+' mm':d.tool==='scale'?next.scale+'%':(next.rotation||0)+'°';
+}
 function finishDrag(e,commit){
   if(!drag||e.pointerId!==drag.id)return false;
   const d=drag;drag=null;controls.enabled=true;
   if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
-  if(commit&&state.letterEdits[d.i]){
-    state.letterEdits[d.i].dx=d.dx+d.mx;
-    state.letterEdits[d.i].dy=d.dy+d.my;
+  $('dragReadout').hidden=true;
+  if(d.moved){
+    if(commit&&state.letterEdits[d.i])Object.assign(state.letterEdits[d.i],d.next);
+    clearTimeout(rebuildTimer);rebuildTimer=null;rebuild();
   }
-  clearTimeout(rebuildTimer);rebuild();
-  return true;
+  syncQuickInspector();return true;
 }
+canvas.addEventListener('pointerdown',e=>{
+  if(drag&&!e.isPrimary){finishDrag({pointerId:drag.id},false);e.preventDefault();e.stopImmediatePropagation();return;}
+  if(e.button!==0||!e.isPrimary)return;
+  downX=e.clientX;downY=e.clientY;
+  if(activeTool==='orbit')return;
+  if(rebuildTimer!==null){clearTimeout(rebuildTimer);rebuildTimer=null;rebuild();}
+  const i=pickedLetter(e);if(i<0)return;
+  selectLetter(i);
+  if(!editableLetter())return;
+  if(state.targetWidth!==null){toast('Choose Natural width before dragging; exact controls still work.');return;}
+  if(Number(els.explodeRange.value)>0||state.cut>0){toast('Close exploded or cut view before dragging.');return;}
+  const d=state.design.letters[i],edit=state.letterEdits[i];
+  const plane=new THREE.Plane(new THREE.Vector3(0,0,1),-d.bounds.max.z);
+  const start=dragPoint(e,plane),pivot=d.editPivot;
+  if(!start||!pivot||(activeTool!=='move'&&Math.hypot(start.x-pivot.x,start.y-pivot.y)<1))return;
+  drag={id:e.pointerId,i,tool:activeTool,plane,start,pivot,edit:{...edit},next:{...edit},moved:false};
+  controls.enabled=false;canvas.setPointerCapture(e.pointerId);
+  e.preventDefault();e.stopImmediatePropagation();
+},true);
+canvas.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  if(!drag.moved&&Math.hypot(e.clientX-downX,e.clientY-downY)<4)return;
+  const p=dragPoint(e,drag.plane);if(!p)return;
+  drag.moved=true;
+  drag.next=dragEdit(drag.tool,drag.edit,drag.start,p,drag.pivot,Number($('snapStep').value));
+  previewTransform(drag,drag.next);
+  e.preventDefault();e.stopImmediatePropagation();
+},true);
 canvas.addEventListener('pointerup',e=>{
   if(finishDrag(e,true)){e.preventDefault();e.stopImmediatePropagation();return;}
   if(e.button!==0||!e.isPrimary||Math.hypot(e.clientX-downX,e.clientY-downY)>6)return;
-  selectLetter(pickedLetter(e));
+  if(activeTool!=='orbit')selectLetter(pickedLetter(e));
 },true);
 canvas.addEventListener('pointercancel',e=>finishDrag(e,false),true);
 canvas.addEventListener('lostpointercapture',e=>finishDrag(e,false));
+function editSelected(patch){
+  const edit=editableLetter();if(!edit)return;
+  Object.assign(edit,patch);clearTimeout(rebuildTimer);rebuildTimer=null;rebuild();
+}
+for(const [id,key,min,max] of [['quickX','dx',-500,500],['quickY','dy',-500,500],['quickScale','scale',50,200],['quickRotation','rotation',-180,180]]){
+  $(id).addEventListener('change',()=>{const v=Number($(id).value);if(Number.isFinite(v)){const n=clamp(v,min,max);$(id).value=n;editSelected({[key]:n});}});
+}
+$('quickSolid').addEventListener('click',()=>{const e=editableLetter();if(e)editSelected({solid:!e.solid});});
+$('quickReset').addEventListener('click',()=>editSelected(defaultLetterEdit()));
+$('quickNatural').addEventListener('click',()=>{state.targetWidth=null;rebuild();});
+for(const btn of document.querySelectorAll('[data-nudge]'))btn.addEventListener('click',()=>{
+  const e=editableLetter();if(!e)return;
+  const [x,y]=btn.dataset.nudge.split(',').map(Number),step=Number($('snapStep').value)||1;
+  editSelected({dx:clamp(e.dx+x*step,-500,500),dy:clamp(e.dy+y*step,-500,500)});
+});
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select,button,[contenteditable]'))return;
+  const edit=editableLetter();if(!edit)return;
+  const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]};
+  if(dirs[e.key]){e.preventDefault();const [x,y]=dirs[e.key],step=(Number($('snapStep').value)||1)*(e.shiftKey?10:1);editSelected({dx:clamp(edit.dx+x*step,-500,500),dy:clamp(edit.dy+y*step,-500,500)});}
+  if(e.key==='Escape')selectLetter(-1);
+});
 /* ------------------------------------------------------------------ */
 /* Layers panel + per-letter editor                                    */
 /* ------------------------------------------------------------------ */
@@ -699,7 +760,7 @@ function renderLayers() {
   host.innerHTML = '';
   // Reset only makes sense once at least one letter actually differs.
   els.resetEditsBtn.disabled = !state.letterEdits.some(
-    e => e && (e.scale !== 100 || e.dx !== 0 || e.dy !== 0 || e.solid));
+    e => e && (e.scale !== 100 || e.dx !== 0 || e.dy !== 0 || e.rotation || e.solid));
 
   if (state.source.kind === 'mesh' && state.importedGeos) {
     state.importedGeos.forEach((g, i) => {
@@ -782,7 +843,7 @@ function renderEditor() {
   const ok = i >= 0 && state.design && state.design.letters && !!state.design.letters[i] &&
     state.source.kind !== 'mesh';
   els.letterEditor.hidden = !ok;
-  if (!ok) { updateSelHelper(); return; }
+  if (!ok) { updateSelHelper(); syncQuickInspector(); return; }
   const e = state.letterEdits[i];
   els.edTitle.textContent = `Letter “${state.letterLabels[i] || (i + 1)}”`;
   if (document.activeElement !== els.edScaleRange) els.edScaleRange.value = e.scale;
@@ -796,6 +857,7 @@ function renderEditor() {
     ? 'Solid letter — filled, with no channel and no LED cavity.'
     : 'Hollow channel — room inside for the LED strip.';
   updateSelHelper();
+  syncQuickInspector();
 }
 
 function currentEdit() {
@@ -1334,7 +1396,7 @@ let refitOnRebuild = true; // the initial build frames the camera
 function scheduleRebuild(refit = false) {
   if (refit) refitOnRebuild = true;
   clearTimeout(rebuildTimer);
-  rebuildTimer = setTimeout(rebuild, 120);
+  rebuildTimer = setTimeout(()=>{rebuildTimer=null;rebuild();}, 120);
 }
 
 els.textInput.addEventListener('input', () => {
@@ -1762,7 +1824,14 @@ if ('serviceWorker' in navigator) {
 }
 
 /* Studio navigation */
+function setPanel(open){
+  document.body.classList.toggle('panel-closed',!open);
+  $('panelToggle').setAttribute('aria-expanded',String(open));
+  $('panelToggle').textContent=open?'Hide controls':'Design controls';
+}
+$('panelToggle').addEventListener('click',()=>setPanel(document.body.classList.contains('panel-closed')));
 function goToSection(id) {
+  setPanel(true);
   const section = $(id);
   if (!section || section.hidden) return;
   section.scrollIntoView({ block: 'start' });
@@ -1854,6 +1923,9 @@ document.addEventListener('keydown',e=>{
   else if(e.key.toLowerCase()==='y'){e.preventDefault();stepHistory('redo');}
 });
 /* Boot */
+if(window.matchMedia('(max-width: 900px)').matches)setPanel(false);
+els.themeSelect.dispatchEvent(new Event('change'));
+setTool('move');
 resize();
 updateFormatWarning();
 updateExportButton();
