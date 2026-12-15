@@ -30,7 +30,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -99,4 +99,15 @@ test('object scene validation, placement, alignment and portable projects',()=>{
  const project=readProject({...sample,objects:[a,b]});
  assert.deepEqual(project.objects,[a,b]);
  const h=createHistory();h.push(sample);h.push(project);assert.equal(h.undo().objects,undefined);assert.equal(h.redo().objects.length,2);
+});
+
+const {weldTriangles,unpackSolid}=await load('js/solid-mesh.js');
+test('closed solid validation and portable grouping',()=>{
+ const tetra=[0,0,0,0,1,0,1,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,1,0,1,0,1,0,0,0,1,0,0,0,1];
+ const mesh=weldTriangles(tetra);
+ assert.equal(mesh.triVerts.length,12);assert.deepEqual([...unpackSolid(mesh)],tetra);
+ assert.throws(()=>weldTriangles(tetra.slice(0,9)),/closed/);
+ const a={...newObject('a','box'),group:'g-1'},b={...newObject('b','box'),group:'g-1'};
+ assert.deepEqual(readProject({...sample,objects:[a,b]}).objects,[a,b]);
+ assert.throws(()=>readObjects([{...a,group:'bad group'}]));
 });
