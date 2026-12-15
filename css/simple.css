@@ -103,6 +103,12 @@ body:not(.s-custom-printer):not([data-level="pro"]) .s-custom{display:none!impor
 .s-pill .tool-btn:hover{background:var(--s-hover)}
 .s-pill .tool-btn>span:not(.s-pill-label){display:none}
 .s-sep{width:1px;height:34px;background:var(--s-line);margin:0 6px}
+.s-more{position:relative;display:none}
+.s-more-menu{position:fixed;right:10px;top:62px;z-index:1000;min-width:200px;padding:6px;border-radius:14px;background:var(--s-surface);border:1px solid var(--s-line);box-shadow:var(--s-shadow);display:flex;flex-direction:column}
+.s-more-menu[hidden]{display:none}
+.s-more-menu>*{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--s-ink);font:inherit;font-size:15px;text-decoration:none;text-align:left;cursor:pointer}
+.s-more-menu>*:hover,.s-more-menu>*:focus-visible{background:var(--s-hover,rgba(0,0,0,.06))}
+.s-more-menu>button:disabled{opacity:.45;cursor:default}
 .s-status{position:absolute;left:16px;top:14px;z-index:5;display:flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:9px 14px;border-radius:999px;font-size:14px;font-weight:600;background:var(--s-surface);border:1px solid var(--s-line);box-shadow:var(--s-shadow);color:var(--s-ink)}
 .s-status.ok{background:var(--s-ok-soft);border-color:var(--s-ok-line);color:var(--s-ok)}
 .s-status.warn{background:var(--s-warn-soft);border-color:var(--s-warn-line);color:var(--s-warn)}
@@ -124,7 +130,9 @@ body[data-level="simple"] #selectionTools label:has(#quickX), body[data-level="s
   .simple-ui #selectionTools:not([hidden]){left:10px;right:10px;top:auto;bottom:74px;width:auto}
   .simple-ui .topbar{height:56px;padding:0 10px}
   .simple-ui .topbar-actions{gap:4px}
-  .simple-ui #saveProject,.simple-ui #openProject{display:none!important}
+  .simple-ui #saveProject,.simple-ui #openProject,.simple-ui #helpBtn{display:none!important}
+  .s-more{display:block}
+  .s-more #sMoreBtn{min-width:44px;min-height:44px}
   .s-levels-slot{padding:8px 16px 0}
   .s-levels-slot .s-levels{display:flex;margin:0}
   .s-levels-slot .s-levels button{flex:1;min-height:44px;font-size:14px}
@@ -211,7 +219,12 @@ html[data-theme="dark"] .s-lights .s-suggest,html[data-theme="blueprint"] .s-lig
 .s-light-note .s-fit{display:flex;gap:6px;align-items:flex-start}
 .s-light-note .s-fit .s-ico{flex:none;margin-top:2px}
 .s-light-note .s-fit.ok{color:#17733a}.s-light-note .s-fit.tight{color:#8a5a00}.s-light-note .s-fit.bad{color:#b3261e}
+.s-light-note .s-fit.info{color:var(--s-muted)}
 html[data-theme="dark"] .s-light-note .s-fit.ok{color:#8fe0aa}html[data-theme="dark"] .s-light-note .s-fit.tight{color:#f2c46b}html[data-theme="dark"] .s-light-note .s-fit.bad{color:#ff9a8f}
 .s-light-note details summary{cursor:pointer;color:var(--s-accent);font-weight:600;min-height:32px;display:flex;align-items:center}
 .s-light-note ul{margin:4px 0 6px;padding-left:18px}
 .s-light-note .s-built{margin:0;color:var(--s-muted);font-size:12.5px}
+.s-light-opt{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 10px;margin:2px 0 8px}
+.s-light-opt span{font-weight:600}
+.s-light-opt select{min-height:40px;border:1px solid var(--s-line);border-radius:8px;padding:0 8px;background:var(--s-surface);color:var(--s-ink);font:inherit}
+.s-light-opt small{grid-column:1/-1;color:var(--s-muted);font-size:12px}

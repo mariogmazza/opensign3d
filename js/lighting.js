@@ -33,8 +33,8 @@ export const LIGHTING = {
     name: 'Halo glow', short: 'Light shines on the wall behind',
     glow: [], face: true, solid: false, wireHole: true, led: 1, depth: 25, wall: 2.4,
     when: 'Logos and bold letters on a light, smooth wall. A calm, upmarket look that reads well by day too.',
-    needs: ['Front and walls in a solid colour, no light comes through them', 'Stick the strip to the back of the front cover, LEDs facing the wall', 'Print the back plate in clear PETG, or leave it off', 'Hang it 12–25 mm off the wall on spacers; a bigger gap gives a wider halo'],
-    built: 'Built: solid front, walls and back plate (print it clear) with a wire hole. Wall spacers are not drawn yet.'
+    needs: ['Front and walls in a solid colour, no light comes through them', 'Stick the strip to the back of the front cover, LEDs facing the wall', 'Print the back plate in clear PETG so the light gets out', 'The pegs on the back hold it off the wall: screw through them. A bigger gap gives a wider, softer halo'],
+    built: 'Built: solid front cover and walls, clear back plate with a wire hole and wall spacer pegs.'
   },
   sides: {
     name: 'Glowing sides', short: 'The letter walls glow, the front stays solid',
@@ -51,11 +51,11 @@ export const LIGHTING = {
     built: 'Built: thin see-through walls and front cover, back plate with a wire hole.'
   },
   neon: {
-    name: 'Neon-style strip', short: 'A neon LED strip sits inside the letter',
+    name: 'Neon-style strip', short: 'A neon strip sits in a groove down the middle',
     glow: [], face: false, solid: false, wireHole: true, led: 0.5, depth: 15, wall: 2.4,
     when: 'Thin, script or handwritten words where a full channel is too narrow. Looks like a neon sign.',
-    needs: ['LED neon flex, usually 6 mm wide and 12 mm tall', 'Channel 0.4 mm wider than the strip so it presses in (6.4 mm for a 6 mm strip)', 'Channel 12–15 mm deep, no front cover', 'Dark walls look best; PETG copes with the warmth'],
-    built: 'Built: open-front letters with a shallow channel and a wire hole. The channel follows the letter outline, so it suits thin letters best.'
+    needs: ['LED neon flex, usually 6 mm wide and 12 mm tall (8 mm strips are 16 mm tall)', 'The groove is 0.4 mm wider than the strip so it presses in', 'Push the strip end through the 5 mm hole at the back for the wires', 'Dark letters look best; PETG copes with the warmth'],
+    built: 'Built: a groove down the middle of every stroke, solid below it, and a wire hole. Parts thicker than the letter\'s usual stroke get a wider groove.'
   },
   none: {
     name: 'No lights', short: 'Solid letters, no wiring',
@@ -94,22 +94,23 @@ export function strokeWidth(contours) {
 export const innerWidth = (stroke, wall) => Math.max(0, stroke - 2 * wall);
 
 export function suggestLighting(stroke, wall) {
-  const inner = innerWidth(stroke, wall);
-  if (inner >= 12) return 'front';
-  if (inner >= 6.4) return 'neon';
+  if (innerWidth(stroke, wall) >= 12) return 'front';
+  if (stroke >= 6.4 + 2.4) return 'neon';
   return 'none';
 }
 
 // Plain-words check of whether an LED strip fits this letter with this option.
 // level: ok | tight | bad.
-export function fitCheck(mode, stroke, wall) {
+export function fitCheck(mode, stroke, wall, opts = {}) {
   const inner = innerWidth(stroke, wall), mm = Math.round(inner);
   const room = `About ${mm} mm of room inside your letters.`;
   if (mode === 'none') return { level: 'ok', text: 'Nothing to fit: no LEDs.' };
   if (mode === 'neon') {
-    if (inner < 6.4) return { level: 'bad', text: `${room} A 6 mm neon strip needs 6.4 mm. Pick a bolder font, or make the letters bigger.` };
-    if (inner > 12) return { level: 'tight', text: `${room} That is wider than a neon strip, so it will sit loose. Glowing front suits these letters better.` };
-    return { level: 'ok', text: `${room} A ${inner >= 8.4 ? '8' : '6'} mm neon strip presses in.` };
+    const strip = opts.neonWidth || 6, groove = strip + 0.4, side = (stroke - groove) / 2;
+    const s = `Your strokes are about ${Math.round(stroke)} mm wide.`;
+    if (side < 1.2) return { level: 'bad', text: `${s} A ${groove} mm groove leaves walls thinner than 1.2 mm. Pick a narrower strip, a bolder font or bigger letters.` };
+    if (side > 10) return { level: 'tight', text: `${s} The ${groove} mm groove fits with ${side.toFixed(0)} mm either side. Glowing front may suit letters this bold better.` };
+    return { level: 'ok', text: `${s} A ${groove} mm groove runs down the middle with about ${side.toFixed(1)} mm either side.` };
   }
   if (mode === 'halo') {
     if (inner >= 9) return { level: 'ok', text: `${room} An 8 mm strip fits on the back of the front cover.` };
@@ -119,6 +120,28 @@ export function fitCheck(mode, stroke, wall) {
   if (inner >= 12) return { level: 'ok', text: `${room} Lay an 8–10 mm strip flat on the back plate.` };
   if (inner >= 5) return { level: 'tight', text: `${room} Too narrow to lay the strip flat, so stick it to the inside wall on its edge.` };
   return { level: 'bad', text: `${room} Too narrow for a strip. Make the letters bigger, use a bolder font, or pick Neon-style strip.` };
+}
+
+// More traffic-light checks beyond the strip fit: how far the LEDs sit from
+// what glows (closer than about 25 mm and the dots show), the halo gap
+// (12-38 mm is the usual range), thin solid parts, and heat.
+export function lightChecks(mode, o = {}) {
+  const m = readLighting(mode), out = [], depth = Number(o.depth) || 0;
+  if ((m === 'front' || m === 'all') && depth) {
+    const gap = Math.max(0, Math.round(depth - 3));
+    if (depth < 20) out.push({ level: 'tight', text: `Only about ${gap} mm from the LEDs to the front, so the dots may show. Make the letters 25 mm deep or more for an even glow.` });
+    else out.push({ level: 'ok', text: `${Math.round(depth)} mm deep, enough room for the light to spread evenly.` });
+  }
+  if (m === 'sides' && depth && depth < 15) out.push({ level: 'tight', text: `At ${Math.round(depth)} mm deep the walls glow only near the strip. 20 mm or more looks more even.` });
+  if (m === 'halo') {
+    const g = Number(o.haloGap) || 20;
+    if (g < 12) out.push({ level: 'tight', text: `A ${g} mm gap gives a thin halo. 12 mm or more is usual.` });
+    else if (g > 38) out.push({ level: 'tight', text: `A ${g} mm gap spreads the halo so wide it may look faint.` });
+    else out.push({ level: 'ok', text: `${g} mm from the wall: ${g <= 15 ? 'a crisp, tight halo' : g >= 30 ? 'a wide, soft halo' : 'an even halo'}.` });
+  }
+  if (m === 'none' && o.stroke && o.stroke < 3) out.push({ level: 'tight', text: `Your strokes are only about ${o.stroke.toFixed(1)} mm wide and may snap. Make the letters bigger or pick a bolder font.` });
+  if (m !== 'none') out.push({ level: 'info', text: 'LEDs get warm. Print in PETG if the sign hangs in a sunny window; PLA can soften.' });
+  return out;
 }
 
 // Filament colours that suit an option. Glowing parts go natural white;

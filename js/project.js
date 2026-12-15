@@ -31,6 +31,8 @@ export function readProject(p) {
     return out;
   });
   if(p.lighting!==undefined){if(!LIGHTING_MODES.includes(p.lighting))throw Error('Invalid lighting choice.');out.lighting=p.lighting;}
+  if(p.haloGap!==undefined){if(!finite(p.haloGap,5,40))throw Error('Invalid halo gap.');out.haloGap=p.haloGap;}
+  if(p.neonWidth!==undefined){if(![6,8,10].includes(p.neonWidth))throw Error('Invalid neon strip width.');out.neonWidth=p.neonWidth;}
   if(p.objects!==undefined)out.objects=readObjects(p.objects);
   if(p.workplane!==undefined)out.workplane=readPlane(p.workplane);
   return out;
@@ -41,6 +43,8 @@ export function captureProject(state,font) {
   for(const key of Object.keys(ranges)) p[key]=state[key];
   if(state.textLayout&&(state.textLayout.align!=='left'||state.textLayout.lineHeight!==140||state.textLayout.arc))p.textLayout=state.textLayout;
   if(state.lighting&&state.lighting!=='front')p.lighting=state.lighting;
+  if(state.lighting==='halo'&&state.haloGap!==undefined)p.haloGap=state.haloGap;
+  if(state.lighting==='neon'&&state.neonWidth!==undefined)p.neonWidth=state.neonWidth;
   if(state.objects?.length)p.objects=state.objects;
   if(state.workplane&&(state.workplane.axis!=='z'||state.workplane.offset!==0))p.workplane=state.workplane;
   return readProject(p);

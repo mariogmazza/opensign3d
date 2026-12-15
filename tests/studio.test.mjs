@@ -235,3 +235,22 @@ test('LED placement choices: every option is complete, saved in projects and che
  assert.equal(captureProject({...sample,lighting:'front',source:{kind:'text'}},'default').lighting,undefined);
  assert.equal(captureProject({...sample,lighting:'neon',source:{kind:'text'}},'default').lighting,'neon');
 });
+
+test('Halo gap, neon strip width and the extra light checks',()=>{
+ const {fitCheck,lightChecks,suggestLighting}=lighting;
+ // Neon groove = strip + 0.4 mm, centred, with at least 1.2 mm of wall either side.
+ assert.equal(fitCheck('neon',8,2.4,{neonWidth:6}).level,'bad');
+ assert.equal(fitCheck('neon',10,2.4,{neonWidth:6}).level,'ok');
+ assert.equal(fitCheck('neon',12,2.4,{neonWidth:10}).level,'bad');
+ assert.equal(suggestLighting(10,2.4),'neon');
+ const lv=(m,o)=>lightChecks(m,o).map(c=>c.level);
+ assert.deepEqual(lv('front',{depth:15}),['tight','info']);assert.deepEqual(lv('front',{depth:35}),['ok','info']);
+ assert.deepEqual(lv('halo',{haloGap:8}),['tight','info']);assert.deepEqual(lv('halo',{haloGap:20}),['ok','info']);
+ assert.deepEqual(lv('none',{stroke:2}),['tight']);assert.deepEqual(lv('none',{stroke:12}),[]);
+ const halo=captureProject({...sample,lighting:'halo',haloGap:25,source:{kind:'text'}},'default');
+ assert.equal(halo.haloGap,25);assert.equal(readProject(halo).haloGap,25);
+ const neon=captureProject({...sample,lighting:'neon',neonWidth:8,source:{kind:'text'}},'default');
+ assert.equal(neon.neonWidth,8);assert.equal(neon.haloGap,undefined);assert.equal(readProject(neon).neonWidth,8);
+ assert.throws(()=>readProject({...sample,lighting:'halo',haloGap:100}));
+ assert.throws(()=>readProject({...sample,lighting:'neon',neonWidth:7}));
+});

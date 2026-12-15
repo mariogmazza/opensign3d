@@ -387,20 +387,54 @@ function distToPolygon(p, poly) {
   }
   return best;
 }
-export function findWireHole(inner, holes, wall, r = 3) {
-  const box = bboxOf(inner);
-  const step = Math.max(1, Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 90);
-  let best = null, bestD = r + 1;
+// Room around each point inside `outline` (and outside its holes, which
+// carry a wall of `wall` mm), sampled on a grid.
+function clearanceGrid(outline, holes, wall) {
+  const box = bboxOf(outline);
+  const step = Math.max(0.5, Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 90);
+  const pts = [];
   for (let y = box.minY + step / 2; y < box.maxY; y += step) {
     for (let x = box.minX + step / 2; x < box.maxX; x += step) {
       const p = { x, y };
-      if (!pointInPolygon(p, inner) || holes.some(h => pointInPolygon(p, h))) continue;
-      let d = distToPolygon(p, inner);
+      if (!pointInPolygon(p, outline) || holes.some(h => pointInPolygon(p, h))) continue;
+      let d = distToPolygon(p, outline);
       for (const h of holes) d = Math.min(d, distToPolygon(p, h) - wall);
-      if (d >= bestD) { bestD = d; best = p; }
+      pts.push({ x, y, d });
     }
   }
+  return { pts, box };
+}
+export function findWireHole(inner, holes, wall, r = 3, margin = 1) {
+  let best = null, bestD = r + margin;
+  for (const p of clearanceGrid(inner, holes, wall).pts) if (p.d >= bestD) { bestD = p.d; best = { x: p.x, y: p.y }; }
   return best;
+}
+/* Halo spacers: up to two round pegs on the back of the back plate, as far
+   apart as the letter allows (one each side of its middle), each with room
+   for a tube of radius R and away from the wire hole. */
+export function findSpacerSpots(outer, holes, R, avoid) {
+  const { pts, box } = clearanceGrid(outer, holes, 0);
+  const wide = box.maxX - box.minX >= box.maxY - box.minY;
+  const mid = wide ? (box.minX + box.maxX) / 2 : (box.minY + box.maxY) / 2;
+  const ok = p => p.d >= R + 0.8 && (!avoid || Math.hypot(p.x - avoid.x, p.y - avoid.y) >= R + 5);
+  const pick = side => {
+    let best = null;
+    for (const p of pts) {
+      if (!ok(p) || (wide ? p.x : p.y) < mid !== side) continue;
+      // Prefer points far from the middle, then roomy ones.
+      const score = Math.abs((wide ? p.x : p.y) - mid) + p.d * 2;
+      if (!best || score > best.score) best = { x: p.x, y: p.y, score };
+    }
+    return best;
+  };
+  const spots = [pick(true), pick(false)].filter(Boolean);
+  if (spots.length === 2 && Math.hypot(spots[0].x - spots[1].x, spots[0].y - spots[1].y) < 4 * R) spots.pop();
+  if (!spots.length) {
+    let best = null;
+    for (const p of pts) if (ok(p) && (!best || p.d > best.d)) best = p;
+    if (best) spots.push(best);
+  }
+  return spots;
 }
 function circlePath(c, r, n = 28) {
   const pts = [];
@@ -413,13 +447,33 @@ export function buildParts(shapes, opts) {
   // Where the LEDs go decides which parts exist: open-front and plain
   // letters have no front cover, plain letters are solid, lit letters
   // get a wire hole in the back plate.
-  const light = LIGHTING[readLighting(opts.lighting)];
+  const mode = readLighting(opts.lighting);
+  const light = LIGHTING[mode];
   const solid = !!opts.solid || light.solid;
+  // Neon groove: a groove of the strip's width (plus 0.4 mm to press it
+  // in) down the middle of each stroke. The walls either side are half
+  // of what is left of the letter's typical stroke width.
+  const neon = mode === 'neon' && !solid;
+  const grooveW = (opts.neonWidth || 6) + 0.4;
+  const grooveD = neon ? Math.max(2, Math.min(depth - 2, (opts.neonWidth || 6) >= 8 ? 16 : 12.5)) : depth;
+  let W = wall;
+  const haloGap = mode === 'halo' ? Math.max(0, Math.min(40, opts.haloGap ?? 20)) : 0;
+  if (neon) {
+    let a = 0, l = 0;
+    for (const shape of shapes) {
+      const r = shape.extractPoints(6);
+      a += Math.abs(signedArea(r.shape)); l += contourLength(r.shape);
+      for (const h of r.holes) { a -= Math.abs(signedArea(h)); l += contourLength(h); }
+    }
+    const stroke = l > 0 ? (2 * a) / l : 0;
+    W = Math.max(1.2, (stroke - grooveW) / 2);
+  }
+  const ringH = neon ? grooveD : depth, ringZ = neon ? baseT + depth - grooveD : baseT;
   const shellGeos = [], baseGeos = [], faceGeos = [], glowGeos = [];
   const bases = [];
   const contours = [];
   const warnings = [];
-  let perimeter = 0, wireHoles = 0;
+  let perimeter = 0, wireHoles = 0, spacers = 0;
 
   for (const shape of shapes) {
     const raw = shape.extractPoints(6);
@@ -444,7 +498,7 @@ export function buildParts(shapes, opts) {
     // extruded ring's measured volume matches its analytic area: a
     // miter offset of a too-thin stroke can collapse or loop, which
     // would otherwise extrude into a bloated, broken wall.
-    const inner = offsetPolygon(outer, -wall);
+    const inner = offsetPolygon(outer, -W);
     const innerArea = Math.abs(signedArea(inner));
     let ringGeo = null;
     // The 8% floor rejects sliver channels: when the offset residue is
@@ -455,17 +509,16 @@ export function buildParts(shapes, opts) {
         pointInPolygon(inner[0], outer)) {
       const ring = new THREE.Shape(outer);
       ring.holes.push(new THREE.Path(inner));
-      ringGeo = extrudeChecked(ring, depth, baseT, outerArea - innerArea);
+      ringGeo = extrudeChecked(ring, ringH, ringZ, outerArea - innerArea);
     }
-    if (ringGeo && light.wireHole && !solid) baseEntry.wire = findWireHole(inner, holes, wall);
-    if (ringGeo && opts.lighting === 'neon') {
-      // Preview only: the neon strip glowing in the open channel.
-      // Drawn as a 6 mm tube along the inside of the outer wall.
-      const tube = offsetPolygon(inner, -6);
+    if (ringGeo && light.wireHole && !solid) baseEntry.wire = neon ? findWireHole(inner, holes, W, 2.5, 0.2) : findWireHole(inner, holes, W);
+    if (ringGeo && neon) {
+      // Below the groove the letter is solid (it carries the wire hole too).
+      baseEntry.neonBottom = { z: baseT, h: depth - grooveD };
+      // Preview only: the neon strip glowing in the groove.
       const strip = new THREE.Shape(inner);
-      if (tube.length >= 3 && isSimplePolygon(tube) && pointInPolygon(tube[0], inner) && Math.abs(signedArea(tube)) > 1) strip.holes.push(new THREE.Path(tube));
-      else for (const h of holes) strip.holes.push(new THREE.Path(h));
-      glowGeos.push(extrude(strip, Math.min(12, depth * 0.8), baseT));
+      for (const h of holes) { const g = offsetPolygon(h, W); strip.holes.push(new THREE.Path(isSimplePolygon(g) ? g : h)); }
+      glowGeos.push(extrude(strip, Math.max(1, grooveD - 1.5), ringZ));
     }
     if (solid) {
       // Solid letter: the channel region is filled completely — the
@@ -486,7 +539,7 @@ export function buildParts(shapes, opts) {
         // opening, so the letter keeps its silhouette).
         const holeArea = Math.abs(signedArea(h));
         let counterGeo = null;
-        for (const w of [wall, wall / 2, wall / 4]) {
+        for (const w of [W, W / 2, W / 4]) {
           const grown = offsetPolygon(h, w);
           const grownArea = Math.abs(signedArea(grown));
           if (grown.length >= 3 && grownArea > holeArea && isSimplePolygon(grown) &&
@@ -495,7 +548,7 @@ export function buildParts(shapes, opts) {
               pointInPolygon(grown[0], inner) && pointInPolygon(h[0], grown)) {
             const ring2 = new THREE.Shape(grown);
             ring2.holes.push(new THREE.Path(h));
-            counterGeo = extrudeChecked(ring2, depth, baseT, grownArea - holeArea);
+            counterGeo = extrudeChecked(ring2, ringH, ringZ, grownArea - holeArea);
             if (counterGeo) break;
           }
         }
@@ -514,7 +567,7 @@ export function buildParts(shapes, opts) {
       // Preview only: the halo of light on the wall behind the sign.
       let glow = offsetPolygon(outer, Math.max(4, Math.min(14, 0.12 * Math.sqrt(outerArea))));
       if (!isSimplePolygon(glow)) glow = outer;
-      glowGeos.push(extrude(new THREE.Shape(glow), 0.4, -18));
+      glowGeos.push(extrude(new THREE.Shape(glow), 0.4, -haloGap + 0.2));
     }
     if (!light.face) continue;
 
@@ -554,10 +607,28 @@ export function buildParts(shapes, opts) {
   // Back plates. One wire hole per letter, in its biggest piece.
   const main = bases.reduce((m, b) => (b.wire && (!m || b.area > m.area) ? b : m), null);
   for (const b of bases) {
-    const shape = new THREE.Shape(b.outer);
-    for (const h of b.holes) shape.holes.push(new THREE.Path(h));
-    if (b === main) { shape.holes.push(circlePath(b.wire, 3)); wireHoles++; }
-    baseGeos.push(extrude(shape, baseT, 0));
+    const plate = () => {
+      const shape = new THREE.Shape(b.outer);
+      for (const h of b.holes) shape.holes.push(new THREE.Path(h));
+      if (b === main) shape.holes.push(circlePath(b.wire, neon ? 2.5 : 3));
+      return shape;
+    };
+    if (b === main) wireHoles++;
+    baseGeos.push(extrude(plate(), baseT, 0));
+    if (b.neonBottom && b.neonBottom.h > 0.2) shellGeos.push(extrude(plate(), b.neonBottom.h, b.neonBottom.z));
+  }
+  // Halo spacers: tubes 12 mm across with a 4.4 mm screw hole, as long as
+  // the gap to the wall, printed as part of the back plate.
+  if (mode === 'halo' && haloGap > 0) {
+    const biggest = bases.reduce((m, b) => (!m || b.area > m.area ? b : m), null);
+    if (biggest) {
+      for (const c of findSpacerSpots(biggest.outer, biggest.holes, 6, biggest === main ? main.wire : null)) {
+        const tube = new THREE.Shape(circlePath(c, 6).getPoints());
+        tube.holes.push(circlePath(c, 2.2));
+        baseGeos.push(extrude(tube, haloGap, -haloGap));
+        spacers++;
+      }
+    }
   }
 
   const merge = list => {
@@ -573,7 +644,7 @@ export function buildParts(shapes, opts) {
   for (const g of Object.values(geometries)) {
     if (g) { g.computeBoundingBox(); box.union(g.boundingBox); }
   }
-  return { geometries, contours, perimeter, bounds: box, warnings, wireHoles, glow: merge(glowGeos), lighting: readLighting(opts.lighting) };
+  return { geometries, contours, perimeter, bounds: box, warnings, wireHoles, spacers, glow: merge(glowGeos), lighting: mode };
 }
 
 /* ------------------------------------------------------------------ */
@@ -602,7 +673,7 @@ export function estimateBom(design, opts) {
   const psuW = Math.ceil((ledM * 14.4 * 1.25) / 10) * 10; // 14.4 W/m strip + 25% headroom, round to 10 W
   const size = new THREE.Vector3();
   design.bounds.getSize(size);
-  return { filamentG, ledM, psuW, widthMm: size.x, heightMm: size.y, depthMm: opts.baseT + opts.depth };
+  return { filamentG, ledM, psuW, widthMm: size.x, heightMm: size.y, depthMm: Math.max(opts.baseT + opts.depth, size.z) };
 }
 
 /* ------------------------------------------------------------------ */

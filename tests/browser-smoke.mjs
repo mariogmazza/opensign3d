@@ -307,6 +307,18 @@ try{
  await sp.waitForFunction(()=>document.querySelector('.s-lights [data-light="none"]').getAttribute('aria-checked')==='true',null,{timeout:15000});
  await sp.locator('.s-lights [data-light="front"]').click();
  await sp.waitForFunction(()=>/ m$/.test(document.getElementById('bomLed').textContent.trim()),null,{timeout:15000});
+ await sp.locator('.s-lights [data-light="halo"]').click();
+ // Halo: spacer pegs are drawn behind the sign and the gap is adjustable.
+ await sp.waitForFunction(()=>/[1-9]\d* spacer pegs drawn/.test(document.querySelector('.s-light-note').textContent),null,{timeout:15000});
+ const haloDepth=async()=>Number((await sp.locator('#bomSize').innerText()).match(/× ([\d.]+) mm$/)[1]);
+ const d20=await haloDepth();
+ await sp.locator('#sHaloGap').selectOption('38');
+ await sp.waitForFunction(d=>{const m=document.getElementById('bomSize').textContent.match(/× ([\d.]+) mm$/);return m&&Number(m[1])>d+10;},d20,{timeout:15000});
+ await sp.locator('.s-lights [data-light="neon"]').click();
+ await sp.waitForSelector('#sNeonWidth',{timeout:15000});
+ assert.match(await sp.locator('.s-light-note').innerText(),/ groove /);
+ await sp.locator('.s-lights [data-light="front"]').click();
+ await sp.waitForFunction(()=>/ m$/.test(document.getElementById('bomLed').textContent.trim())&&!document.getElementById('sNeonWidth'),null,{timeout:15000});
  await sp.locator('.s-stepper [data-step="make"]').click();
  // Laser work defaults to an SVG cut file
  await sp.locator('#designPanel [data-target="laser"]').click();
@@ -328,7 +340,24 @@ try{
  await np.locator('.s-levels [data-level="pro"]').tap();
  assert.equal(await np.locator('.s-stepper [data-step="more"]').isVisible(),true);
  await np.locator('.s-levels [data-level="simple"]').tap();
+ // Save, Open and Help share one menu button in the phone top bar
+ assert.equal(await np.locator('#saveProject').isVisible(),false);
+ await np.locator('#sMoreBtn').tap();
+ assert.equal(await np.locator('.s-more-menu').isVisible(),true);
+ assert.equal(await np.locator('.s-more-menu [role="menuitem"]').count(),4);
+ await np.keyboard.press('Escape');
+ assert.equal(await np.locator('.s-more-menu').isVisible(),false);
  await narrow.close();
+ // Tablet portrait: Fit keeps the whole sign inside the clear part of the 3D view
+ const tab=await browser.newContext({viewport:{width:820,height:1180}});
+ const tp=await tab.newPage();
+ tp.on('pageerror',e=>errors.push(e.message));
+ await tp.goto(base);await tp.locator('[data-intent="led"]').click();
+ await tp.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ await tp.waitForTimeout(1500);
+ const inside=await tp.evaluate(()=>{const v=document.getElementById('viewport').getBoundingClientRect();const t=[...document.querySelectorAll('.s-dims text')].map(e=>e.getBoundingClientRect());return t.length>0&&t.every(r=>r.left>=v.left&&r.right<=v.right&&r.top>=v.top&&r.bottom<=v.bottom);});
+ assert.equal(inside,true);
+ await tab.close();
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports, Simple start shell.');
 }finally{await browser?.close();server.kill();}

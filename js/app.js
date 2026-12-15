@@ -53,6 +53,8 @@ const state = {
   ledColor: '#ffd9a0',
   ledIntensity: 0.7,
   lighting: 'front',        // where the LEDs go: front | halo | sides | all | neon | none
+  haloGap: 20,              // halo: gap to the wall, set by the spacer pegs (mm)
+  neonWidth: 6,             // neon: strip width; the groove is 0.4 mm wider
   sheet: { w: 600, h: 400, gap: 6 },
   source: { kind: 'text' }, // text | shapes | mesh
   shapes: null,             // outline shapes for shapes-source
@@ -152,13 +154,27 @@ function makeGrid([c1, c2]) {
   return g;
 }
 let grid = makeGrid(GRID_THEMES.dark);
+let wallZ=0;
 function updateConstructionGrid(plane=state.workplane){
   const p=state.target==='laser'?{axis:'z',offset:0}:plane;
   grid.position.set(0,0,0);grid.rotation.set(0,0,0);
-  if(p.axis==='z'){grid.rotation.x=Math.PI/2;grid.position.z=p.offset;}
+  if(p.axis==='z'){grid.rotation.x=Math.PI/2;grid.position.z=p.offset+(state.target!=='laser'&&!p.offset?wallZ:0);}
   else if(p.axis==='x'){grid.rotation.z=Math.PI/2;grid.position.x=p.offset;}
   else grid.position.y=p.offset;
   requestRender();
+}
+/* In the simple layout the grid stands for the wall the sign hangs on: it
+   sits behind the deepest part (the halo spacers reach back to the wall)
+   and is drawn faintly, so it reads as a backdrop, not a wall of lines. */
+function softGrid(){
+  const soft=document.body.classList.contains('simple-ui');
+  const mats=Array.isArray(grid.material)?grid.material:[grid.material];
+  for(const m of mats){m.transparent=soft;m.opacity=soft?.38:1;m.depthWrite=!soft;m.needsUpdate=true;}
+}
+function placeGridAtWall(design){
+  const z=document.body.classList.contains('simple-ui')&&design?.bounds?Math.min(0,design.bounds.min.z)-0.3:0;
+  if(z!==wallZ){wallZ=z;updateConstructionGrid();}
+  softGrid();
 }
 function setGridTheme(name) {
   const vis = grid.visible;
@@ -166,7 +182,7 @@ function setGridTheme(name) {
   grid.geometry.dispose(); grid.material.dispose();
   grid = makeGrid(GRID_THEMES[name] || GRID_THEMES.dark);
   grid.visible = vis;
-  scene.add(grid);updateConstructionGrid();
+  scene.add(grid);updateConstructionGrid();softGrid();
 }
 scene.add(grid);
 const axes = new THREE.AxesHelper(120);
@@ -225,7 +241,7 @@ function resize() {
   const ratio=Math.min(1,Math.sqrt(MAX_FRAME_PIXELS/(w*h)),2048/w,2048/h);
   const bw=Math.max(1,Math.floor(w*ratio)),bh=Math.max(1,Math.floor(h*ratio));
   if(renderer.domElement.width!==bw||renderer.domElement.height!==bh)renderer.setSize(bw,bh,false);
-  camera.aspect=w/h;camera.updateProjectionMatrix();requestRender();
+  camera.aspect=w/h;if(camera.view)applyViewShift();camera.updateProjectionMatrix();requestRender();
 }
 window.addEventListener('resize', resize);
 
@@ -233,6 +249,31 @@ function focusObject() {
   return (state.target === 'laser' && sheetGroup.children.length) ? sheetGroup : signGroup;
 }
 
+/* Parts of the 3D view can be covered by floating controls (the fit chip,
+   the view buttons, the size labels). The simple shell reports how much of
+   each edge is covered, so Fit frames the sign in the part you can see and
+   shifts the picture to the middle of that part. */
+function viewInsets(){
+  const w=els.viewport.clientWidth,h=els.viewport.clientHeight;
+  const i=(typeof window.__os3dSafeInsets==='function'&&window.__os3dSafeInsets())||null;
+  if(!i||!w||!h)return{top:0,right:0,bottom:0,left:0,w,h};
+  const c=(v,max)=>Math.max(0,Math.min(max,Number(v)||0));
+  return{top:c(i.top,h*.4),bottom:c(i.bottom,h*.4),left:c(i.left,w*.4),right:c(i.right,w*.4),w,h};
+}
+function applyViewShift(){
+  const v=viewInsets();
+  if(!v.w||!v.h||(!v.top&&!v.bottom&&!v.left&&!v.right)){if(camera.view)camera.clearViewOffset();return;}
+  camera.setViewOffset(v.w,v.h,(v.right-v.left)/2,(v.bottom-v.top)/2,v.w,v.h);
+}
+function fitDistance(radius,margin){
+  const v=viewInsets();
+  const fw=v.w?(v.w-v.left-v.right)/v.w:1,fh=v.h?(v.h-v.top-v.bottom)/v.h:1;
+  const halfV=THREE.MathUtils.degToRad(camera.fov/2);
+  const halfH=Math.atan(Math.tan(halfV)*camera.aspect);
+  const useV=Math.atan(Math.tan(halfV)*fh),useH=Math.atan(Math.tan(halfH)*fw);
+  applyViewShift();
+  return radius/Math.sin(Math.min(useV,useH))*margin;
+}
 function frameCamera() {
   if (!state.design && !state.importedGeos && !state.objects.length) return;
   const box = new THREE.Box3().setFromObject(focusObject());
@@ -241,11 +282,9 @@ function frameCamera() {
   const size = new THREE.Vector3(); box.getSize(size);
   const r = Math.max(size.x, size.y, size.z, 50);
   controls.target.copy(center);
-  const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
-  const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
   const radius = Math.max(size.length() / 2, 25);
-  const distance = radius / Math.sin(Math.min(halfV, halfH)) * 1.1;
-  const direction = new THREE.Vector3(0.38, 0.22, 1.2).normalize();
+  const distance = fitDistance(radius, 1.1);
+  const direction = new THREE.Vector3(0.3, 0.16, 1.2).normalize();
   camera.position.copy(center).addScaledVector(direction, distance);
   camera.near = Math.max(0.5, r / 100); camera.far = Math.max(r * 40, distance + radius * 2);
   camera.updateProjectionMatrix();requestRender();
@@ -266,8 +305,7 @@ function setPov(name) {
   const r = Math.max(s.x, s.y, s.z, 50);
   const [x,y,z]=POVS[name](c,r);
   const dir=new THREE.Vector3(x-c.x,y-c.y,z-c.z).normalize();
-  const halfV=THREE.MathUtils.degToRad(camera.fov/2),halfH=Math.atan(Math.tan(halfV)*camera.aspect);
-  const distance=Math.max(s.length()/2,25)/Math.sin(Math.min(halfV,halfH))*1.1;
+  const distance=fitDistance(Math.max(s.length()/2,25),1.1);
   camera.position.copy(c).addScaledVector(dir,distance);controls.target.copy(c);
   camera.far=Math.max(camera.far,distance+r*4);camera.updateProjectionMatrix();controls.update();camera.updateMatrixWorld();requestRender();
 }
@@ -423,7 +461,8 @@ $('removeFont').addEventListener('click',async()=>{
 function currentParams() {
   return {
     depth: state.depth, wall: state.wall, baseT: state.baseT,
-    faceT: state.faceT, tolerance: state.tolerance, lighting: state.lighting
+    faceT: state.faceT, tolerance: state.tolerance, lighting: state.lighting,
+    haloGap: state.haloGap, neonWidth: state.neonWidth
   };
 }
 
@@ -652,11 +691,13 @@ function rebuildGeometry() {
   ledLight.color.set(state.ledColor);
   ledLight.intensity = glowsLit().length ? state.ledIntensity * 1.6 : 0;
   emitLighting(design);
+  window.dispatchEvent(new CustomEvent('os3d:built'));
 
   updateNesting();
   updateBom(estimateBom(design, currentParams()));
   renderLayers();
   updateSlice();
+  placeGridAtWall(design);
   // Refit only when the layout itself changed (text / font / size /
   // import) — never yank the camera for a fabrication slider tweak,
   // and never for per-letter edits.
@@ -704,7 +745,8 @@ function applyLed() {
    letters leave for a strip, so it can mark the choice and check the fit. */
 function emitLighting(design){
   const contours=design?design.contours:[];
-  window.dispatchEvent(new CustomEvent('os3d:lighting-info',{detail:{mode:readLighting(state.lighting),stroke:strokeWidth(contours),wall:state.wall,wireHoles:(design?.letters||[]).reduce((n,d)=>n+(d.wireHoles||0),0)}}));
+  const count=k=>(design?.letters||[]).reduce((n,d)=>n+(d[k]||0),0);
+  window.dispatchEvent(new CustomEvent('os3d:lighting-info',{detail:{mode:readLighting(state.lighting),stroke:strokeWidth(contours),wall:state.wall,haloGap:state.haloGap,neonWidth:state.neonWidth,depth:state.depth,wireHoles:count('wireHoles'),spacers:count('spacers')}}));
 }
 /* Pick where the LEDs go. With defaults, also set the depth, wall and
    filament colours that suit the choice (all still editable after). */
@@ -721,6 +763,12 @@ function setLighting(mode, defaults){
   scheduleRebuild();
 }
 window.addEventListener('os3d:lighting',e=>setLighting(e.detail&&e.detail.mode,!!(e.detail&&e.detail.defaults)));
+window.addEventListener('os3d:lighting-opts',e=>{
+  const d=e.detail||{};
+  if(Number.isFinite(d.haloGap))state.haloGap=Math.max(5,Math.min(40,d.haloGap));
+  if([6,8,10].includes(d.neonWidth)){state.neonWidth=d.neonWidth;const want=d.neonWidth>=8?20:15;if(state.depth<want){state.depth=want;els.depthRange.value=want;els.depthNum.value=want;els.depthOut.textContent=want+' mm';}}
+  scheduleRebuild();
+});
 
 /* ------------------------------------------------------------------ */
 /* Cut view + ghost shell — VIEW ONLY. A local clipping plane slices   */
@@ -1207,9 +1255,12 @@ function drawSlice() {
   // Solid slabs at this height are FILLED from the letters' real
   // outlines: the back base (bottom), the diffuser face (top), and any
   // solid letter in between. Hollow channel layers stay outlines only.
-  const zRel = z - b.min.z;
-  const total = b.max.z - b.min.z;
-  const slabPart = zRel < state.baseT ? 'base' : (zRel >= total - state.faceT ? 'face' : null);
+  // Measured from the back of the back plate (z = 0); halo spacer pegs sit
+  // behind it, at negative z, and are drawn as outlines only.
+  const zRel = z - Math.max(0, b.min.z);
+  const total = b.max.z - Math.max(0, b.min.z);
+  const faceTop = LIGHTING[readLighting(state.lighting)].face;
+  const slabPart = zRel < 0 ? null : zRel < state.baseT ? 'base' : (faceTop && zRel >= total - state.faceT ? 'face' : null);
   state.design.letters.forEach((L, i) => {
     const fillPart = slabPart || (state.letterEdits[i] && state.letterEdits[i].solid ? 'shell' : null);
     if (!fillPart || !L.outline) return;
@@ -1297,12 +1348,15 @@ function updatePrintCheck(){
   if(!state.design&&!state.objects.length){output.textContent='No editable design to inspect.';return;}
   const x=Number($('bedX').value),y=Number($('bedY').value),z=Number($('bedZ').value);
   if(![x,y,z].every(v=>Number.isFinite(v)&&v>0)){output.textContent='Enter positive printer dimensions.';return;}
-  let oversize=0;
+  let oversize=0,need=0;
   for(const letter of state.design?.letters||[])for(const geo of Object.values(letter.geometries)){
     if(!geo?.boundingBox)continue;
     const s=new THREE.Vector3();geo.boundingBox.getSize(s);
     if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;
+    // How much smaller the letters must get for this part to lie flat on the bed.
+    need=Math.max(need,Math.min(Math.max(s.x/x,s.y/y),Math.max(s.x/y,s.y/x)));
   }
+  output.dataset.shrink=need>1?need.toFixed(4):'';
   for(const b of objectEditor.bounds()){const s=b.getSize(new THREE.Vector3());if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;}
   const warnings=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
   output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry fallback(s): inspect hollowing and fit.':'No contour fallback reported.')+' This is advisory, not a watertightness or slicer check.';
@@ -2198,7 +2252,7 @@ async function restoreProject(raw, resetHistory = false) {
     clearTimeout(rebuildTimer);rebuildTimer=null;
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
-    state.lighting=readLighting(p.lighting);
+    state.lighting=readLighting(p.lighting);state.haloGap=p.haloGap??20;state.neonWidth=p.neonWidth??6;
     state.textLayout=p.textLayout||{...DEFAULT_TEXT_LAYOUT};$('textAlign').value=state.textLayout.align;$('lineHeight').value=state.textLayout.lineHeight;syncArcUI();
     state.objects=p.objects||[];state.workplane=p.workplane||{axis:'z',offset:0};objectEditor.deselect();objectEditor.rebuild();
     state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;
@@ -2313,7 +2367,7 @@ function guideSnapshot(){
   if(dimensions&&state.target==='laser')dimensions[2]=0;
   const fallbacks=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
   return {outline,mesh,objects,dimensions,invalidBed,invalidSheet,oversize,overflow,fallbacks,target:state.target,format:els.exportFormat.value,pending:!projectReady||restoringProject||rebuildTimer!==null,failed:guideBuildFailed,
-   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.textLayout,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.lighting,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
+   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.textLayout,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.lighting,state.haloGap,state.neonWidth,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
 }
 function refreshGuide(){guideController?.refresh();}
 guideController=createGuide({snapshot:guideSnapshot,navigate:goToSection});

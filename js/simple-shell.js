@@ -2,7 +2,7 @@
 // Rearranges the existing editor (same element ids, so app.js keeps working) into:
 // an intent-first welcome -> 4 steps (Words, Look, Size, Make) -> levels Simple / Standard / Pro.
 // Open the page with ?ui=classic to get the original layout (the browser smoke test does this).
-import { LIGHTING, LIGHTING_MODES, suggestLighting, fitCheck } from './lighting.js';
+import { LIGHTING, LIGHTING_MODES, suggestLighting, fitCheck, lightChecks } from './lighting.js';
 const $ = id => document.getElementById(id);
 const qs = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, html = '') => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (html) e.innerHTML = html; return e; };
@@ -36,7 +36,8 @@ const ICON = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   minus: '<path d="M5 12h14"/>',
-  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>'
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'
 };
 /* Small side-view pictures of a letter on a wall, one per LED choice:
    wall on the left, back plate, the letter's walls (top and bottom), front
@@ -137,6 +138,27 @@ function startSimpleShell() {
     <button type="button" role="radio" data-level="pro">Pro</button>`);
   actions.insertBefore(levels, $('helpBtn'));
   actions.insertBefore(themeButton('s-iconbtn btn small'), $('helpBtn'));
+  // Phones have no room for Save, Open and Help in the top bar, so they
+  // share one menu button there. Each item presses the real button.
+  const moreWrap = el('div', { class: 's-more' }, `
+    <button type="button" id="sMoreBtn" class="btn small s-iconbtn" aria-haspopup="menu" aria-expanded="false" aria-label="More">${icon('more', 18)}</button>
+    <div class="s-more-menu" role="menu" hidden>
+      <button type="button" role="menuitem" data-more="saveProject">${icon('save', 16)} Save project</button>
+      <button type="button" role="menuitem" data-more="openProject">${icon('folder', 16)} Open project</button>
+      <button type="button" role="menuitem" data-more="helpBtn">${icon('help', 16)} Help</button>
+      <a role="menuitem" href="?ui=classic">${icon('tools', 16)} Classic layout</a>
+    </div>`);
+  actions.append(moreWrap);
+  const moreBtn = qs('#sMoreBtn', moreWrap), moreMenu = qs('.s-more-menu', moreWrap);
+  const closeMore = () => { moreMenu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); };
+  moreBtn.addEventListener('click', e => {
+    e.stopPropagation(); const open = moreMenu.hidden;
+    moreMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open));
+    if (open) qs('[data-more="saveProject"]', moreMenu).disabled = $('saveProject').disabled;
+  });
+  moreMenu.addEventListener('click', e => { const b = e.target.closest('[data-more]'); if (!b) return; closeMore(); $(b.dataset.more).click(); });
+  document.addEventListener('click', e => { if (!moreWrap.contains(e.target)) closeMore(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMore(); });
 
   /* ---------- 3. Four steps in the side panel ---------- */
   const panel = $('designPanel');
@@ -361,6 +383,14 @@ function startSimpleShell() {
   stage.append(pill);
   const chip = el('div', { class: 's-status', role: 'status', 'aria-live': 'polite' });
   stage.append(chip);
+  // Tell the 3D view which edges the chip, the view buttons and the size
+  // labels cover, so Fit frames the sign in the clear part of the view.
+  window.__os3dSafeInsets = () => {
+    const v = $('viewport').getBoundingClientRect(); if (!v.width) return null;
+    const r = n => (n && n.offsetParent) ? n.getBoundingClientRect() : null;
+    const c = r(chip), p = r(pill), pad = showDims ? 44 : 16;
+    return { top: (c ? Math.max(0, c.bottom - v.top) : 0) + pad * .5, bottom: (p ? Math.max(0, v.bottom - p.top) : 0) + pad, left: pad, right: pad };
+  };
 
   /* Live size labels drawn on the 3D view (width, height, depth in mm) */
   const viewport = $('viewport');
@@ -421,9 +451,16 @@ function startSimpleShell() {
       chip.innerHTML = `${icon('check', 16)} <span>${whole ? `Fits your ${printerName()}` : `Fits your ${printerName()} one letter at a time`} · ${whole ? '' : 'sign is '}${size || ''}${fil && fil !== '–' ? ` · about ${fil} filament` : ''}</span>`;
     }
   }
+  // Work out the height that makes the biggest part fit, set it, and check
+  // once more (walls keep their thickness, so it is not exactly linear).
   async function shrinkToFit() {
     const r = $('heightRange');
-    for (let i = 0; i < 40 && /exceed/.test(fit.textContent); i++) { r.value = Number(r.value) - 10; fire(r); await wait(350); }
+    for (let i = 0; i < 4 && /exceed/.test(fit.textContent); i++) {
+      const k = Number(fit.dataset.shrink) || 1.1;
+      const next = Math.max(Number(r.min) || 10, Math.floor(Number(r.value) / k * 0.98) - (i ? 2 : 0));
+      if (next >= Number(r.value)) break;
+      const done = built(); r.value = next; fire(r); await done;
+    }
   }
   new MutationObserver(updateChip).observe(fit, { childList: true, characterData: true, subtree: true });
   new MutationObserver(updateChip).observe($('bomBox'), { childList: true, characterData: true, subtree: true });
@@ -451,9 +488,16 @@ function startSimpleShell() {
     for (const b of lights.children) b.setAttribute('aria-checked', String(b.dataset.light === mode));
     const best = lightInfo.stroke ? suggestLighting(lightInfo.stroke, 2.4) : null;
     for (const b of lights.children) qs('.s-suggest', b).hidden = b.dataset.light !== best;
-    const fitc = lightInfo.stroke ? fitCheck(mode, lightInfo.stroke, lightInfo.wall) : null;
-    lightNote.innerHTML = `<p><strong>Pick this when:</strong> ${m.when}</p>` +
+    const fitc = lightInfo.stroke ? fitCheck(mode, lightInfo.stroke, lightInfo.wall, lightInfo) : null;
+    const opt = (vals, cur, unit) => vals.map(v => `<option value="${v}"${v === cur ? ' selected' : ''}>${v} ${unit}</option>`).join('');
+    const extra = mode === 'halo'
+      ? `<label class="s-light-opt"><span>Gap from the wall</span><select id="sHaloGap">${opt([12, 20, 25, 38], lightInfo.haloGap ?? 20, 'mm')}</select><small>${lightInfo.spacers ? `${lightInfo.spacers} spacer pegs drawn on the back` : 'Spacer pegs go on the back plate'}. Small gap: crisp halo. Big gap: wide, soft halo.</small></label>`
+      : mode === 'neon'
+        ? `<label class="s-light-opt"><span>Neon strip width</span><select id="sNeonWidth">${opt([6, 8, 10], lightInfo.neonWidth ?? 6, 'mm')}</select><small>Measure your strip. 6 mm is the most common.</small></label>`
+        : '';
+    lightNote.innerHTML = `<p><strong>Pick this when:</strong> ${m.when}</p>` + extra +
       (fitc ? `<p class="s-fit ${fitc.level}">${icon(fitc.level === 'ok' ? 'check' : 'warn', 15)} <span>${fitc.text}</span></p>` : '') +
+      lightChecks(mode, lightInfo).map(c => `<p class="s-fit ${c.level}">${c.level === 'info' ? icon('bulb', 15) : icon(c.level === 'ok' ? 'check' : 'warn', 15)} <span>${c.text}</span></p>`).join('') +
       `<details><summary>What you need to print and wire it</summary><ul>${m.needs.map(n => `<li>${n}</li>`).join('')}</ul><p class="s-built">${m.built}</p></details>`;
     const off = mode === 'none';
     ledField.hidden = off; glowField.hidden = off;
@@ -464,22 +508,30 @@ function startSimpleShell() {
     window.dispatchEvent(new CustomEvent('os3d:lighting', { detail: { mode: b.dataset.light, defaults: true } }));
   });
   window.addEventListener('os3d:lighting-info', e => { lightInfo = { ...lightInfo, ...e.detail }; paintLights(); });
+  lightNote.addEventListener('change', e => {
+    if (e.target.id === 'sHaloGap') window.dispatchEvent(new CustomEvent('os3d:lighting-opts', { detail: { haloGap: Number(e.target.value) } }));
+    if (e.target.id === 'sNeonWidth') window.dispatchEvent(new CustomEvent('os3d:lighting-opts', { detail: { neonWidth: Number(e.target.value) } }));
+  });
   paintLights();
 
   /* ---------- 7. Start from an intent ---------- */
-  async function ready() { for (let i = 0; i < 300 && $('saveProject').disabled; i++) await wait(100); await wait(300); }
+  // Wait for the app to report a finished rebuild (with a time limit, so a
+  // change that builds nothing never hangs the shell).
+  function built(ms = 4000) { return new Promise(res => { const t = setTimeout(done, ms); function done() { clearTimeout(t); window.removeEventListener('os3d:built', done); res(); } window.addEventListener('os3d:built', done); }); }
+  async function ready() { if ($('saveProject').disabled) await Promise.race([built(30000), (async () => { for (let i = 0; i < 300 && $('saveProject').disabled; i++) await wait(100); })()]); await wait(150); }
   async function begin(intent) {
     if (intent === 'open') { $('startFresh').click(); await ready(); $('helpClose').click(); $('openProject').click(); return; }
     (intent === 'resume' ? $('resumeDraft') : $('startFresh')).click();
     await ready();
     if (!$('helpOverlay').hidden) $('helpClose').click();
     setLevel(document.body.dataset.level);
+    const settled = built(2500);
     if (intent === 'name') { const t = $('textInput'); t.value = 'NAME'; fire(t); show('words'); qs('[data-height="80"]').click(); qs('[data-light="none"]').click(); const d = $('depthRange'); d.value = 15; fire(d); }
     if (intent === 'led') { const h = $('heightRange'); h.value = 100; fire(h); const d = $('depthRange'); d.value = 35; fire(d); }
     if (intent === 'laser') { qs('[data-target="laser"]').click(); show('make'); }
     if (intent === 'template') $('browseTemplates').click();
     fire($('sPrinter'), 'change');
-    await wait(900); $('fitView').click(); updateChip();
+    await settled; await wait(80); $('fitView').click(); updateChip();
     if (intent === 'laser') qs('[data-pov="front"]').click(); // flat cut pieces read best face-on
     if (intent === 'name') { $('textInput').focus(); $('textInput').select(); }
   }
