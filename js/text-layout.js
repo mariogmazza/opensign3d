@@ -24,5 +24,6 @@ export function arcPose(x,min,max,degrees){
  if(![x,min,max,degrees].every(Number.isFinite)||Math.abs(degrees)>90)throw Error('Invalid curve.');
  const span=max-min;if(span<=1e-6||Math.abs(degrees)<1e-6)return {x,y:0,angle:0};
  const mid=(min+max)/2,k=degrees*Math.PI/180/span,t=(x-mid)*k;
+ if(t===0)return {x:mid,y:0,angle:0};
  return {x:mid+Math.sin(t)/k,y:-2*Math.sin(t/2)**2/k,angle:-t};
 }
