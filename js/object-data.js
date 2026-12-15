@@ -10,6 +10,7 @@ export function readObjects(input=[]){
   if(!o||typeof o.id!=='string'||!/^[a-z0-9-]{1,40}$/i.test(o.id)||ids.has(o.id)||!SHAPES.includes(o.kind)||typeof o.name!=='string'||o.name.length>100||!vector(o.position,-10000,10000)||!vector(o.rotation,-360,360)||!vector(o.size,.01,10000)||!/^#[0-9a-f]{6}$/i.test(o.color)||typeof o.locked!=='boolean'||typeof o.hidden!=='boolean')throw Error('Invalid scene object.');
   ids.add(o.id);
   const out={id:o.id,kind:o.kind,name:o.name,position:[...o.position],rotation:[...o.rotation],size:[...o.size],color:o.color,locked:o.locked,hidden:o.hidden};
+  if(o.group!==undefined){if(typeof o.group!=='string'||!/^[a-z0-9-]{1,40}$/i.test(o.group))throw Error('Invalid group.');out.group=o.group;}
   if(o.kind==='mesh'){
    if(!Array.isArray(o.positions)||!o.positions.length||o.positions.length%9||o.positions.some(n=>!finite(n,-1,1)))throw Error('Invalid embedded mesh.');
    coords+=o.positions.length;if(coords>MAX_COORDS)throw Error('Embedded mesh budget exceeded; use a simplified mesh.');

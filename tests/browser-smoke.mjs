@@ -93,6 +93,27 @@ try{
  await touch.locator('#graphicsWarning').waitFor();
  assert.match(await touch.locator('#graphicsWarning').textContent(),/Preview stopped/);
  await tablet.close();
+ // Separate fresh scene: prove group persistence and real WASM union on two overlapping boxes.
+ const solidContext=await browser.newContext({viewport:{width:1440,height:1000}});
+ const solid=await solidContext.newPage();solid.on('pageerror',e=>errors.push(e.message));
+ await solid.goto(base);await solid.locator('#startFresh').click();await solid.locator('#helpStart').click();
+ await solid.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ await solid.locator('#quickObjects').click();
+ await solid.locator('[data-add-object="box"]').click();
+ await solid.locator('#object-position-0').fill('0');await solid.locator('#object-position-0').press('Tab');
+ await solid.locator('[data-add-object="box"]').click();
+ await solid.locator('#object-position-0').fill('10');await solid.locator('#object-position-0').press('Tab');
+ await solid.locator('#objectMulti').click();
+ await solid.locator('#objectList [data-object-id]').first().click();
+ await solid.locator('#objectGroup').click();
+ await solid.waitForFunction(()=>{const a=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects;return a.length===2&&a[0].group&&a[0].group===a[1].group;});
+ await solid.locator('#objectMulti').click();
+ await solid.locator('#solidOperation').selectOption('union');
+ await solid.locator('#solidApply').click();
+ await solid.waitForFunction(()=>{const a=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects;return a.length===1&&a[0].name==='Union solid';},null,{timeout:30000});
+ await solid.locator('#undoProject').click();
+ await solid.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects.length===2);
+ await solidContext.close();
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');
 }finally{await browser?.close();server.kill();}

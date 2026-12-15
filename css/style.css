@@ -380,3 +380,5 @@ body:not(.studio-started)>.topbar,body:not(.studio-started)>.layout{display:none
 @media(max-width:480px){#quickObjects,#panelToggle{flex:1;min-width:0;}.object-inspector-head .worktools{max-width:100%;}.object-inspector{max-height:38vh;}}
 
 .object-inspector #objectFields[hidden]{display:none;}
+
+#solidTools{margin-top:8px;padding:8px;border:1px solid var(--card-border);border-radius:12px;}#solidTools[hidden]{display:none;}#solidTools label{display:inline-flex;align-items:center;gap:6px;font-size:12px;flex-wrap:wrap;}#solidStatus{overflow-wrap:anywhere;}
