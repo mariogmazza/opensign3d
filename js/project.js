@@ -1,6 +1,7 @@
 // Versioned portable text projects. No executable content or external URLs.
 import { readObjects } from './object-data.js';
 import { validFontID } from './font-library.js';
+import { readPlane } from './construction-plane.js';
 export const PROJECT_KEY = 'opensign3d-text-draft-v1';
 const ranges = {height:[20,1000], depth:[5,500], wall:[1.2,6], baseT:[1,10], faceT:[1,8], tolerance:[0,0.6], spacing:[-5,40], ledIntensity:[0,1]};
 const finite = (v,min,max) => typeof v === 'number' && Number.isFinite(v) && v>=min && v<=max;
@@ -25,6 +26,7 @@ export function readProject(p) {
     return {scale:e.scale,dx:e.dx,dy:e.dy,solid:e.solid,...(e.rotation===undefined?{}:{rotation:e.rotation})};
   });
   if(p.objects!==undefined)out.objects=readObjects(p.objects);
+  if(p.workplane!==undefined)out.workplane=readPlane(p.workplane);
   return out;
 }
 export function captureProject(state,font) {
@@ -32,6 +34,7 @@ export function captureProject(state,font) {
   const p={format:'opensign3d',version:1,font,text:state.text,target:state.target,targetWidth:state.targetWidth,colors:state.colors,ledColor:state.ledColor,sheet:state.sheet,letterEdits:state.letterEdits};
   for(const key of Object.keys(ranges)) p[key]=state[key];
   if(state.objects?.length)p.objects=state.objects;
+  if(state.workplane&&(state.workplane.axis!=='z'||state.workplane.offset!==0))p.workplane=state.workplane;
   return readProject(p);
 }
 export function createHistory(limit=40) {
