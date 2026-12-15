@@ -30,6 +30,10 @@ python -m http.server 8080 --directory dist
 
 This copies the pinned 3D, font, ZIP and STEP libraries into `dist/`. After building, serve that folder locally or on any HTTPS static host. The PWA caches its own libraries, including the STEP WASM kernel.
 
+## Stability and recovery
+
+The startup screen does not initialize WebGL. Download a saved text project without starting the 3D editor. Start fresh backs up the last draft locally; Resume loads it explicitly. If Windows itself crashes or freezes, do not keep reopening the 3D preview; investigate the system crash first. Pause preview stops graphics rendering until the page is closed or reloaded. The preview uses on-demand rendering at up to 30 FPS, a bounded drawing buffer and conservative GPU settings. The mesh preview accepts at most 250,000 triangles or 128 parts; simplify detailed files first. These limits reduce load but cannot guarantee protection against driver or hardware faults.
+
 ## Design and print
 
 1. Type text or import artwork; choose a font and set dimensions in millimetres.
