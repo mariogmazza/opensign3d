@@ -126,7 +126,7 @@
       <p id="sourceLabel" class="status-line">Source: typed text</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="sizeCard">
       <h2>Step 2 · Size</h2>
       <p class="step-hint">All sizes in millimetres. Width stretches the letters sideways — 100% is the font's natural width.</p>
       <div class="preset-row" role="group" aria-label="Sign size presets">
@@ -180,7 +180,7 @@
       <p class="hint" id="nestingInfo"></p>
     </section>
 
-    <section class="card">
+    <section class="card" id="colorsCard">
       <h2>Step 4 · Colours &amp; LED</h2>
       <p class="step-hint">Part colours, the LED glow colour, and which parts you see in the preview.</p>
       <div class="color-grid">
@@ -332,9 +332,16 @@
 <button type="button" data-worktool="rotate" class="tool-btn" aria-pressed="false" title="Rotate a letter in the sign plane"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 7M20 4v6h-6"/></svg><span>Rotate</span></button>
 <button type="button" data-worktool="orbit" class="tool-btn" aria-pressed="false" title="Orbit, pinch and pan the camera"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span>View</span></button></div>
       <label class="snap-control" title="Movement snap in millimetres; rotation snaps to 15 degrees unless off">Snap <select id="snapStep"><option value="0">Off</option><option value="1" selected>1 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select></label>
+      <button type="button" id="guideToggle" class="btn" aria-controls="guideCard" aria-expanded="false" aria-pressed="false" title="Show or hide the step-by-step design guide">Guide</button>
       <button type="button" id="quickObjects" class="btn" title="Add shapes or import 3D models">＋ Objects</button>
       <button type="button" id="panelToggle" class="btn" aria-expanded="true" aria-controls="designPanel">Design controls</button>
     </div>
+    <section id="guideCard" class="guide-card" hidden aria-label="Guided design">
+      <div class="guide-header"><div><span class="guide-eyebrow">Your first project</span><strong id="guideTitle">Create your design</strong></div><span id="guideProgress" class="guide-progress">1 of 6</span><button type="button" class="btn small guide-icon" id="guideClose" aria-label="Hide guide" title="Hide guide">×</button></div>
+      <nav class="guide-steps" aria-label="Project steps"><button type="button" class="guide-step" data-guide-step="0" aria-label="Artwork"><span class="guide-step-icon">1</span><span>Artwork</span></button><button type="button" class="guide-step" data-guide-step="1" aria-label="Size"><span class="guide-step-icon">2</span><span>Size</span></button><button type="button" class="guide-step" data-guide-step="2" aria-label="Method"><span class="guide-step-icon">3</span><span>Method</span></button><button type="button" class="guide-step" data-guide-step="3" aria-label="Style"><span class="guide-step-icon">4</span><span>Style</span></button><button type="button" class="guide-step" data-guide-step="4" aria-label="Review"><span class="guide-step-icon">5</span><span>Review</span></button><button type="button" class="guide-step" data-guide-step="5" aria-label="Export"><span class="guide-step-icon">6</span><span>Export</span></button></nav>
+      <div class="guide-content"><p id="guideTip">Type a word and choose a font.</p><p id="guideStatus" role="status" aria-live="polite" data-level="wait">Updating design…</p></div>
+      <div class="guide-actions"><button type="button" class="btn small" id="guideBack" disabled>Back</button><button type="button" class="btn small" id="guideAction">Edit artwork</button><button type="button" class="btn accent" id="guideNext" disabled>Next step</button><button type="button" class="btn small" id="guideRestart" title="Restart guide without changing your design">Restart</button></div>
+    </section>
     <div class="stage-toolbar">
       <div class="pov-group" role="group" aria-label="Camera point of view">
         <button type="button" id="pausePreview" class="btn small" title="Stop graphics rendering without restarting">Pause preview</button>
@@ -390,18 +397,11 @@
 
 <div id="helpOverlay" class="help-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
   <div class="help-box">
-    <div class="help-head"><h2 id="helpTitle">Quick start</h2><button type="button" id="helpClose" class="btn small">✕ Close</button></div>
-    <ol class="help-steps">
-      <li><strong>Type your text &amp; pick a font</strong> — Step 1. Or drop in your own artwork or font file.</li>
-      <li><strong>Set the size</strong> — Step 2. Letter height, overall sign width and channel depth, all in millimetres.</li>
-      <li><strong>Choose how it's made</strong> — Step 3. 3D Printer for channel letters, Laser / CNC for flat sheet cutouts, Hybrid for both.</li>
-      <li><strong>Pick colours &amp; the LED glow</strong> — Step 4. Shell, back base and face colours.</li>
-      <li><strong>Check the preview &amp; export</strong> — Step 5. The export preview shows exactly what the file contains, then hit Export.</li>
-      <li><strong>Use the workplane toolbar</strong> — Move, Resize, Rotate or View. Tap a letter for exact dimensions and position. Use View for two-finger pan and pinch zoom.</li>
-      <li><strong>Fine-tune single letters</strong> — Layers &amp; Letters: resize, nudge or make one letter solid, peek inside with Cut view, and check the Slice preview before you print.</li>
-    </ol>
-    <p class="hint">Tip: drag in the 3D view to orbit. In Layers &amp; Letters you can select any letter to resize it, move it, or make it solid, and Slice preview shows the print layers before you export. The Expert switch (top right) unlocks wall thickness, tolerances and per-part exports. Open this guide any time with the ? Help button.</p>
-    <button type="button" id="helpStart" class="btn accent big">Start designing</button>
+    <div class="help-head"><h2 id="helpTitle">Welcome to OpenSign3D</h2><button type="button" id="helpClose" class="btn small">✕ Close</button></div>
+    <p class="welcome-lead">From an idea to a sign you can make.</p>
+    <div class="welcome-options"><div><strong>Create</strong><p>Type, choose a font or bring your own artwork.</p></div><div><strong>Customize</strong><p>Set dimensions, choose materials and move shapes on the workplane.</p></div><div><strong>Make</strong><p>Review fit and export a file for your printer or cutter.</p></div></div>
+    <p class="hint">Follow six short steps directly in the workspace. You can hide or restart the guide at any time without changing your design. Use Expert when you need more fabrication controls.</p>
+    <button type="button" id="helpStart" class="btn accent big">Start guided design</button>
   </div>
 </div>
 
