@@ -29,7 +29,7 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
  const boxOf=m=>new THREE.Box3().setFromObject(m);
  const boxes=()=>[...meshes.values()].map(m=>boxOf(m)).concat(signBounds()||[]).filter(b=>!b.isEmpty()).map(b=>({min:b.min.toArray(),max:b.max.toArray()}));
  const apply=(o,m)=>{m.position.fromArray(o.position);m.rotation.set(...o.rotation.map(n=>n*rad),'XYZ');m.scale.fromArray(o.size);m.material.color.set(o.color);m.visible=!o.hidden&&state.target!=='laser';m.updateMatrixWorld(true);};
- const setMode=v=>{mode=v;if(v!=='view'){gizmo.setMode(v);gizmo.setSpace(v==='scale'?'local':'world');}sync();};
+ const setMode=v=>{placing=false;mode=v;if(v!=='view'){gizmo.setMode(v);gizmo.setSpace(v==='scale'?'local':'world');}sync();};
  function sync(){
   group.visible=state.target!=='laser';
   for(const o of state.objects){const m=meshes.get(o.id);if(m)apply(o,m);}
@@ -79,7 +79,7 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   for(const btn of document.querySelectorAll('[data-object-mode]'))btn.setAttribute('aria-pressed',String(btn.dataset.objectMode===mode));
  }
  function select(key,add=multi){
-  if(!find(key))return;
+  if(!find(key))return;placing=false;
   clearLetterSelection();
   const o=find(key),keys=o.group?state.objects.filter(x=>x.group===o.group).map(x=>x.id):[key];
   if(!add)selected.clear();
@@ -95,6 +95,7 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
  }
  function commit(recreate=false){if(recreate)rebuild();else sync();changed();}
  function add(kind){
+  placing=false;
   if(state.target==='laser'){toast('Switch to 3D Printer or Hybrid to add 3D objects.');return;}
   if(state.objects.length>=MAX_OBJECTS){toast('Object limit reached.');return;}
   const size=kind==='sphere'?[24,24,24]:kind==='ring'?[30,30,5]:kind==='cylinder'?[24,24,8]:[50,30,5];
