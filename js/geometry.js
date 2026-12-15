@@ -201,12 +201,14 @@ export function opentypePathToContours(path) {
  */
 export function layoutTextLetters(text, size, spacing, charShapes, advanceOf) {
   const letters = [];
-  let penX = 0;
+  let penX = 0,totalPoints=0;
   for (const ch of text) {
     if (ch === ' ') { penX += size * 0.45 + spacing; continue; }
     const glyphShapes = charShapes(ch, size) || [];
     const moved = glyphShapes.map(s => {
       const pts = s.extractPoints(6);
+      totalPoints+=pts.shape.length+pts.holes.reduce((n,h)=>n+h.length,0);
+      if(totalPoints>12000)throw Error('Text outline exceeds the safe detail limit. Shorten the text or choose a simpler font.');
       const sh = new THREE.Shape(pts.shape.map(p => new THREE.Vector2(p.x + penX, p.y)));
       for (const h of pts.holes) sh.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p.x + penX, p.y))));
       return sh;
@@ -263,7 +265,10 @@ export function opentypeAdapter(font) {
     charShapes(ch, size) {
       const glyph = font.charToGlyph(ch);
       if (!glyph || glyph.index === 0) return [];
-      return contoursToShapes(opentypePathToContours(glyph.getPath(0, 0, size * font.unitsPerEm / capH)));
+      const path=glyph.getPath(0,0,size*font.unitsPerEm/capH);
+      const estimated=path.commands.reduce((n,c)=>n+(c.type==='C'?10:c.type==='Q'?8:1),0);
+      if(estimated>3000||path.commands.filter(c=>c.type==='M').length>128)throw Error('Glyph outline is too detailed for safe preview. Choose a simpler font.');
+      return contoursToShapes(opentypePathToContours(path));
     },
     advanceOf(ch, size) {
       const glyph = font.charToGlyph(ch);
