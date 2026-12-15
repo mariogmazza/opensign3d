@@ -128,6 +128,24 @@ try{
  await solid.waitForFunction(()=>{const a=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects;return a.length===6&&new Set(a.map(o=>o.group)).size===3;});
  await solid.locator('#undoProject').click();
  await solid.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects.length===2);
+ // Workplane placement and mirror copies preserve group identities and project history.
+ await solid.locator('#objectList [data-object-id]').first().click();
+ await solid.locator('#planeAxis').selectOption('y');
+ await solid.locator('#planeOffset').fill('30');await solid.locator('#planeOffset').press('Tab');
+ await solid.locator('#objectDrop').click();
+ await solid.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1'));return p.workplane.axis==='y'&&p.workplane.offset===30&&Math.abs(Math.min(...p.objects.map(o=>o.position[1]-o.size[0]/2))-30)<.01;});
+ const before=await solid.evaluate(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects);
+ await solid.locator('#mirrorAxis').selectOption('x');
+ await solid.locator('#mirrorOffset').fill('50');
+ await solid.locator('#mirrorApply').click();
+ await solid.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects.length===4);
+ const after=await solid.evaluate(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects);
+ assert.equal(new Set(after.map(o=>o.group)).size,2);
+ for(let i=0;i<2;i++){const copy=after.find(o=>o.name===before[i].name+' mirror'&&Math.abs(o.position[1]-before[i].position[1])<.01);assert.ok(copy);assert.ok(Math.abs(copy.position[0]+before[i].position[0]-100)<.01);}
+ await solid.locator('#undoProject').click();
+ await solid.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects.length===2);
+ await solid.locator('#planeReset').click();
+ await solid.waitForFunction(()=>!JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).workplane);
  await solidContext.close();
  // Font library: real bundled outlines, search, local import and reload recovery.
  const fontContext=await browser.newContext({viewport:{width:1440,height:1000}});
