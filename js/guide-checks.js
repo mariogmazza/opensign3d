@@ -22,7 +22,7 @@ export function assess(s){
  let review=status('ready','No issue found by the limited fit and contour checks.');
  if(pending)review=status('wait','Waiting for the design to update.');
  else if(s.failed||!usable)review=status('error','Resolve artwork or method before reviewing.');
- else if(s.invalidBed&&s.target!=='laser'||s.invalidSheet&&s.target!=='printer')review=status('error','Enter valid printer or sheet dimensions.');
+ else if((s.invalidBed&&s.target!=='laser')||(s.invalidSheet&&s.target!=='printer'))review=status('error','Enter valid printer or sheet dimensions.');
  else {
   const notes=[];
   if(s.oversize)notes.push(s.oversize+' part(s) exceed printer bounds');
@@ -41,5 +41,6 @@ export function assess(s){
  else if(s.target==='laser'&&!['svg','dxf'].includes(s.format))exp=status('warning','SVG or DXF is the usual laser/CNC output; 3D objects are omitted.');
  else if(s.format==='step')exp=status('warning','STEP is experimental and faceted. Verify in CAD.');
  else if(review.level==='warning'||review.level==='error')exp=status('warning','Review the fit and geometry notes before making the design.');
- return [artwork,size,method,style,review,exp];
+ if(pending){method=status('wait','Waiting for the design to update.');}
+ return [artwork,size,method,pending?status('wait','Waiting for the design to update.'):style,review,exp];
 }
