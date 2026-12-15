@@ -68,7 +68,8 @@
     </nav>
     <section class="card">
       <h2 id="design">Step 1 · Text &amp; Font</h2>
-      <p class="step-hint">Type the words for your sign and choose a font — or drop in your own artwork or font file below.</p>
+      <p class="step-hint">Type the words for your sign and choose a font — or start with a ready-made layout.</p>
+      <button type="button" class="btn template-launch" id="browseTemplates">Browse starter templates <span aria-hidden="true">→</span></button>
       <label class="field">
         <span>Text</span>
         <textarea id="textInput" rows="2" maxlength="24" autocomplete="off" title="The words on your sign; Enter adds a new line" aria-describedby="textLayoutHint">OPEN</textarea>
@@ -404,8 +405,11 @@
     <div class="welcome-options"><div><strong>Create</strong><p>Type, choose a font or bring your own artwork.</p></div><div><strong>Customize</strong><p>Set dimensions, choose materials and move shapes on the workplane.</p></div><div><strong>Make</strong><p>Review fit and export a file for your printer or cutter.</p></div></div>
     <p class="hint">Follow six short steps directly in the workspace. You can hide or restart the guide at any time without changing your design. Use Expert when you need more fabrication controls.</p>
     <button type="button" id="helpStart" class="btn accent big">Start guided design</button>
+    <button type="button" id="welcomeTemplates" class="btn big template-launch">Start with a template <span aria-hidden="true">→</span></button>
   </div>
 </div>
+
+<dialog id="templateDialog" class="template-dialog" aria-labelledby="templateTitle"><div class="template-head"><div><p class="template-eyebrow">START SOMETHING</p><h2 id="templateTitle">Make it yours.</h2><p>Pick a design, then change anything. Illustrations are style previews; actual geometry loads into the editor.</p></div><button type="button" class="btn" id="templateClose" aria-label="Close templates">Close</button></div><label class="template-filter">Fabrication method <select id="templateFilter"><option value="all">All templates</option><option>3D printing</option><option>Hybrid</option><option>Laser / CNC</option></select></label><div id="templateGallery" class="template-gallery"></div><div class="template-footer"><p id="templateStatus" role="status" aria-live="polite"></p><button type="button" id="templateApply" class="btn accent big" disabled>Use template</button></div></dialog>
 
 <div id="colorPop" class="color-pop" hidden role="dialog" aria-label="Choose colour">
   <div class="color-pop-head"><span id="colorPopTitle">Colour</span><button type="button" id="colorPopClose" class="btn small">Done</button></div>

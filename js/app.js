@@ -24,6 +24,8 @@ import { assess } from './guide-checks.js';
 
 import {DEFAULT_TEXT_LAYOUT,readTextLayout,validText,letterColor} from './text-layout.js';
 
+import {TEMPLATES,templateProject} from './templates.js';
+
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
 const PART_EXPLODE = { base: -1, shell: 0, face: 1 };
@@ -2106,6 +2108,52 @@ async function restoreProject(raw, resetHistory = false) {
     if(resetHistory) history.reset();restored=true;
   } finally { restoringProject=false;if(restored)recordProject();syncProjectUI(); }
 }
+// Templates replace the current editable design only after explicit selection.
+const templateDialog=$('templateDialog');let templateSelection=null,templateFromWelcome=false,templateBusy=false,templateReturnFocus=null;
+function renderTemplates(){
+ const host=$('templateGallery'),filter=$('templateFilter').value;host.replaceChildren();
+ for(const t of TEMPLATES.filter(t=>filter==='all'||t.category===filter)){
+  const card=document.createElement('button');card.type='button';card.className='template-card';card.dataset.templateId=t.id;
+  card.setAttribute('aria-pressed',String(templateSelection===t.id));
+  const visual=document.createElement('span');visual.className='template-art template-'+t.visual;visual.style.setProperty('--sign-face',t.colors.face);visual.style.setProperty('--sign-shell',t.colors.shell);visual.textContent=t.text;visual.setAttribute('aria-hidden','true');
+  const title=document.createElement('strong');title.textContent=t.title;
+  const category=document.createElement('span');category.className='template-category';category.textContent=t.category;
+  const desc=document.createElement('span');desc.className='template-description';desc.textContent=t.description;
+  card.append(visual,title,category,desc);card.addEventListener('click',()=>{templateSelection=t.id;for(const c of host.children)c.setAttribute('aria-pressed',String(c.dataset.templateId===t.id));$('templateApply').disabled=false;$('templateStatus').textContent=t.title+' selected. Use template to load it into the editor.';});
+  host.append(card);
+ }
+}
+function openTemplates(fromWelcome=false){
+ if(templateBusy||templateDialog.open)return;
+ templateFromWelcome=fromWelcome;templateReturnFocus=document.activeElement;templateSelection=null;
+ $('templateFilter').value='all';$('templateApply').disabled=true;$('templateStatus').textContent='Select a starter design. You can change its text, colours and dimensions.';
+ renderTemplates();templateDialog.showModal();$('templateFilter').focus();
+}
+$('browseTemplates').addEventListener('click',()=>openTemplates());
+$('welcomeTemplates').addEventListener('click',()=>{closeHelp();openTemplates(true);});
+$('templateFilter').addEventListener('change',()=>{templateSelection=null;$('templateApply').disabled=true;$('templateStatus').textContent='Select a starter design.';renderTemplates();});
+$('templateClose').addEventListener('click',()=>{if(!templateBusy)templateDialog.close();});
+templateDialog.addEventListener('cancel',e=>{if(templateBusy)e.preventDefault();});
+templateDialog.addEventListener('close',()=>{if(templateReturnFocus?.isConnected)templateReturnFocus.focus({preventScroll:true});});
+$('templateApply').addEventListener('click',async()=>{
+ if(templateBusy||!templateSelection)return;
+ if(!projectReady||restoringProject){$('templateStatus').textContent='The editor is loading. Try again when ready.';return;}
+ const previous=currentProject();
+ if(!previous){$('templateStatus').textContent='This artwork cannot be saved as an editable project. Export it first and start a fresh text design before applying a template.';return;}
+ templateBusy=true;$('templateApply').disabled=true;$('templateClose').disabled=true;$('templateFilter').disabled=true;
+ for(const c of $('templateGallery').children)c.disabled=true;
+ $('templateStatus').textContent='Loading template…';
+ try{
+  history.push(previous);
+  await restoreProject(templateProject(templateSelection));
+  if(state.target!=='laser'&&['dxf','svg'].includes(els.exportFormat.value)){els.exportFormat.value='3mf';updateFormatWarning();updateExportButton();updateExportPreview();}
+  templateDialog.close();goToSection('design');if(templateFromWelcome)guideController?.start();else refreshGuide();
+  toast('Template loaded. Personalize it, or use Undo to return to your previous design.');
+ }catch(err){
+  try{await restoreProject(previous);}catch(recovery){console.error(recovery);}
+  $('templateStatus').textContent='Could not load template: '+err.message;
+ }finally{templateBusy=false;$('templateApply').disabled=!templateSelection;$('templateClose').disabled=false;$('templateFilter').disabled=false;for(const c of $('templateGallery').children)c.disabled=false;}
+});
 $('saveProject').addEventListener('click',()=>{
   const p=currentProject(); if(!p)return;
   download(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}),slug(p.text)+'.os3d');
