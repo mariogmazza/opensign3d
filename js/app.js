@@ -17,7 +17,7 @@ import { clamp, dragEdit, transformPoint } from './workplane.js';
 
 import { createObjectEditor } from './object-editor.js';
 
-import { BUNDLED, getCatalog, fontMatches, upstreamURL, fetchFont, listCustom, getCustom, storeCustom, deleteCustom, MAX_FONT_BYTES } from './font-library.js';
+import { BUNDLED, OFFLINE_CATALOG, getCatalog, fontMatches, upstreamURL, fetchFont, listCustom, getCustom, storeCustom, deleteCustom, MAX_FONT_BYTES } from './font-library.js';
 
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
@@ -338,8 +338,9 @@ function updateFontPreview(){
    const pad=8;svg.setAttribute('viewBox',[b.x1-pad,b.y1-pad,b.x2-b.x1+2*pad,b.y2-b.y1+2*pad].join(' '));
    path.setAttribute('d',p.toPathData(2));svg.hidden=false;
   }catch{svg.hidden=true;$('fontPreviewFallback').hidden=false;$('fontPreviewFallback').textContent=activeFont==='default'?'Helvetiker Bold — see 3D preview':'See 3D preview for '+(f?.name||'this font');}
-  const license=$('fontLicense');license.hidden=!f?.licensePath;
-  if(f?.licensePath){license.href=upstreamURL(fontCatalog.revision,f.licensePath);license.textContent=f.license+' · license and copyright';}
+  const license=$('fontLicense');license.hidden=!(f?.licensePath||f?.localLicense);
+  if(f?.localLicense){license.href=f.localLicense;license.textContent=f.license+' · license and copyright';}
+  else if(f?.licensePath){license.href=upstreamURL(fontCatalog.revision,f.licensePath);license.textContent=f.license+' · license and copyright';}
   $('fontInfo').textContent=activeFont.startsWith('custom:')?'Private local font. For another device, re-import the same original file.':f?.variable?'Default variable-font instance only; axes are not editable. Thin or connected letters may need thicker walls.':'Select a font to preview its actual outlines. Thick strokes work best for channel letters.';
   $('removeFont').hidden=!activeFont.startsWith('custom:');
 }
@@ -1645,7 +1646,7 @@ async function ensureLibFont(value){
   else if(value.startsWith('gf:')){
    fontCatalog=fontCatalog||await getCatalog();
    const f=fontCatalog.byID.get(value);if(!f)throw Error('Font is not in the pinned catalog.');
-   bytes=await fetchFont(upstreamURL(fontCatalog.revision,f.path),f.bytes);
+   bytes=await fetchFont(OFFLINE_CATALOG.has(value)?'fonts/'+OFFLINE_CATALOG.get(value):upstreamURL(fontCatalog.revision,f.path),f.bytes);
   }else if(value.startsWith('custom:')){
    const row=await getCustom(value);if(!row)throw Error('Custom font missing. Import the original font file on this device.');
    bytes=row.buffer;
