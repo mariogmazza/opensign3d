@@ -236,14 +236,14 @@ function frameCamera() {
   const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
   const radius = Math.max(size.length() / 2, 25);
   const distance = radius / Math.sin(Math.min(halfV, halfH)) * 1.1;
-  const direction = new THREE.Vector3(0.9, 0.55, 1.15).normalize();
+  const direction = new THREE.Vector3(0.38, 0.22, 1.2).normalize();
   camera.position.copy(center).addScaledVector(direction, distance);
   camera.near = Math.max(0.5, r / 100); camera.far = Math.max(r * 40, distance + radius * 2);
   camera.updateProjectionMatrix();requestRender();
 }
 
 const POVS = {
-  iso: (c, r) => [c.x + r * 0.9, c.y + r * 0.55, c.z + r * 1.15],
+  iso: (c, r) => [c.x + r * 0.38, c.y + r * 0.22, c.z + r * 1.2],
   front: (c, r) => [c.x, c.y, c.z + r * 1.6],
   back: (c, r) => [c.x, c.y, c.z - r * 1.6],
   top: (c, r) => [c.x, c.y + r * 1.6, c.z + 0.01],

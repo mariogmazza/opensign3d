@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1','--directory','dist'],{stdio:'ignore'});
 const base='http://127.0.0.1:8765';
+// The original editor flows below run on the classic layout; the Simple start shell is checked at the end.
+const classic=base+'/?ui=classic';
 let browser;
 try{
  for(let i=0;i<50;i++){try{if((await fetch(base)).ok)break;}catch{}await new Promise(r=>setTimeout(r,200));}
@@ -11,7 +13,7 @@ try{
  const context=await browser.newContext({acceptDownloads:true,viewport:{width:1440,height:1000}});
  const page=await context.newPage();const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base);
+ await page.goto(classic);
  await page.locator('#startFresh').waitFor();
  assert.equal(await page.locator('#viewport canvas').count(),0);
  await page.locator('#startFresh').click();
@@ -75,7 +77,7 @@ try{
  const tablet=await browser.newContext({viewport:{width:820,height:1180},deviceScaleFactor:2,isMobile:true,hasTouch:true});
  const touch=await tablet.newPage();
  touch.on('pageerror',e=>errors.push(e.message));
- await touch.goto(base);
+ await touch.goto(classic);
  assert.equal(await touch.locator('#viewport canvas').count(),0);
  await touch.locator('#startFresh').tap();
  await touch.locator('#helpStart').tap();
@@ -103,7 +105,7 @@ try{
  // Separate fresh scene: prove group persistence and real WASM union on two overlapping boxes.
  const solidContext=await browser.newContext({viewport:{width:1440,height:1000}});
  const solid=await solidContext.newPage();solid.on('pageerror',e=>errors.push(e.message));
- await solid.goto(base);await solid.locator('#startFresh').click();await solid.locator('#helpStart').click();await solid.locator('#guideClose').click();
+ await solid.goto(classic);await solid.locator('#startFresh').click();await solid.locator('#helpStart').click();await solid.locator('#guideClose').click();
  await solid.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
  await solid.locator('#quickObjects').click();
  await solid.locator('[data-add-object="box"]').click();
@@ -164,7 +166,7 @@ try{
  // Font library: real bundled outlines, search, local import and reload recovery.
  const fontContext=await browser.newContext({viewport:{width:1440,height:1000}});
  const fonts=await fontContext.newPage();fonts.on('pageerror',e=>errors.push(e.message));
- await fonts.goto(base);await fonts.locator('#startFresh').click();await fonts.locator('#helpStart').click();await fonts.locator('#guideClose').click();
+ await fonts.goto(classic);await fonts.locator('#startFresh').click();await fonts.locator('#helpStart').click();await fonts.locator('#guideClose').click();
  await fonts.waitForFunction(()=>!document.querySelector('#saveProject').disabled&&document.querySelector('#fontCount').textContent.includes('catalog styles'));
  await fonts.locator('#fontSearch').fill('Poppins Bold');
  await fonts.locator('#fontSelect').selectOption('lib:Poppins-Bold.ttf');
@@ -183,7 +185,7 @@ try{
  // First-time user journey, actual live checks and safe export feedback.
  const guided=await browser.newContext({viewport:{width:1440,height:1000}});
  const gp=await guided.newPage();gp.on('pageerror',e=>errors.push(e.message));
- await gp.goto(base);await gp.locator('#startFresh').click();await gp.locator('#helpStart').click();
+ await gp.goto(classic);await gp.locator('#startFresh').click();await gp.locator('#helpStart').click();
  await gp.waitForFunction(()=>!document.querySelector('#guideNext').disabled);
  await gp.locator('#guideAction').click();
  await gp.locator('#textInput').fill('');
@@ -258,6 +260,33 @@ try{
  await gp.waitForFunction(()=>{const d=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1'));return d.text==='A\nB'&&!d.textLayout?.arc;});
  assert.equal(await gp.locator('#textArc').isDisabled(),true);
  await guided.close();
+ // Simple start shell: intent-first welcome, four steps, printer fit chip and Shrink to fit.
+ const simple=await browser.newContext({viewport:{width:1440,height:900}});
+ const sp=await simple.newPage();
+ sp.on('pageerror',e=>errors.push(e.message));
+ await sp.goto(base);
+ await sp.locator('[data-intent="name"]').click();
+ await sp.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ await sp.waitForFunction(()=>document.querySelector('#textInput').value==='NAME'&&document.querySelector('.s-status.ok'));
+ assert.equal(await sp.locator('body.simple-ui').count(),1);
+ assert.equal(await sp.locator('.stage-toolbar').isVisible(),false);
+ await sp.locator('.s-stepper [data-step="size"]').click();
+ await sp.locator('#sPrinter').selectOption({label:'Bambu Lab A1 mini — 180 × 180 mm bed'});
+ await sp.evaluate(()=>{const r=document.querySelector('#heightRange');r.value=250;r.dispatchEvent(new Event('input',{bubbles:true}));});
+ await sp.locator('#sShrink').click();
+ await sp.waitForFunction(()=>document.querySelector('.s-status.ok')&&Number(document.querySelector('#heightRange').value)<250,{},{timeout:60000});
+ await sp.locator('.s-levels [data-level="pro"]').click();
+ assert.equal(await sp.locator('.s-stepper [data-step="more"]').isVisible(),true);
+ await sp.locator('.s-levels [data-level="simple"]').click();
+ await simple.close();
+ const narrow=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const np=await narrow.newPage();
+ np.on('pageerror',e=>errors.push(e.message));
+ await np.goto(base);await np.locator('[data-intent="name"]').tap();
+ await np.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ assert.equal(await np.locator('#designPanel').isVisible(),true);
+ assert.equal(await np.locator('#quickExport').isVisible(),true);
+ await narrow.close();
  assert.deepEqual(errors,[]);
- console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');
+ console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports, Simple start shell.');
 }finally{await browser?.close();server.kill();}
