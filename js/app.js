@@ -1961,6 +1961,11 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='z'){e.preventDefault();stepHistory(e.shiftKey?'redo':'undo');}
   else if(e.key.toLowerCase()==='y'){e.preventDefault();stepHistory('redo');}
 });
+$('letterToObjects').addEventListener('click',()=>{
+  const d=state.design?.letters?.[state.selectedLetter];if(!d)return;
+  const keys=PARTS.filter(p=>d.geometries[p]);
+  try{objectEditor.importGeometries(keys.map(p=>d.geometries[p]),'Letter',keys.map(p=>({name:(state.letterLabels[state.selectedLetter]||'Letter')+' '+PART_LABEL[p],color:state.colors[p]})));toast('3D copy created beside the original letter.');}catch(e){toast('Copy failed: '+e.message);}
+});
 $('quickObjects').addEventListener('click',()=>goToSection('objectsCard'));
 $('objectImport').addEventListener('click',()=>$('objectFile').click());
 $('objectFile').addEventListener('change',async e=>{
