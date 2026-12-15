@@ -12,6 +12,9 @@ try{
  const page=await context.newPage();const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base);
+ await page.locator('#startFresh').waitFor();
+ assert.equal(await page.locator('#viewport canvas').count(),0);
+ await page.locator('#startFresh').click();
  await page.locator('#helpStart').click();
  await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
  await page.locator('#textInput').fill('MAKER');
@@ -52,7 +55,10 @@ try{
  await page.evaluate(()=>navigator.serviceWorker.ready);
  await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,{},{timeout:60000});
  await context.setOffline(true);
- await page.reload();await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ await page.reload();await page.locator('#resumeDraft').waitFor();
+ assert.equal(await page.locator('#viewport canvas').count(),0);
+ const backup=page.waitForEvent('download');await page.locator('#downloadDraft').click();const recovered=JSON.parse(await readFile(await (await backup).path(),'utf8'));assert.equal(recovered.text,'MAKER');
+ await page.locator('#resumeDraft').click();await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
  assert.equal(await page.locator('#textInput').inputValue(),'MAKER');
  assert.equal(await page.locator('#objectList [data-object-id]').count(),3);
  await context.setOffline(false);
@@ -65,6 +71,8 @@ try{
  const touch=await tablet.newPage();
  touch.on('pageerror',e=>errors.push(e.message));
  await touch.goto(base);
+ assert.equal(await touch.locator('#viewport canvas').count(),0);
+ await touch.locator('#startFresh').tap();
  await touch.locator('#helpStart').tap();
  await touch.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
  assert.equal(await touch.locator('#panelToggle').getAttribute('aria-expanded'),'false');
@@ -81,6 +89,9 @@ try{
  await touch.locator('#panelToggle').tap();
  await touch.locator('[data-worktool="orbit"]').tap();
  assert.equal(await touch.locator('[data-worktool="orbit"]').getAttribute('aria-pressed'),'true');
+ await touch.locator('#pausePreview').tap();
+ await touch.locator('#graphicsWarning').waitFor();
+ assert.match(await touch.locator('#graphicsWarning').textContent(),/Preview stopped/);
  await tablet.close();
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');
