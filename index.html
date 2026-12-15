@@ -66,21 +66,6 @@
       <button class="btn small" data-section="sliceCard">Inspect</button>
       <button class="btn small" data-section="exportCard">Export</button>
     </nav>
-    <section class="card" id="objectsCard">
-      <h2>3D objects <span id="objectCount" class="hint">0 objects</span></h2>
-      <p class="step-hint">Add shapes beside your sign, or import a small editable 3D model. Select a shape to move, rotate or resize it.</p>
-      <div class="construction-tools"><strong>Construction workplane</strong><label>Plane <select id="planeAxis" title="Select a world-axis construction plane"><option value="z">XY (sign face)</option><option value="y">XZ</option><option value="x">YZ</option></select></label><label>Offset (mm)<input id="planeOffset" type="number" min="-10000" max="10000" step="1" value="0" inputmode="decimal"></label><button class="btn" id="planeReset" type="button">Reset plane</button><span class="hint" id="planeStatus" role="status">XY · Z = 0 mm</span><p class="hint">New objects are placed on this plane. The sign lettering stays in its original XY plane.</p></div>
-      <div class="object-palette">
-        <button class="btn" type="button" data-add-object="box" title="Add a rectangular plate or box">▣ Box</button>
-        <button class="btn" type="button" data-add-object="cylinder" title="Add a cylinder">◉ Cylinder</button>
-        <button class="btn" type="button" data-add-object="sphere" title="Add a sphere">● Sphere</button>
-        <button class="btn" type="button" data-add-object="ring" title="Add a ring with a central hole">◎ Ring</button>
-        <button class="btn" type="button" id="objectImport" title="Import a 3D model beside existing artwork">Import model</button>
-        <input type="file" id="objectFile" accept=".stl,.obj,.ply,.3mf,.step,.stp" hidden>
-      </div>
-      <button class="btn" type="button" id="objectMulti" aria-pressed="false" title="Tap multiple object rows to select them together">Multi-select</button>
-      <div id="objectList" class="object-list" aria-label="Scene objects"></div>
-    </section>
     <section class="card">
       <h2 id="design">Step 1 · Text &amp; Font</h2>
       <p class="step-hint">Type the words for your sign and choose a font — or drop in your own artwork or font file below.</p>
@@ -159,7 +144,7 @@
     </section>
 
     <section class="card" id="targetCard">
-      <h2>Step 3 · Fabrication target</h2>
+      <h2>Step 3 · How you’ll make it</h2>
       <p class="step-hint">How the sign gets made. The 3D view and the export change with your choice.</p>
       <div class="target-selector" role="group" aria-label="Fabrication target">
         <button class="target-btn active" data-target="printer" title="Hollow channel shells, snap-fit back bases and front diffusers for FDM/resin printing">🖨️ 3D Printer</button>
@@ -181,7 +166,7 @@
     </section>
 
     <section class="card" id="colorsCard">
-      <h2>Step 4 · Colours &amp; LED</h2>
+      <h2>Step 4 · Appearance</h2>
       <p class="step-hint">Part colours, the LED glow colour, and which parts you see in the preview.</p>
       <div class="color-grid">
         <div class="color-field"><span>Shell</span><button type="button" class="color-trigger" data-color-input="colorShell" data-color-title="Shell colour" aria-label="Choose shell colour" title="Colour of the channel letter walls"><span class="color-chip"></span><span class="color-hex">#2f6fed</span></button><input type="color" id="colorShell" value="#2f6fed" class="color-proxy" tabindex="-1" aria-hidden="true"></div>
@@ -206,6 +191,21 @@
       </div>
     </section>
 
+    <section class="card" id="objectsCard">
+      <h2>3D objects <span id="objectCount" class="hint">0 objects</span></h2>
+      <p class="step-hint">Add shapes beside your sign, or import a small editable 3D model. Select a shape to move, rotate or resize it.</p>
+      <div class="construction-tools"><strong>Construction workplane</strong><label>Plane <select id="planeAxis" title="Select a world-axis construction plane"><option value="z">XY (sign face)</option><option value="y">XZ</option><option value="x">YZ</option></select></label><label>Offset (mm)<input id="planeOffset" type="number" min="-10000" max="10000" step="1" value="0" inputmode="decimal"></label><button class="btn" id="planeReset" type="button">Reset plane</button><span class="hint" id="planeStatus" role="status">XY · Z = 0 mm</span><p class="hint">New objects are placed on this plane. The sign lettering stays in its original XY plane.</p></div>
+      <div class="object-palette">
+        <button class="btn" type="button" data-add-object="box" title="Add a rectangular plate or box">▣ Box</button>
+        <button class="btn" type="button" data-add-object="cylinder" title="Add a cylinder">◉ Cylinder</button>
+        <button class="btn" type="button" data-add-object="sphere" title="Add a sphere">● Sphere</button>
+        <button class="btn" type="button" data-add-object="ring" title="Add a ring with a central hole">◎ Ring</button>
+        <button class="btn" type="button" id="objectImport" title="Import a 3D model beside existing artwork">Import model</button>
+        <input type="file" id="objectFile" accept=".stl,.obj,.ply,.3mf,.step,.stp" hidden>
+      </div>
+      <button class="btn" type="button" id="objectMulti" aria-pressed="false" title="Tap multiple object rows to select them together">Multi-select</button>
+      <div id="objectList" class="object-list" aria-label="Scene objects"></div>
+    </section>
     <section class="card" id="layersCard">
       <h2>Layers &amp; Letters</h2>
       <p class="step-hint">Tap a letter here, or click it in the 3D view, to select it — then resize it, nudge it, or make it solid. Each letter is a stack of 3 parts: shell, base and face. The eye buttons hide a part in the preview only, so you can see inside — exports always include every letter.</p>
@@ -271,8 +271,8 @@
     </section>
 
     <section class="card" id="exportCard">
-      <h2>Step 5 · Export</h2>
-      <p class="step-hint">Check the preview — it shows exactly what the exported file contains — then export.</p>
+      <h2>Step 6 · Export</h2>
+      <p class="step-hint">Review the outline preview and format notes, then export. Verify the actual file in your slicer or CAM software.</p>
       <label class="field"><span>Format</span>
         <select id="exportFormat" title="File format for the export">
           <option value="3mf">.3MF — full colour, multi-part (recommended)</option>
@@ -285,7 +285,7 @@
       </label>
       <div id="formatWarning" class="warning" hidden></div>
       <details class="print-check">
-        <summary>Printer fit &amp; geometry warnings</summary>
+        <summary>Step 5 · Printer fit &amp; geometry review</summary>
         <div class="sheet-inputs">
           <label class="field"><span>Bed X (mm)</span><input id="bedX" type="number" min="1" value="256"></label>
           <label class="field"><span>Bed Y (mm)</span><input id="bedY" type="number" min="1" value="256"></label>
@@ -397,7 +397,7 @@
 
 <div id="helpOverlay" class="help-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
   <div class="help-box">
-    <div class="help-head"><h2 id="helpTitle">Welcome to OpenSign3D</h2><button type="button" id="helpClose" class="btn small">✕ Close</button></div>
+    <div class="help-head"><h2 id="helpTitle">Welcome to OpenSign3D</h2><button type="button" id="helpClose" class="btn small">Skip guide</button></div>
     <p class="welcome-lead">From an idea to a sign you can make.</p>
     <div class="welcome-options"><div><strong>Create</strong><p>Type, choose a font or bring your own artwork.</p></div><div><strong>Customize</strong><p>Set dimensions, choose materials and move shapes on the workplane.</p></div><div><strong>Make</strong><p>Review fit and export a file for your printer or cutter.</p></div></div>
     <p class="hint">Follow six short steps directly in the workspace. You can hide or restart the guide at any time without changing your design. Use Expert when you need more fabrication controls.</p>
