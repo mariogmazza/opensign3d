@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const dataUrl=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js')))).replace("'./font-library.js'",JSON.stringify(dataUrl(read('js/font-library.js'))))));
+const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js')))).replace("'./font-library.js'",JSON.stringify(dataUrl(read('js/font-library.js')))).replace("'./construction-plane.js'",JSON.stringify(dataUrl(read('js/construction-plane.js'))))));
 const {readProject,createHistory,captureProject}=await load('js/project.js');
 const {traceMask,rgbaMask}=await load('js/raster.js');
 const sample={format:'opensign3d',version:1,font:'default',text:'OPEN',target:'printer',height:150,depth:60,wall:2.4,baseT:3,faceT:3,tolerance:.3,spacing:0,ledIntensity:.7,targetWidth:null,colors:{shell:'#123456',base:'#000000',face:'#ffffff'},ledColor:'#ffffff',sheet:{w:600,h:400,gap:6},letterEdits:[{scale:100,dx:0,dy:0,solid:false}]};
@@ -30,7 +30,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -134,4 +134,18 @@ test('font catalog is pinned, licensed, searchable and project-safe',()=>{
  assert.equal(readProject({...sample,font:'custom:'+'a'.repeat(64)}).font,'custom:'+'a'.repeat(64));
  assert.equal(validFontID('gf:ofl/../../bad.ttf'),false);assert.equal(validFontID('https://bad.invalid/font.ttf'),false);
  assert.ok(upstreamURL(catalog.revision,'ofl/inter/Inter[opsz,wght].ttf').includes('Inter%5Bopsz%2Cwght%5D.ttf'));
+});
+
+const {readPlane,placementDelta,reflectPoint,reflectTriangles}=await load('js/construction-plane.js');
+test('construction plane placement, project persistence and reflected winding',()=>{
+ const b={min:[2,3,4],max:[6,7,8]};
+ assert.deepEqual(placementDelta(b,{axis:'x',offset:10},[10,20,30]),[8,15,24]);
+ assert.deepEqual(placementDelta(b,{axis:'z',offset:0}),[0,0,-4]);
+ assert.deepEqual(reflectPoint([3,4,5],'x',10),[17,4,5]);
+ const tri=[1,0,0,0,1,0,0,0,1];
+ assert.deepEqual(reflectTriangles(tri,'x').map(n=>n||0),[-1,0,0,0,0,1,0,1,0]);
+ assert.deepEqual(reflectTriangles(reflectTriangles(tri,'x'),'x').map(n=>n||0),tri);
+ assert.throws(()=>readPlane({axis:'q',offset:0}));assert.throws(()=>readPlane({axis:'z',offset:Infinity}));
+ assert.deepEqual(readProject({...sample,workplane:{axis:'y',offset:42}}).workplane,{axis:'y',offset:42});
+ assert.equal(readProject(sample).workplane,undefined);
 });
