@@ -19,10 +19,14 @@ import { createObjectEditor } from './object-editor.js';
 
 import { BUNDLED, OFFLINE_CATALOG, getCatalog, fontMatches, upstreamURL, fetchFont, listCustom, getCustom, storeCustom, deleteCustom, MAX_FONT_BYTES } from './font-library.js';
 
+import { createGuide } from './guide-ui.js';
+import { assess } from './guide-checks.js';
+
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
 const PART_EXPLODE = { base: -1, shell: 0, face: 1 };
 
+let guideController=null,guideBuildFailed=false;
 const state = {
   objects: [],
   workplane:{axis:'z',offset:0},
@@ -1226,7 +1230,7 @@ function updatePrintCheck(){
   const warnings=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
   output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry fallback(s): inspect hollowing and fit.':'No contour fallback reported.')+' This is advisory, not a watertightness or slicer check.';
 }
-for(const id of ['bedX','bedY','bedZ'])$(id).addEventListener('input',updatePrintCheck);
+for(const id of ['bedX','bedY','bedZ'])$(id).addEventListener('input',()=>{updatePrintCheck();refreshGuide();});
 
 function refreshMeta() {
   updateExportPreview();
@@ -1424,6 +1428,7 @@ function updateExportPreview() {
 async function doExport() {
   clearTimeout(rebuildTimer);rebuildTimer=null;
   if(!rebuild())return;
+  const check=assess(guideSnapshot())[5];if(check.level==='error'){toast(check.message,5000);guideController?.open();goToSection('exportCard');return;}
   const format = els.exportFormat.value;
   const name = state.text.trim() || 'sign';
   let objectParts=[];
@@ -1568,7 +1573,7 @@ let refitOnRebuild = true; // the initial build frames the camera
 function scheduleRebuild(refit = false) {
   if (refit) refitOnRebuild = true;
   clearTimeout(rebuildTimer);
-  rebuildTimer = setTimeout(()=>{rebuildTimer=null;rebuild();}, 120);
+  rebuildTimer = setTimeout(()=>{rebuildTimer=null;rebuild();}, 120);refreshGuide();
 }
 
 els.textInput.addEventListener('input', () => {
@@ -1915,7 +1920,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeColorPo
 els.exportFormat.addEventListener('change', () => {
   updateFormatWarning();
   updateExportButton();
-  updateExportPreview();
+  updateExportPreview();refreshGuide();
 });
 els.exportBtn.addEventListener('click', doExport);
 document.querySelectorAll('[data-part-export]').forEach(btn => btn.addEventListener('click', () => {
@@ -1962,11 +1967,13 @@ els.dropzone.addEventListener('drop', e => {
 /* Quick-start help overlay — auto-shown on the first visit only       */
 /* ------------------------------------------------------------------ */
 
-function openHelp() { els.helpOverlay.hidden = false; }
-function closeHelp() { els.helpOverlay.hidden = true; }
+let helpReturnFocus=null;
+function openHelp(){helpReturnFocus=document.activeElement;els.helpOverlay.hidden=false;els.helpStart.focus();}
+function closeHelp(){if(els.helpOverlay.hidden)return;els.helpOverlay.hidden=true;helpReturnFocus?.focus?.();}
+els.helpOverlay.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const f=[...els.helpOverlay.querySelectorAll('button:not([disabled]),a[href]')];if(!f.length)return;const a=f[0],b=f.at(-1);if(e.shiftKey&&document.activeElement===a){e.preventDefault();b.focus();}else if(!e.shiftKey&&document.activeElement===b){e.preventDefault();a.focus();}});
 els.helpBtn.addEventListener('click', openHelp);
 els.helpClose.addEventListener('click', closeHelp);
-els.helpStart.addEventListener('click', closeHelp);
+els.helpStart.addEventListener('click',()=>{closeHelp();guideController?.start();});
 els.helpOverlay.addEventListener('pointerdown', e => { if (e.target === els.helpOverlay) closeHelp(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeHelp(); });
 try {
@@ -2010,6 +2017,7 @@ function setPanel(open){
 $('panelToggle').addEventListener('click',()=>setPanel(document.body.classList.contains('panel-closed')));
 function goToSection(id) {
   setPanel(true);
+  if(id==='review'){id='exportCard';const details=$('printCheck').closest('details');if(details)details.open=true;}
   const section = $(id);
   if (!section || section.hidden) return;
   section.scrollIntoView({ block: 'start' });
@@ -2041,6 +2049,7 @@ function syncProjectUI() {
   $('projectStatus').textContent = p ? 'Editable text project' : 'Imported artwork — project saving unavailable';
 }
 function recordProject() {
+  refreshGuide();
   if (!projectReady || restoringProject) return;
   const p = currentProject();
   if (p) {
@@ -2050,8 +2059,8 @@ function recordProject() {
   syncProjectUI();
 }
 function rebuild() {
-  try{rebuildGeometry();objectEditor.sync();recordProject();updateFontPreview();requestRender();return true;}
-  catch(err){console.error(err);toast('Design could not be rebuilt: '+err.message,6000);requestRender();return false;}
+  try{rebuildGeometry();objectEditor.sync();guideBuildFailed=false;recordProject();updateFontPreview();requestRender();refreshGuide();return true;}
+  catch(err){guideBuildFailed=true;console.error(err);toast('Design could not be rebuilt: '+err.message,6000);requestRender();refreshGuide();return false;}
 }
 async function restoreProject(raw, resetHistory = false) {
   const p = readProject(raw);
@@ -2117,6 +2126,26 @@ $('objectFile').addEventListener('change',async e=>{
   if(ext==='stl')geos=[importStl(await f.arrayBuffer())];else if(ext==='obj')geos=importObj(await f.text());else if(ext==='ply')geos=[importPly(await f.arrayBuffer())];else if(ext==='3mf')geos=await import3mf(await f.arrayBuffer());else if(ext==='step'||ext==='stp')geos=(await importStep(await f.arrayBuffer())).map(validateMesh);else throw Error('Choose STL, OBJ, PLY, 3MF or STEP.');
   objectEditor.importGeometries(geos,f.name);toast('3D object imported.');}catch(err){toast('Object import failed: '+err.message);}finally{geos.forEach(g=>g.dispose());}
 });
+function guideSnapshot(){
+  const outline=!!state.design?.contours?.length,mesh=state.source.kind==='mesh'&&!!state.importedGeos?.length;
+  const objects=state.objects.length,box=new THREE.Box3(),bed=['bedX','bedY','bedZ'].map(id=>Number($(id).value));
+  const invalidBed=bed.some(v=>!Number.isFinite(v)||v<=0);
+  const invalidSheet=['sheetW','sheetH','sheetGap'].some((id,i)=>{const v=Number($(id).value);return !Number.isFinite(v)||$(id).value.trim()===''||v<(i===2?0:50);});
+  const bounds=[];
+  if(outline){box.union(state.design.bounds);for(const d of state.design.letters)for(const g of Object.values(d.geometries))if(g?.boundingBox)bounds.push(g.boundingBox);}
+  if(mesh)for(const g of state.importedGeos){if(!g.boundingBox)g.computeBoundingBox();box.union(g.boundingBox);bounds.push(g.boundingBox);}
+  if(state.target!=='laser')for(const b of objectEditor.bounds()){box.union(b);bounds.push(b);}
+  let oversize=0,overflow=0;
+  if(!invalidBed&&state.target!=='laser')for(const b of bounds){const v=b.getSize(new THREE.Vector3());if(!((v.x<=bed[0]&&v.y<=bed[1])||(v.x<=bed[1]&&v.y<=bed[0]))||v.z>bed[2])oversize++;}
+  if(outline&&!invalidSheet&&state.target!=='printer')overflow=nestedContourList().overflowCount||0;
+  const dimensions=box.isEmpty()?null:box.getSize(new THREE.Vector3()).toArray();
+  if(dimensions&&state.target==='laser')dimensions[2]=0;
+  const fallbacks=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
+  return {outline,mesh,objects,dimensions,invalidBed,invalidSheet,oversize,overflow,fallbacks,target:state.target,format:els.exportFormat.value,pending:!projectReady||rebuildTimer!==null,failed:guideBuildFailed,
+   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
+}
+function refreshGuide(){guideController?.refresh();}
+guideController=createGuide({snapshot:guideSnapshot,navigate:goToSection});
 /* Boot */
 objectEditor.sync();
 if(window.matchMedia('(max-width: 900px)').matches)setPanel(false);
@@ -2134,6 +2163,6 @@ syncAllColorTriggers();
   await loadDefaultFont();
   projectReady=true;
   if(draft){try{await restoreProject(draft,true);toast('Previous text design restored.');}catch(err){try{localStorage.setItem(PROJECT_KEY+'-recovery',JSON.stringify(draft));}catch{}toast('Draft not restored; original draft retained: '+err.message);syncProjectUI();return;}}
-  recordProject();
+  recordProject();refreshGuide();
 })();
 requestRender();
