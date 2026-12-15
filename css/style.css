@@ -382,3 +382,5 @@ body:not(.studio-started)>.topbar,body:not(.studio-started)>.layout{display:none
 .object-inspector #objectFields[hidden]{display:none;}
 
 #solidTools{margin-top:8px;padding:8px;border:1px solid var(--card-border);border-radius:12px;}#solidTools[hidden]{display:none;}#solidTools label{display:inline-flex;align-items:center;gap:6px;font-size:12px;flex-wrap:wrap;}#solidStatus{overflow-wrap:anywhere;}
+
+.arrangement-tools{display:grid;gap:8px;margin-top:8px;padding:8px;border:1px solid var(--card-border);border-radius:12px;}.arrangement-tools>div:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px;}.arrangement-tools label{display:inline-flex;align-items:center;gap:5px;font-size:12px;}.arrangement-tools input[type=number]{max-width:76px;min-height:44px;font-size:16px;}.arrangement-tools input[type=checkbox]{width:20px;height:20px;}.arrangement-tools [hidden]{display:none;}
