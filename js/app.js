@@ -218,6 +218,7 @@ function animate() {
   requestAnimationFrame(animate);
   controls.update();
   renderer.render(scene, camera);
+  positionHandles();
 }
 
 /* ------------------------------------------------------------------ */
@@ -658,6 +659,22 @@ function syncQuickInspector(){
   $('quickSolid').setAttribute('aria-pressed',String(edit.solid));
   $('widthConstraint').hidden=state.targetWidth===null;
 }
+function positionHandles(){
+  const host=$('workplaneHandles');
+  if(!editableLetter()||drag||activeTool==='orbit'||state.targetWidth!==null||Number(els.explodeRange.value)>0||state.cut>0){host.hidden=true;return;}
+  const d=state.design.letters[state.selectedLetter],b=d.bounds;
+  if(b.isEmpty()){host.hidden=true;return;}
+  const rect=canvas.getBoundingClientRect(),center=b.getCenter(new THREE.Vector3());
+  if(rect.width<96||rect.height<96){host.hidden=true;return;}
+  const pts=[new THREE.Vector3(b.max.x,b.min.y,b.max.z),new THREE.Vector3(center.x,b.max.y,b.max.z)].map(v=>v.project(camera));
+  host.hidden=pts.some(v=>v.z<-1||v.z>1||Math.abs(v.x)>1||Math.abs(v.y)>1);
+  if(host.hidden)return;
+  for(const [i,id] of ['scaleHandle','rotateHandle'].entries()){
+    const v=pts[i],el=$(id);
+    el.style.left=clamp((v.x+1)*rect.width/2+(i===0?18:0),24,rect.width-24)+'px';
+    el.style.top=clamp((1-v.y)*rect.height/2+(i===1?-30:18),24,rect.height-24)+'px';
+  }
+}
 function dragPoint(e,plane){return rayAt(e)?raycaster.ray.intersectPlane(plane,new THREE.Vector3()):null;}
 function previewTransform(d,next){
   const angle=((next.rotation||0)-(d.edit.rotation||0))*Math.PI/180,k=next.scale/d.edit.scale;
@@ -682,13 +699,16 @@ function finishDrag(e,commit){
   }
   syncQuickInspector();return true;
 }
-canvas.addEventListener('pointerdown',e=>{
+els.viewport.addEventListener('pointerdown',e=>{
   if(drag&&!e.isPrimary){finishDrag({pointerId:drag.id},false);e.preventDefault();e.stopImmediatePropagation();return;}
   if(e.button!==0||!e.isPrimary)return;
   downX=e.clientX;downY=e.clientY;
+  const handle=e.target.closest?.('[data-handle]');
+  if(!handle&&e.target!==canvas)return;
   if(activeTool==='orbit')return;
   if(rebuildTimer!==null){clearTimeout(rebuildTimer);rebuildTimer=null;rebuild();}
-  const i=pickedLetter(e);if(i<0)return;
+  const i=handle?state.selectedLetter:pickedLetter(e);if(i<0)return;
+  const tool=handle?handle.dataset.handle:activeTool;
   selectLetter(i);
   if(!editableLetter())return;
   if(state.targetWidth!==null){toast('Choose Natural width before dragging; exact controls still work.');return;}
@@ -696,12 +716,12 @@ canvas.addEventListener('pointerdown',e=>{
   const d=state.design.letters[i],edit=state.letterEdits[i];
   const plane=new THREE.Plane(new THREE.Vector3(0,0,1),-d.bounds.max.z);
   const start=dragPoint(e,plane),pivot=d.editPivot;
-  if(!start||!pivot||(activeTool!=='move'&&Math.hypot(start.x-pivot.x,start.y-pivot.y)<1))return;
-  drag={id:e.pointerId,i,tool:activeTool,plane,start,pivot,edit:{...edit},next:{...edit},moved:false};
+  if(!start||!pivot||(tool!=='move'&&Math.hypot(start.x-pivot.x,start.y-pivot.y)<1))return;
+  drag={id:e.pointerId,i,tool,plane,start,pivot,edit:{...edit},next:{...edit},moved:false};
   controls.enabled=false;canvas.setPointerCapture(e.pointerId);
   e.preventDefault();e.stopImmediatePropagation();
 },true);
-canvas.addEventListener('pointermove',e=>{
+els.viewport.addEventListener('pointermove',e=>{
   if(!drag||e.pointerId!==drag.id)return;
   if(!drag.moved&&Math.hypot(e.clientX-downX,e.clientY-downY)<4)return;
   const p=dragPoint(e,drag.plane);if(!p)return;
@@ -710,12 +730,12 @@ canvas.addEventListener('pointermove',e=>{
   previewTransform(drag,drag.next);
   e.preventDefault();e.stopImmediatePropagation();
 },true);
-canvas.addEventListener('pointerup',e=>{
+els.viewport.addEventListener('pointerup',e=>{
   if(finishDrag(e,true)){e.preventDefault();e.stopImmediatePropagation();return;}
-  if(e.button!==0||!e.isPrimary||Math.hypot(e.clientX-downX,e.clientY-downY)>6)return;
+  if(e.target!==canvas||e.button!==0||!e.isPrimary||Math.hypot(e.clientX-downX,e.clientY-downY)>6)return;
   if(activeTool!=='orbit')selectLetter(pickedLetter(e));
 },true);
-canvas.addEventListener('pointercancel',e=>finishDrag(e,false),true);
+els.viewport.addEventListener('pointercancel',e=>finishDrag(e,false),true);
 canvas.addEventListener('lostpointercapture',e=>finishDrag(e,false));
 function editSelected(patch){
   const edit=editableLetter();if(!edit)return;
