@@ -178,7 +178,7 @@ function focusObject() {
 }
 
 function frameCamera() {
-  if (!state.design && !state.importedGeos) return;
+  if (!state.design && !state.importedGeos && !state.objects.length) return;
   const box = new THREE.Box3().setFromObject(focusObject());
   if (box.isEmpty()) return;
   const center = new THREE.Vector3(); box.getCenter(center);
@@ -741,7 +741,7 @@ els.viewport.addEventListener('pointerup',e=>{
   if(e.target!==canvas||e.button!==0||!e.isPrimary||Math.hypot(e.clientX-downX,e.clientY-downY)>6)return;
   if(activeTool==='orbit'||objectEditor.isGizmoActive())return;
   const objectHit=objectEditor.pick(e);
-  if(objectHit){objectEditor.select(objectHit.object.userData.objectId);return;}
+  if(objectHit){objectEditor.select(objectHit.object.userData.objectId);objectEditor.setMode(({move:'translate',scale:'scale',rotate:'rotate'})[activeTool]||'translate');$('workplaneTip').textContent='Drag the colored XYZ gizmo, or type exact values in the object inspector.';return;}
   objectEditor.deselect();selectLetter(pickedLetter(e));
 },true);
 els.viewport.addEventListener('pointercancel',e=>finishDrag(e,false),true);
@@ -1096,8 +1096,7 @@ function updatePrintCheck(){
     const s=new THREE.Vector3();geo.boundingBox.getSize(s);
     if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;
   }
-  const objectGeos=objectEditor.parts();
-  try{for(const p of objectGeos){p.geometry.computeBoundingBox();const s=p.geometry.boundingBox.getSize(new THREE.Vector3());if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;}}finally{objectGeos.forEach(p=>p.geometry.dispose());}
+  for(const b of objectEditor.bounds()){const s=b.getSize(new THREE.Vector3());if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;}
   const warnings=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
   output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry fallback(s): inspect hollowing and fit.':'No contour fallback reported.')+' This is advisory, not a watertightness or slicer check.';
 }
@@ -1962,6 +1961,7 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='z'){e.preventDefault();stepHistory(e.shiftKey?'redo':'undo');}
   else if(e.key.toLowerCase()==='y'){e.preventDefault();stepHistory('redo');}
 });
+$('quickObjects').addEventListener('click',()=>goToSection('objectsCard'));
 $('objectImport').addEventListener('click',()=>$('objectFile').click());
 $('objectFile').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;let geos=[];
