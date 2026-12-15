@@ -1589,6 +1589,8 @@ function scheduleRebuild(refit = false) {
 els.textInput.addEventListener('input', () => {
   if(!validText(els.textInput.value)){els.textInput.value=state.text;toast('Use up to 24 characters and four lines.');return;}
   state.text = els.textInput.value;
+  if(state.text.includes('\n')&&state.textLayout.arc){delete state.textLayout.arc;toast('Curved lettering is available for one line; switched to straight text.');}
+  syncArcUI();
   state.targetWidth = null; // new words get their natural width first
   clearLetterEdits(); // new text resets per-letter edits
   if (state.source.kind !== 'text') {
@@ -1599,9 +1601,25 @@ els.textInput.addEventListener('input', () => {
 });
 
 for(const id of ['textAlign','lineHeight'])$(id).addEventListener('change',()=>{
-  try{state.textLayout=readTextLayout({align:$('textAlign').value,lineHeight:Number($('lineHeight').value)});state.targetWidth=null;scheduleRebuild(true);}
+  try{state.textLayout=readTextLayout({...state.textLayout,align:$('textAlign').value,lineHeight:Number($('lineHeight').value)});state.targetWidth=null;scheduleRebuild(true);}
   catch(e){toast(e.message);$('textAlign').value=state.textLayout.align;$('lineHeight').value=state.textLayout.lineHeight;}
 });
+
+function syncArcUI(){
+  const disabled=state.text.includes('\n');
+  const angle=state.textLayout.arc||0;
+  $('textArc').disabled=disabled;$('textArc').value=angle;$('textArcValue').textContent=angle+'°';
+  $('arcReset').disabled=disabled||!angle;
+  $('arcHint').textContent=disabled?'Curve is available for a single line of text.':'Drag left for a bowl, right for an arch. Letters rotate along the curve without stretching.';
+}
+$('textArc').addEventListener('input',()=>{
+  if(state.text.includes('\n'))return;
+  const arc=Number($('textArc').value);
+  state.textLayout=readTextLayout({...state.textLayout,arc});
+  state.targetWidth=null;syncArcUI();scheduleRebuild(true);
+});
+$('arcReset').addEventListener('click',()=>{delete state.textLayout.arc;state.targetWidth=null;syncArcUI();scheduleRebuild(true);});
+syncArcUI();
 
 /* --- Step 2 · Size: height, overall width, depth (sliders + typing) --- */
 function setHeight(v) {
@@ -2091,7 +2109,7 @@ async function restoreProject(raw, resetHistory = false) {
     clearTimeout(rebuildTimer);rebuildTimer=null;
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
-    state.textLayout=p.textLayout||{...DEFAULT_TEXT_LAYOUT};$('textAlign').value=state.textLayout.align;$('lineHeight').value=state.textLayout.lineHeight;
+    state.textLayout=p.textLayout||{...DEFAULT_TEXT_LAYOUT};$('textAlign').value=state.textLayout.align;$('lineHeight').value=state.textLayout.lineHeight;syncArcUI();
     state.objects=p.objects||[];state.workplane=p.workplane||{axis:'z',offset:0};objectEditor.deselect();objectEditor.rebuild();
     state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;
     state.letterVis=[]; state.selectedLetter=-1;
