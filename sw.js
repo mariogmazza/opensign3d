@@ -1,6 +1,6 @@
 /* OpenSign3D service worker — cache-first for the app shell and CDN
    libraries, so the studio keeps working offline after the first visit. */
-const CACHE = 'opensign3d-v12-stability';
+const CACHE = 'opensign3d-v13-stability';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,6 +10,8 @@ const APP_SHELL = [
   './js/geometry.js',
   './js/io.js',
   './js/project.js',
+  './js/font-library.js',
+  './fonts/catalog.json',
   './js/workplane.js',
   './js/object-data.js',
   './js/arrangement.js',
@@ -69,6 +71,15 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  const url=new URL(req.url);
+  if(url.hostname==='raw.githubusercontent.com'&&url.pathname.startsWith('/google/fonts/')&&url.pathname.endsWith('.ttf')){
+    event.respondWith((async()=>{
+      const cache=await caches.open('os3d-font-cache-v1'),hit=await cache.match(req);if(hit)return hit;
+      const res=await fetch(req);
+      if(res.ok){try{await cache.put(req,res.clone());const keys=await cache.keys();for(const key of keys.slice(0,Math.max(0,keys.length-24)))await cache.delete(key);}catch{}}
+      return res;
+    })());return;
+  }
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(req, { ignoreSearch: true });
