@@ -129,6 +129,25 @@ try{
  await solid.locator('#undoProject').click();
  await solid.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects.length===2);
  await solidContext.close();
+ // Font library: real bundled outlines, search, local import and reload recovery.
+ const fontContext=await browser.newContext({viewport:{width:1440,height:1000}});
+ const fonts=await fontContext.newPage();fonts.on('pageerror',e=>errors.push(e.message));
+ await fonts.goto(base);await fonts.locator('#startFresh').click();await fonts.locator('#helpStart').click();
+ await fonts.waitForFunction(()=>!document.querySelector('#saveProject').disabled&&document.querySelector('#fontCount').textContent.includes('catalog styles'));
+ await fonts.locator('#fontSearch').fill('Poppins Bold');
+ await fonts.locator('#fontSelect').selectOption('lib:Poppins-Bold.ttf');
+ await fonts.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).font==='lib:Poppins-Bold.ttf');
+ assert.ok((await fonts.locator('#fontPreviewPath').getAttribute('d')).length>10);
+ await fonts.locator('#fontSearch').fill('Bebas Neue');
+ await fonts.locator('#fontSelect').selectOption('gf:ofl/bebasneue/BebasNeue-Regular.ttf');
+ await fonts.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).font==='gf:ofl/bebasneue/BebasNeue-Regular.ttf');
+ await fonts.locator('#customFontFile').setInputFiles('fonts/Poppins-Bold.ttf');
+ await fonts.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).font.startsWith('custom:'));
+ const customID=await fonts.evaluate(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).font);
+ await fonts.reload();await fonts.locator('#resumeDraft').click();
+ await fonts.waitForFunction(id=>document.querySelector('#fontSelect').value===id&&!document.querySelector('#saveProject').disabled,customID);
+ assert.ok((await fonts.locator('#fontPreviewPath').getAttribute('d')).length>10);
+ await fontContext.close();
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');
 }finally{await browser?.close();server.kill();}
