@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
-const load = p => import('data:text/javascript;base64,'+Buffer.from(read(p)).toString('base64'));
+const dataUrl=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js'))))));
 const {readProject,createHistory,captureProject}=await load('js/project.js');
 const {traceMask,rgbaMask}=await load('js/raster.js');
 const sample={format:'opensign3d',version:1,font:'default',text:'OPEN',target:'printer',height:150,depth:60,wall:2.4,baseT:3,faceT:3,tolerance:.3,spacing:0,ledIntensity:.7,targetWidth:null,colors:{shell:'#123456',base:'#000000',face:'#ffffff'},ledColor:'#ffffff',sheet:{w:600,h:400,gap:6},letterEdits:[{scale:100,dx:0,dy:0,solid:false}]};
@@ -29,7 +30,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/object-data.js','js/object-editor.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -72,4 +73,19 @@ test('touch tools have unique controls and accessible mode labels',()=>{
  for(const id of ['panelToggle','workplaneTip','selectionTools','quickScale','quickRotation','snapStep','scaleHandle','rotateHandle'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
  for(const tool of ['move','scale','rotate','orbit'])assert.ok(html.includes('data-worktool="'+tool+'"'));
  assert.ok(read('css/style.css').includes('min-height:44px'));
+});
+
+const {readObjects,newObject,nextPlacement,alignPositions}=await load('js/object-data.js');
+test('object scene validation, placement, alignment and portable projects',()=>{
+ const a=newObject('a','box'),b=newObject('b','cylinder');
+ assert.equal(readObjects([a,b]).length,2);
+ assert.throws(()=>readObjects([a,a]));
+ assert.throws(()=>readObjects([{...a,size:[0,5,5]}]));
+ assert.throws(()=>readObjects([{...a,kind:'mesh',positions:[0,0,0]}]));
+ assert.equal(nextPlacement([{max:[10,0,0]}],[20,10,4])[0],28);
+ const aligned=alignPositions([{id:'a',min:[0,0,0],max:[10,10,10]},{id:'b',min:[20,0,0],max:[30,10,10]}],'x','center');
+ assert.deepEqual(aligned,[{id:'a',delta:10},{id:'b',delta:-10}]);
+ const project=readProject({...sample,objects:[a,b]});
+ assert.deepEqual(project.objects,[a,b]);
+ const h=createHistory();h.push(sample);h.push(project);assert.equal(h.undo().objects,undefined);assert.equal(h.redo().objects.length,2);
 });
