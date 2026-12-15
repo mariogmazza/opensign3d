@@ -1,6 +1,6 @@
 /* OpenSign3D service worker — cache-first for the app shell and CDN
    libraries, so the studio keeps working offline after the first visit. */
-const CACHE = 'opensign3d-v13-stability';
+const CACHE = 'opensign3d-v14-stability';
 const APP_SHELL = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const APP_SHELL = [
   './js/workplane.js',
   './js/object-data.js',
   './js/arrangement.js',
+  './js/construction-plane.js',
   './js/object-editor.js',
   './js/solid-mesh.js',
   './js/solid-worker.js',
