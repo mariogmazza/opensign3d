@@ -421,7 +421,7 @@ export async function buildPackage({ parts, contoursNested, svgW, svgH, bom, nam
   const threeMf = await build3mf(parts, name);
   zip.file(`${slug(name)}.3mf`, threeMf);
   const partsFolder = zip.folder('parts-stl');
-  for (const p of parts) partsFolder.file(`${p.name}.stl`, buildStlBlob(p.geometry));
+  for (const p of parts) partsFolder.file(`${slug(p.name)}-${p.id}.stl`, buildStlBlob(p.geometry));
   zip.file(`${slug(name)}-cut.dxf`, dxfText);
   zip.file(`${slug(name)}-cut.svg`, svgText);
   const bomText =
@@ -429,7 +429,7 @@ export async function buildPackage({ parts, contoursNested, svgW, svgH, bom, nam
 Sign: ${name}
 Overall size: ${bom.widthMm.toFixed(0)} x ${bom.heightMm.toFixed(0)} x ${bom.depthMm.toFixed(0)} mm (W x H x D)
 
-Filament (all printed parts, PLA @ 1.24 g/cm3): ${bom.filamentG.toFixed(0)} g
+Filament (sign components only, PLA @ 1.24 g/cm3; excludes added 3D objects): ${bom.filamentG.toFixed(0)} g
 LED strip (one run per letter outline): ${bom.ledM.toFixed(2)} m of 12V strip (14.4 W/m class)
 12V PSU recommended: ${bom.psuW} W (load + 25% headroom, rounded up)
 
