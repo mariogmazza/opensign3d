@@ -360,3 +360,9 @@ body.panel-closed #designPanel{display:none;}
  .tool-btn{flex:1;}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important;}}
+
+.workplane-handles{position:absolute;inset:0;z-index:4;pointer-events:none;}
+.workplane-handles[hidden]{display:none;}
+.canvas-handle{position:absolute;transform:translate(-50%,-50%);width:44px;height:44px;display:grid;place-items:center;background:var(--card);color:var(--accent);border:2px solid var(--accent);border-radius:14px;font-size:23px;box-shadow:0 3px 10px #0002;pointer-events:auto;touch-action:none;cursor:grab;}
+.canvas-handle:focus-visible{outline:3px solid var(--accent);outline-offset:3px;}
+@media(max-width:900px){.topbar{flex-wrap:nowrap;overflow:hidden;}.topbar-actions{flex:1;min-width:0;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;}.topbar-actions>*{flex:none;}.project-actions{flex-wrap:nowrap;}.brand{flex:none;}.brand h1{font-size:16px;}.mode-toggle{white-space:nowrap;}.workplane-toolbar #panelToggle{margin-left:auto;}}
