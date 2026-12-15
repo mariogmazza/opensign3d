@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -40,7 +40,7 @@
     </label>
     <select id="themeSelect" title="UI theme — also re-skins the 3D viewport">
       <option value="dark">Dark Studio</option>
-      <option value="light">Light Daylight</option>
+      <option value="light" selected>Light Studio</option>
       <option value="blueprint">CAD Blueprint</option>
     </select>
     <div class="project-actions" role="group" aria-label="Editable text project">
@@ -57,7 +57,7 @@
 </header>
 
 <div class="layout">
-  <aside class="panel" aria-label="Design controls">
+  <aside id="designPanel" class="panel" aria-label="Design controls">
     <nav class="studio-nav" aria-label="Design sections">
       <button class="btn small" data-section="design">Design</button>
       <button class="btn small" data-section="layersCard">Letters</button>
@@ -301,9 +301,16 @@
   </aside>
 
   <main class="stage">
+    <div class="workplane-toolbar">
+      <div class="worktools" role="group" aria-label="Editing tools"><button type="button" id="moveLetters" data-worktool="move" class="tool-btn" aria-pressed="true" title="Select and move a letter"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg><span>Move</span></button>
+<button type="button" data-worktool="scale" class="tool-btn" aria-pressed="false" title="Resize a letter"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-7 7M10 21H3v-7M3 21l7-7"/></svg><span>Resize</span></button>
+<button type="button" data-worktool="rotate" class="tool-btn" aria-pressed="false" title="Rotate a letter in the sign plane"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 7M20 4v6h-6"/></svg><span>Rotate</span></button>
+<button type="button" data-worktool="orbit" class="tool-btn" aria-pressed="false" title="Orbit, pinch and pan the camera"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span>View</span></button></div>
+      <label class="snap-control" title="Movement snap in millimetres; rotation snaps to 15 degrees unless off">Snap <select id="snapStep"><option value="0">Off</option><option value="1" selected>1 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select></label>
+      <button type="button" id="panelToggle" class="btn" aria-expanded="true" aria-controls="designPanel">Design controls</button>
+    </div>
     <div class="stage-toolbar">
       <div class="pov-group" role="group" aria-label="Camera point of view">
-        <button type="button" id="moveLetters" class="btn small" aria-pressed="false" title="Switch to front view and drag individual letters">Move letters</button>
         <button type="button" id="fitView" class="btn small" title="Frame the entire sign">Fit</button>
         <button class="btn small" data-pov="iso" title="Camera: three-quarter view">Iso</button>
         <button class="btn small" data-pov="front" title="Camera: straight-on front view">Front</button>
@@ -321,8 +328,24 @@
         <input type="color" id="bgCustom" value="#0b0f17" class="color-proxy" tabindex="-1" aria-hidden="true">
       </div>
     </div>
-    <div id="viewport"></div>
-    <p class="stage-hint">Drag to orbit · scroll or pinch to zoom · right-drag to pan <span id="projectStatus" role="status"></span></p>
+    <div id="viewport"><div id="dragReadout" class="drag-readout" hidden role="status"></div></div>
+    <div id="selectionTools" class="selection-tools" hidden aria-label="Selected letter controls">
+      <div class="selection-title"><span>Selected</span><strong id="selectedName"></strong></div>
+      <label>X (mm)<input id="quickX" type="number" min="-500" max="500" inputmode="decimal" title="Horizontal position"></label>
+      <label>Y (mm)<input id="quickY" type="number" min="-500" max="500" inputmode="decimal" title="Vertical position"></label>
+      <label>Size (%)<input id="quickScale" type="number" min="50" max="200" inputmode="decimal" title="Uniform scale"></label>
+      <label>Angle (°)<input id="quickRotation" type="number" min="-180" max="180" inputmode="decimal" title="Rotation in sign plane"></label>
+      <div class="nudge-controls" role="group" aria-label="Nudge selected letter">
+        <button type="button" class="btn" data-nudge="-1,0" aria-label="Nudge left" title="Move left">←</button>
+        <button type="button" class="btn" data-nudge="0,1" aria-label="Nudge up" title="Move up">↑</button>
+        <button type="button" class="btn" data-nudge="0,-1" aria-label="Nudge down" title="Move down">↓</button>
+        <button type="button" class="btn" data-nudge="1,0" aria-label="Nudge right" title="Move right">→</button>
+      </div>
+      <button type="button" class="btn" id="quickSolid" aria-pressed="false" title="Switch between hollow and solid lettering">Hollow</button>
+      <button type="button" class="btn" id="quickReset" title="Reset selected letter's edits">Reset</button>
+      <div id="widthConstraint" hidden>Width is locked. <button type="button" class="btn" id="quickNatural">Use natural width</button></div>
+    </div>
+    <p class="stage-hint"><span id="workplaneTip" aria-live="polite">Tap a letter to select it. Drag a letter to move it, or empty space to orbit.</span> <span id="projectStatus" role="status"></span></p>
   </main>
 </div>
 
@@ -335,6 +358,7 @@
       <li><strong>Choose how it's made</strong> — Step 3. 3D Printer for channel letters, Laser / CNC for flat sheet cutouts, Hybrid for both.</li>
       <li><strong>Pick colours &amp; the LED glow</strong> — Step 4. Shell, back base and face colours.</li>
       <li><strong>Check the preview &amp; export</strong> — Step 5. The export preview shows exactly what the file contains, then hit Export.</li>
+      <li><strong>Use the workplane toolbar</strong> — Move, Resize, Rotate or View. Tap a letter for exact dimensions and position. Use View for two-finger pan and pinch zoom.</li>
       <li><strong>Fine-tune single letters</strong> — Layers &amp; Letters: resize, nudge or make one letter solid, peek inside with Cut view, and check the Slice preview before you print.</li>
     </ol>
     <p class="hint">Tip: drag in the 3D view to orbit. In Layers &amp; Letters you can select any letter to resize it, move it, or make it solid, and Slice preview shows the print layers before you export. The Expert switch (top right) unlocks wall thickness, tolerances and per-part exports. Open this guide any time with the ? Help button.</p>
