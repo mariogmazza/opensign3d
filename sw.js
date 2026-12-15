@@ -30,7 +30,25 @@ const APP_SHELL = [
   './fonts/LilitaOne-Regular.ttf',
   './fonts/LuckiestGuy-Regular.ttf',
   './fonts/PassionOne-Black.ttf',
-  './fonts/Righteous-Regular.ttf'
+  './fonts/Righteous-Regular.ttf',
+  './fonts/Poppins-Bold.ttf',
+  './fonts/licenses/poppins-OFL.txt',
+  './fonts/BebasNeue-Regular.ttf',
+  './fonts/licenses/bebasneue-OFL.txt',
+  './fonts/Pacifico-Regular.ttf',
+  './fonts/licenses/pacifico-OFL.txt',
+  './fonts/Audiowide-Regular.ttf',
+  './fonts/licenses/audiowide-OFL.txt',
+  './fonts/AbrilFatface-Regular.ttf',
+  './fonts/licenses/abrilfatface-OFL.txt',
+  './fonts/BlackOpsOne-Regular.ttf',
+  './fonts/licenses/blackopsone-OFL.txt',
+  './fonts/Barlow-Black.ttf',
+  './fonts/licenses/barlow-OFL.txt',
+  './fonts/GreatVibes-Regular.ttf',
+  './fonts/licenses/greatvibes-OFL.txt',
+  './fonts/DMSerifDisplay-Regular.ttf',
+  './fonts/licenses/dmserifdisplay-OFL.txt'
 ];
 const CDN_ASSETS = [
   'https://unpkg.com/manifold-3d@3.5.4/manifold.js',
