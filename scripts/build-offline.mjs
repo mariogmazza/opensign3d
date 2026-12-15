@@ -7,7 +7,8 @@ const packages={
  'three@0.160.0':'three',
  'opentype.js@1.3.4':'opentype.js',
  'jszip@3.10.1':'jszip',
- 'occt-import-js@0.0.23':'occt-import-js'
+ 'occt-import-js@0.0.23':'occt-import-js',
+ 'manifold-3d@3.5.4':'manifold-3d'
 };
 for(const name of Object.values(packages)){
  if(!existsSync(join(root,'node_modules',name)))throw Error('Missing dependency '+name+' — run npm install first.');
@@ -18,7 +19,8 @@ const vendorFiles={
  three:['build/three.module.js','examples/jsm/controls/OrbitControls.js','examples/jsm/controls/TransformControls.js','examples/jsm/loaders/FontLoader.js','examples/jsm/loaders/STLLoader.js','examples/jsm/loaders/SVGLoader.js','examples/jsm/loaders/OBJLoader.js','examples/jsm/loaders/PLYLoader.js','examples/jsm/exporters/STLExporter.js','examples/jsm/utils/BufferGeometryUtils.js','examples/fonts/helvetiker_bold.typeface.json'],
  'opentype.js':['dist/opentype.min.js'],
  jszip:['dist/jszip.min.js'],
- 'occt-import-js':['dist/occt-import-js.js','dist/occt-import-js.wasm']
+ 'occt-import-js':['dist/occt-import-js.js','dist/occt-import-js.wasm'],
+ 'manifold-3d':['manifold.js','manifold.wasm']
 };
 for(const [name,files] of Object.entries(vendorFiles)){
  const source=join(root,'node_modules',name);
@@ -29,9 +31,10 @@ for(const [name,files] of Object.entries(vendorFiles)){
   cpSync(join(source,file),target);
  }
 }
-for(const file of ['index.html','js/app.js','js/io.js','sw.js']){
+for(const file of ['index.html','js/app.js','js/io.js','js/solid-worker.js','sw.js']){
  const path=join(dist,file);let text=readFileSync(path,'utf8');
  for(const [version,name] of Object.entries(packages))text=text.replaceAll('https://unpkg.com/'+version+'/','./vendor/'+name+'/');
+ if(file==='js/solid-worker.js')text=text.replace('./vendor/manifold-3d/','../vendor/manifold-3d/');
  if(file==='sw.js'){
   text=text.replace(/opensign3d-v\d+(?:-stability)?/,v=>v+'-offline');
   text=text.replace('const CDN_ASSETS = [',"const CDN_ASSETS = [\n  './vendor/occt-import-js/dist/occt-import-js.js',\n  './vendor/occt-import-js/dist/occt-import-js.wasm',");
