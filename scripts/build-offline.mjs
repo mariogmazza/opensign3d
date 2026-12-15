@@ -1,0 +1,44 @@
+import { cpSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const dist=resolve(root,'dist');
+const packages={
+ 'three@0.160.0':'three',
+ 'opentype.js@1.3.4':'opentype.js',
+ 'jszip@3.10.1':'jszip',
+ 'occt-import-js@0.0.23':'occt-import-js'
+};
+for(const name of Object.values(packages)){
+ if(!existsSync(join(root,'node_modules',name)))throw Error('Missing dependency '+name+' — run npm install first.');
+}
+rmSync(dist,{recursive:true,force:true});mkdirSync(dist,{recursive:true});
+for(const path of ['index.html','css','js','sw.js','manifest.webmanifest','fonts','icons','LICENSE','FONTS.md'])cpSync(join(root,path),join(dist,path),{recursive:true});
+const vendorFiles={
+ three:['build/three.module.js','examples/jsm/controls/OrbitControls.js','examples/jsm/loaders/FontLoader.js','examples/jsm/loaders/STLLoader.js','examples/jsm/loaders/SVGLoader.js','examples/jsm/loaders/OBJLoader.js','examples/jsm/loaders/PLYLoader.js','examples/jsm/exporters/STLExporter.js','examples/jsm/utils/BufferGeometryUtils.js','examples/fonts/helvetiker_bold.typeface.json'],
+ 'opentype.js':['dist/opentype.min.js'],
+ jszip:['dist/jszip.min.js'],
+ 'occt-import-js':['dist/occt-import-js.js','dist/occt-import-js.wasm']
+};
+for(const [name,files] of Object.entries(vendorFiles)){
+ const source=join(root,'node_modules',name);
+ const licenses=readdirSync(source).filter(n=>/^(licen[sc]e|copying|notice)(\.|$)/i.test(n));
+ for(const file of [...files,...licenses]){
+  const target=join(dist,'vendor',name,file);
+  mkdirSync(resolve(target,'..'),{recursive:true});
+  cpSync(join(source,file),target);
+ }
+}
+for(const file of ['index.html','js/app.js','js/io.js','sw.js']){
+ const path=join(dist,file);let text=readFileSync(path,'utf8');
+ for(const [version,name] of Object.entries(packages))text=text.replaceAll('https://unpkg.com/'+version+'/','./vendor/'+name+'/');
+ if(file==='sw.js'){
+  text=text.replace('opensign3d-v7','opensign3d-v7-offline');
+  text=text.replace('const CDN_ASSETS = [',"const CDN_ASSETS = [\n  './vendor/occt-import-js/dist/occt-import-js.js',\n  './vendor/occt-import-js/dist/occt-import-js.wasm',");
+  text=text.replace('await Promise.allSettled(CDN_ASSETS.map(url => cache.add(url)));','await cache.addAll(CDN_ASSETS);');
+ }
+ if(file==='js/app.js')text=text.replace('Loading STEP kernel (first time needs network)…','Loading local STEP kernel…').replace('Could not load the bundled font from CDN.','Could not load the bundled font.');
+ if(file==='js/io.js')text=text.replace('Could not load occt-import-js from CDN.','Could not load the local STEP kernel.');
+ writeFileSync(path,text);
+}
+console.log('Standalone PWA built in dist/ — serve this directory over HTTPS or localhost.');

@@ -7,9 +7,11 @@ import {
   buildParts, estimateBom, nestContours, contourLength, mergeGeometryList
 } from './geometry.js';
 import {
-  download, slug, importSvg, importDxf, importStl, import3mf, importStep,
+  download, slug, importSvg, importDxf, importStl, import3mf, importStep, importObj, importPly, importRaster, validateMesh,
   build3mf, buildStlBlob, buildDxf, buildSvg, buildStep, buildPackage
 } from './io.js';
+
+import { PROJECT_KEY, readProject, captureProject, createHistory } from './project.js';
 
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
@@ -258,10 +260,15 @@ function currentParams() {
 }
 
 function clearGroup() {
-  for (const key of Object.keys(partMeshes)) {
-    signGroup.remove(partMeshes[key]);
-    delete partMeshes[key];
+  const geometries=new Set(),materials=new Set();
+  for(const mesh of Object.values(partMeshes)){
+    geometries.add(mesh.geometry);materials.add(mesh.material);signGroup.remove(mesh);
   }
+  for(const key of Object.keys(partMeshes))delete partMeshes[key];
+  for(const g of Object.values(state.design?.geometries||{}))if(g)geometries.add(g);
+  const keep=new Set(state.source.kind==='mesh'?state.importedGeos:[]);
+  for(const g of geometries)if(g&&!keep.has(g))g.dispose();
+  for(const m of materials)if(m)m.dispose();
 }
 
 function addPartMesh(key, geometry, material) {
@@ -341,14 +348,14 @@ function applyLetterEdit(shapes, e) {
   });
 }
 
-function rebuild() {
+function rebuildGeometry() {
   clearGroup();
   state.design = null;
   state.nesting = null;
   state.signMats = [];
   state.faceMat = null;
-  if (selHelper) { signGroup.remove(selHelper); selHelper = null; }
-  if (selFill) { signGroup.remove(selFill); selFill = null; }
+  if (selHelper) { signGroup.remove(selHelper); selHelper.geometry.dispose(); selHelper.material.dispose(); selHelper = null; }
+  if (selFill) { signGroup.remove(selFill); selFill.geometry.dispose(); selFill.material.dispose(); selFill = null; }
 
   if (state.source.kind === 'mesh' && state.importedGeos) {
     state.naturalWidth = null;
@@ -604,18 +611,73 @@ function selectLetter(i) {
 
 const raycaster = new THREE.Raycaster();
 const ndcPointer = new THREE.Vector2();
-let downX = 0, downY = 0;
-renderer.domElement.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
-renderer.domElement.addEventListener('pointerup', e => {
-  if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return; // it was a drag/orbit
-  const r = renderer.domElement.getBoundingClientRect();
-  ndcPointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(ndcPointer, camera);
-  const hits = raycaster.intersectObjects(
-    signGroup.children.filter(m => m.visible && m.userData && m.userData.letter !== undefined), false);
-  selectLetter(hits.length ? hits[0].object.userData.letter : -1);
+let downX=0,downY=0,drag=null;
+const canvas=renderer.domElement;
+function rayAt(e){
+  const r=canvas.getBoundingClientRect();
+  if(!r.width||!r.height)return false;
+  ndcPointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);
+  raycaster.setFromCamera(ndcPointer,camera);
+  return true;
+}
+function pickedLetter(e){
+  if(!rayAt(e)||!signGroup.visible)return -1;
+  const hits=raycaster.intersectObjects(signGroup.children.filter(m=>m.visible&&m.userData.letter!==undefined),false);
+  return hits.length?hits[0].object.userData.letter:-1;
+}
+const dragButton=$('moveLetters');
+dragButton.addEventListener('click',()=>{
+  const on=dragButton.getAttribute('aria-pressed')!=='true';
+  dragButton.setAttribute('aria-pressed',String(on));
+  canvas.classList.toggle('move-letters',on);
+  if(on)setPov('front');
 });
-
+function dragPoint(e,plane){
+  return rayAt(e)?raycaster.ray.intersectPlane(plane,new THREE.Vector3()):null;
+}
+canvas.addEventListener('pointerdown',e=>{
+  downX=e.clientX;downY=e.clientY;
+  if(e.button!==0||!e.isPrimary||dragButton.getAttribute('aria-pressed')!=='true')return;
+  if(state.target==='laser'||state.source.kind==='mesh'||state.targetWidth!==null){toast('Move letters requires a 3D outline design at natural width.');return;}
+  const i=pickedLetter(e);if(i<0)return;
+  const edit=state.letterEdits[i];if(!edit)return;
+  const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0);
+  const start=dragPoint(e,plane);if(!start)return;
+  selectLetter(i);
+  drag={id:e.pointerId,i,plane,start,dx:edit.dx,dy:edit.dy,mx:0,my:0};
+  controls.enabled=false;
+  canvas.setPointerCapture(e.pointerId);
+  e.preventDefault();e.stopImmediatePropagation();
+},true);
+canvas.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const p=dragPoint(e,drag.plane);if(!p)return;
+  drag.mx=Math.max(-500-drag.dx,Math.min(500-drag.dx,Math.round(p.x-drag.start.x)));
+  drag.my=Math.max(-500-drag.dy,Math.min(500-drag.dy,Math.round(p.y-drag.start.y)));
+  for(const mesh of Object.values(partMeshes))if(mesh.userData.letter===drag.i){mesh.position.x=drag.mx;mesh.position.y=drag.my;}
+  if(selHelper){selHelper.position.x=drag.mx;selHelper.position.y=drag.my;}
+  if(selFill){selFill.position.x+=drag.mx-(drag.lastX||0);selFill.position.y+=drag.my-(drag.lastY||0);}
+  drag.lastX=drag.mx;drag.lastY=drag.my;
+  e.preventDefault();e.stopImmediatePropagation();
+},true);
+function finishDrag(e,commit){
+  if(!drag||e.pointerId!==drag.id)return false;
+  const d=drag;drag=null;controls.enabled=true;
+  if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+  if(commit&&state.letterEdits[d.i]){
+    state.letterEdits[d.i].dx=d.dx+d.mx;
+    state.letterEdits[d.i].dy=d.dy+d.my;
+  }
+  clearTimeout(rebuildTimer);rebuild();
+  return true;
+}
+canvas.addEventListener('pointerup',e=>{
+  if(finishDrag(e,true)){e.preventDefault();e.stopImmediatePropagation();return;}
+  if(e.button!==0||!e.isPrimary||Math.hypot(e.clientX-downX,e.clientY-downY)>6)return;
+  selectLetter(pickedLetter(e));
+},true);
+canvas.addEventListener('pointercancel',e=>finishDrag(e,false),true);
+canvas.addEventListener('lostpointercapture',e=>finishDrag(e,false));
 /* ------------------------------------------------------------------ */
 /* Layers panel + per-letter editor                                    */
 /* ------------------------------------------------------------------ */
@@ -931,9 +993,27 @@ function updateBom(bom) {
 
 /* Design-derived UI that must track every rebuild: the export preview
    panel and the width controls (natural width changes with the design). */
+function updatePrintCheck(){
+  const output=$('printCheck');
+  if(state.target==='laser'){output.textContent='Print checks are for 3D fabrication.';return;}
+  if(!state.design){output.textContent='No editable outline design to inspect.';return;}
+  const x=Number($('bedX').value),y=Number($('bedY').value),z=Number($('bedZ').value);
+  if(![x,y,z].every(v=>Number.isFinite(v)&&v>0)){output.textContent='Enter positive printer dimensions.';return;}
+  let oversize=0;
+  for(const letter of state.design.letters)for(const geo of Object.values(letter.geometries)){
+    if(!geo?.boundingBox)continue;
+    const s=new THREE.Vector3();geo.boundingBox.getSize(s);
+    if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;
+  }
+  const warnings=state.design.letters.reduce((n,d)=>n+(d.warnings?.length||0),0);
+  output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry fallback(s): inspect hollowing and fit.':'No contour fallback reported.')+' This is advisory, not a watertightness or slicer check.';
+}
+for(const id of ['bedX','bedY','bedZ'])$(id).addEventListener('input',updatePrintCheck);
+
 function refreshMeta() {
   updateExportPreview();
   syncWidthUI();
+  updatePrintCheck();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1073,7 +1153,7 @@ function updateExportButton() {
 
 const FORMAT_WHAT = {
   '3mf': 'You get: one 3MF file with the shell, back base and diffuser as separate parts, with your colours saved in the file.',
-  stl: 'You get: one STL per visible part — geometry only, no colours (STL cannot store them).',
+  stl: 'You get: one STL per fabrication part — geometry only, no colours (STL cannot store them).',
   step: 'You get: one STEP file with the three parts as a faceted solid (experimental).',
   zip: 'You get: a ZIP with the 3MF model, per-part STLs, DXF + SVG cut files and a BOM text file.'
 };
@@ -1124,13 +1204,25 @@ function updateExportPreview() {
 }
 
 async function doExport() {
+  clearTimeout(rebuildTimer);
+  rebuild();
   const format = els.exportFormat.value;
   const name = state.text.trim() || 'sign';
   try {
     if (state.source.kind === 'mesh') {
       if (!state.importedGeos) { toast('Nothing to export yet.'); return; }
       if (format === 'stl') {
-        download(buildStlBlob(state.importedGeos[0]), `${slug(name)}-imported.stl`);
+        const triangles=state.importedGeos.map(g=>{
+          const src=g.index?g.toNonIndexed():g;
+          const out=new THREE.BufferGeometry();
+          out.setAttribute('position',src.getAttribute('position').clone());
+          if(src!==g)src.dispose();
+          return out;
+        });
+        const merged=mergeGeometryList(triangles);
+        download(buildStlBlob(merged), `${slug(name)}-imported.stl`);
+        if(!triangles.includes(merged))merged.dispose();
+        triangles.forEach(g=>g.dispose());
       } else if (format === '3mf') {
         const parts = state.importedGeos.map((g, i) => ({ id: 'm' + i, name: 'Imported_' + (i + 1), geometry: g, colorHex: state.colors.shell }));
         download(await build3mf(parts, name), `${slug(name)}.3mf`);
@@ -1146,9 +1238,7 @@ async function doExport() {
     if (format === '3mf') {
       download(await build3mf(parts, name), `${slug(name)}.3mf`);
     } else if (format === 'stl') {
-      const visible = parts.filter(p => state.visible[p.id] && targetShowsPart(p.id));
-      const use = visible.length ? visible : parts;
-      for (const p of use) download(buildStlBlob(p.geometry), `${slug(name)}-${p.name}.stl`);
+      for (const p of parts) download(buildStlBlob(p.geometry), `${slug(name)}-${p.name}.stl`);
       toast('STL exported (geometry only — colours are not stored in STL).');
     } else if (format === 'dxf') {
       const { list } = cutContours();
@@ -1200,38 +1290,31 @@ function normalizeShapesToHeight(shapes, targetH) {
 
 async function handleFile(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (file.size > 50 * 1024 * 1024) { toast('File exceeds the 50 MB import limit.'); return; }
   try {
     if (['ttf', 'otf', 'woff'].includes(ext)) {
       addUploadedFont(file.name, await file.arrayBuffer());
       return;
     }
-    if (ext === 'svg') {
-      const shapes = importSvg(await file.text(), els.svgImportHost);
-      state.source = { kind: 'shapes' };
-      state.shapes = normalizeShapesToHeight(shapes, state.height);
-      els.sourceLabel.textContent = `Source: ${file.name} (SVG artwork)`;
-    } else if (ext === 'dxf') {
-      const shapes = importDxf(await file.text());
-      state.source = { kind: 'shapes' };
-      state.shapes = normalizeShapesToHeight(shapes, state.height);
-      els.sourceLabel.textContent = `Source: ${file.name} (DXF artwork)`;
-    } else if (ext === 'stl') {
-      state.source = { kind: 'mesh' };
-      state.importedGeos = [importStl(await file.arrayBuffer())];
-      els.sourceLabel.textContent = `Source: ${file.name} (STL mesh)`;
-    } else if (ext === '3mf') {
-      state.source = { kind: 'mesh' };
-      state.importedGeos = await import3mf(await file.arrayBuffer());
-      els.sourceLabel.textContent = `Source: ${file.name} (3MF mesh)`;
-    } else if (ext === 'step' || ext === 'stp') {
-      toast('Loading STEP kernel (first time needs network)…', 5000);
-      state.source = { kind: 'mesh' };
-      state.importedGeos = await importStep(await file.arrayBuffer());
-      els.sourceLabel.textContent = `Source: ${file.name} (STEP mesh)`;
-    } else {
-      toast('Unsupported file type: .' + ext);
-      return;
-    }
+    let shapes=null, geos=null;
+    if(ext==='svg')shapes=normalizeShapesToHeight(importSvg(await file.text()),state.height);
+    else if(ext==='dxf')shapes=normalizeShapesToHeight(importDxf(await file.text()),state.height);
+    else if(['png','jpg','jpeg','webp'].includes(ext))shapes=normalizeShapesToHeight(await importRaster(file,$('rasterForeground').value,Number($('rasterThreshold').value)),state.height);
+    else if(ext==='stl')geos=[importStl(await file.arrayBuffer())];
+    else if(ext==='obj')geos=importObj(await file.text());
+    else if(ext==='ply')geos=[importPly(await file.arrayBuffer())];
+    else if(ext==='3mf')geos=await import3mf(await file.arrayBuffer());
+    else if(ext==='step'||ext==='stp'){
+      toast('Loading STEP kernel (first time needs network)…',5000);
+      geos=(await importStep(await file.arrayBuffer())).map(validateMesh);
+    }else{toast('Unsupported file type: .'+ext);return;}
+    if(shapes&&!shapes.length)throw Error('No usable outlines.');
+    if(geos&&!geos.length)throw Error('No usable meshes.');
+    clearTimeout(rebuildTimer);
+    state.source={kind:shapes?'shapes':'mesh'};
+    state.shapes=shapes;state.importedGeos=geos;
+    if(geos&&state.target==='laser')setTarget('printer');
+    els.sourceLabel.textContent='Source: '+file.name+' ('+ext.toUpperCase()+')';
     state.targetWidth = null;
     clearLetterEdits(); // imported artwork resets per-letter edits
     refitOnRebuild = true;
@@ -1448,6 +1531,7 @@ function setTarget(t) {
   flashCard(els[TARGET_INFO[t].flash]);
   flashCard(els.exportCard);
   flashCard(els.targetBanner);
+  recordProject();
 }
 // Scoped to the Step 3 selector group: the letter editor's Hollow /
 // Solid buttons reuse the .target-btn styling but are NOT targets.
@@ -1470,6 +1554,7 @@ for (const id of ['sheetW', 'sheetH', 'sheetGap']) {
     state.sheet = { w: +els.sheetW.value || 600, h: +els.sheetH.value || 400, gap: +els.sheetGap.value || 0 };
     updateNesting();
     updateBom(state.lastBom);
+    recordProject();
   });
 }
 
@@ -1666,6 +1751,11 @@ els.installBtn.addEventListener('click', async () => {
 
 /* Service worker */
 if ('serviceWorker' in navigator) {
+  let existingController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(existingController)toast('App update installed. Save your work, then reload to use the new version.',8000);
+    existingController=true;
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
   });
@@ -1690,11 +1780,91 @@ $('fitView').addEventListener('click', frameCamera);
 const viewportObserver = new ResizeObserver(resize);
 viewportObserver.observe(els.viewport);
 
+/* Editable text projects and local recovery. Imported assets are not embedded. */
+const history = createHistory();
+let projectReady = false, restoringProject = false;
+function currentProject() {
+  try { return captureProject(state, els.fontSelect.value); } catch { return null; }
+}
+function syncProjectUI() {
+  const p = currentProject();
+  $('saveProject').disabled = !p || restoringProject;
+  $('undoProject').disabled = !p || restoringProject || !history.canUndo;
+  $('redoProject').disabled = !p || restoringProject || !history.canRedo;
+  $('projectStatus').textContent = p ? 'Editable text project' : 'Imported artwork / custom font — project saving unavailable';
+}
+function recordProject() {
+  if (!projectReady || restoringProject) return;
+  const p = currentProject();
+  if (p) {
+    history.push(p);
+    try { localStorage.setItem(PROJECT_KEY, JSON.stringify(p)); } catch { /* storage unavailable */ }
+  } else history.reset();
+  syncProjectUI();
+}
+function rebuild() {
+  rebuildGeometry();
+  recordProject();
+}
+async function restoreProject(raw, resetHistory = false) {
+  const p = readProject(raw);
+  restoringProject = true;
+  syncProjectUI();
+  try {
+    await ensureLibFont(p.font);
+    if (!fontAdapters.has(p.font)) throw Error('Project font unavailable.');
+    clearTimeout(rebuildTimer);
+    const {format,version,font,target,...settings} = p;
+    Object.assign(state,settings);
+    state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;
+    state.letterVis=[]; state.selectedLetter=-1;
+    els.fontSelect.value=font; els.textInput.value=p.text;
+    els.sourceLabel.textContent='Source: typed text';
+    for (const [key,range,num,out] of [['height','heightRange','heightNum','heightOut'],['depth','depthRange','depthNum','depthOut'],['wall','wallRange',null,'wallOut'],['baseT','baseRange',null,'baseOut'],['faceT','faceRange',null,'faceOut'],['tolerance','tolRange',null,'tolOut'],['spacing','spacingRange',null,'spacingOut']]) {
+      els[range].value=p[key]; if(num) els[num].value=p[key]; els[out].textContent=p[key]+' mm';
+    }
+    document.querySelectorAll('.preset-btn').forEach(b=>b.classList.toggle('active',+b.dataset.height===p.height));
+    for(const [part,id] of [['shell','colorShell'],['base','colorBase'],['face','colorFace']]) els[id].value=p.colors[part];
+    els.ledColor.value=p.ledColor; els.ledRange.value=p.ledIntensity; els.ledOut.textContent=Math.round(p.ledIntensity*100)+'%';
+    els.sheetW.value=p.sheet.w; els.sheetH.value=p.sheet.h; els.sheetGap.value=p.sheet.gap;
+    syncAllColorTriggers(); setTarget(target); refitOnRebuild=true; rebuild();
+    if(resetHistory) history.reset();
+  } finally { restoringProject=false; recordProject(); syncProjectUI(); }
+}
+$('saveProject').addEventListener('click',()=>{
+  const p=currentProject(); if(!p)return;
+  download(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}),slug(p.text)+'.os3d');
+});
+$('openProject').addEventListener('click',()=>$('projectFile').click());
+$('projectFile').addEventListener('change',async e=>{
+  const file=e.target.files[0]; e.target.value=''; if(!file)return;
+  if(file.size>1024*1024){toast('Project file is too large.');return;}
+  try {await restoreProject(JSON.parse(await file.text()),true);toast('Project opened.');} catch(err){toast('Project not opened: '+err.message);}
+});
+async function stepHistory(direction) {
+  if(restoringProject || !currentProject())return;
+  recordProject(); const p=history[direction](); if(!p)return;
+  try {await restoreProject(p);} catch(err){toast('History restore failed: '+err.message);}
+}
+$('undoProject').addEventListener('click',()=>stepHistory('undo'));
+$('redoProject').addEventListener('click',()=>stepHistory('redo'));
+document.addEventListener('keydown',e=>{
+  if(e.target.closest?.('input,textarea,select,[contenteditable]') || !(e.ctrlKey||e.metaKey) || e.altKey)return;
+  if(e.key.toLowerCase()==='z'){e.preventDefault();stepHistory(e.shiftKey?'redo':'undo');}
+  else if(e.key.toLowerCase()==='y'){e.preventDefault();stepHistory('redo');}
+});
 /* Boot */
 resize();
 updateFormatWarning();
 updateExportButton();
 updateExportPreview();
 syncAllColorTriggers();
-loadDefaultFont();
+(async ()=>{
+  let draft=null;
+  try { const raw=localStorage.getItem(PROJECT_KEY); if(raw)draft=readProject(JSON.parse(raw)); } catch {}
+  await loadDefaultFont();
+  projectReady=true;
+  if(draft){try{await restoreProject(draft,true);toast('Previous text design restored.');}catch(err){toast('Draft not restored: '+err.message);}}
+  recordProject();
+})();
 animate();

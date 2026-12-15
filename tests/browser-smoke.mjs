@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1','--directory','dist'],{stdio:'ignore'});
+const base='http://127.0.0.1:8765';
+let browser;
+try{
+ for(let i=0;i<50;i++){try{if((await fetch(base)).ok)break;}catch{}await new Promise(r=>setTimeout(r,200));}
+ browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const context=await browser.newContext({acceptDownloads:true,viewport:{width:1440,height:1000}});
+ const page=await context.newPage();const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(base);
+ await page.locator('#helpStart').click();
+ await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ await page.locator('#textInput').fill('MAKER');
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).text==='MAKER');
+ await page.locator('#undoProject').click();
+ await page.waitForFunction(()=>document.querySelector('#textInput').value==='OPEN');
+ await page.locator('#redoProject').click();
+ await page.waitForFunction(()=>document.querySelector('#textInput').value==='MAKER');
+ const project=page.waitForEvent('download');await page.locator('#saveProject').click();
+ const projectFile=await project;assert.match(projectFile.suggestedFilename(),/\.os3d$/);
+ const saved=JSON.parse(await readFile(await projectFile.path(),'utf8'));assert.equal(saved.text,'MAKER');
+ await page.locator('#exportFormat').selectOption('3mf');
+ const out=page.waitForEvent('download');await page.locator('#exportBtn').click();
+ const model=await out;assert.match(model.suggestedFilename(),/\.3mf$/);
+ const bytes=await readFile(await model.path());assert.equal(bytes.subarray(0,2).toString(),'PK');
+ await page.evaluate(()=>navigator.serviceWorker.ready);
+ await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,{},{timeout:60000});
+ await context.setOffline(true);
+ await page.reload();await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ assert.equal(await page.locator('#textInput').inputValue(),'MAKER');
+ await context.setOffline(false);
+ await page.locator('#fileInput').setInputFiles({name:'logo.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M0 0 H100 V100 H0 Z M25 25 V75 H75 V25 Z" fill-rule="evenodd"/></svg>')});
+ await page.waitForFunction(()=>document.querySelector('#sourceLabel').textContent.includes('logo.svg'));
+ await page.locator('#fileInput').setInputFiles({name:'triangle.obj',mimeType:'text/plain',buffer:Buffer.from('v 0 0 0\nv 10 0 0\nv 0 10 0\nf 1 2 3\n')});
+ await page.waitForFunction(()=>document.querySelector('#sourceLabel').textContent.includes('triangle.obj'));
+ assert.deepEqual(errors,[]);
+ console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');
+}finally{await browser?.close();server.kill();}

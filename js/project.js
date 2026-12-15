@@ -1,0 +1,43 @@
+// Versioned portable text projects. No executable content or external URLs.
+export const PROJECT_KEY = 'opensign3d-text-draft-v1';
+const ranges = {height:[20,1000], depth:[5,500], wall:[1.2,6], baseT:[1,10], faceT:[1,8], tolerance:[0,0.6], spacing:[-5,40], ledIntensity:[0,1]};
+const fonts = ['default', ...['Anton-Regular.ttf','ArchivoBlack-Regular.ttf','Bungee-Regular.ttf','AlfaSlabOne-Regular.ttf','LilitaOne-Regular.ttf','LuckiestGuy-Regular.ttf','PassionOne-Black.ttf','Righteous-Regular.ttf'].map(f=>'lib:'+f)];
+const finite = (v,min,max) => typeof v === 'number' && Number.isFinite(v) && v>=min && v<=max;
+const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+export function readProject(p) {
+  if (!p || p.format !== 'opensign3d' || p.version !== 1 || typeof p.text !== 'string' || p.text.length > 24 || !fonts.includes(p.font) || !['printer','laser','hybrid'].includes(p.target)) throw Error('Invalid or unsupported OpenSign3D text project.');
+  const out = {format:p.format,version:1,text:p.text,font:p.font,target:p.target};
+  for (const [key,[min,max]] of Object.entries(ranges)) {
+    if (!finite(p[key],min,max)) throw Error('Invalid project setting: '+key);
+    out[key]=p[key];
+  }
+  if (p.targetWidth !== null && !finite(p.targetWidth,10,100000)) throw Error('Invalid sign width.');
+  out.targetWidth=p.targetWidth;
+  if (!p.colors || !['shell','base','face'].every(k=>hex(p.colors[k])) || !hex(p.ledColor)) throw Error('Invalid project colours.');
+  out.colors={shell:p.colors.shell,base:p.colors.base,face:p.colors.face}; out.ledColor=p.ledColor;
+  if (!p.sheet || !finite(p.sheet.w,50,100000) || !finite(p.sheet.h,50,100000) || !finite(p.sheet.gap,0,10000)) throw Error('Invalid sheet dimensions.');
+  out.sheet={w:p.sheet.w,h:p.sheet.h,gap:p.sheet.gap};
+  if (!Array.isArray(p.letterEdits) || p.letterEdits.length>24) throw Error('Invalid letter edits.');
+  out.letterEdits=p.letterEdits.map(e=>{
+    if (!e || !finite(e.scale,50,200) || !finite(e.dx,-500,500) || !finite(e.dy,-500,500) || typeof e.solid!=='boolean') throw Error('Invalid letter edit.');
+    return {scale:e.scale,dx:e.dx,dy:e.dy,solid:e.solid};
+  });
+  return out;
+}
+export function captureProject(state,font) {
+  if(state.source.kind!=='text' || !fonts.includes(font)) return null;
+  const p={format:'opensign3d',version:1,font,text:state.text,target:state.target,targetWidth:state.targetWidth,colors:state.colors,ledColor:state.ledColor,sheet:state.sheet,letterEdits:state.letterEdits};
+  for(const key of Object.keys(ranges)) p[key]=state[key];
+  return readProject(p);
+}
+export function createHistory(limit=40) {
+  let entries=[],cursor=-1;
+  return {
+    push(p) {const next=JSON.stringify(p); if(entries[cursor]===next)return; entries=entries.slice(0,cursor+1); entries.push(next); if(entries.length>limit) entries.shift(); cursor=entries.length-1;},
+    reset(){entries=[];cursor=-1;},
+    get canUndo(){return cursor>0;},
+    get canRedo(){return cursor>=0 && cursor<entries.length-1;},
+    undo(){return cursor>0?JSON.parse(entries[--cursor]):null;},
+    redo(){return cursor<entries.length-1?JSON.parse(entries[++cursor]):null;}
+  };
+}

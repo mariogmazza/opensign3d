@@ -1,6 +1,6 @@
 /* OpenSign3D service worker — cache-first for the app shell and CDN
    libraries, so the studio keeps working offline after the first visit. */
-const CACHE = 'opensign3d-v6';
+const CACHE = 'opensign3d-v7';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,8 +8,12 @@ const APP_SHELL = [
   './js/app.js',
   './js/geometry.js',
   './js/io.js',
+  './js/project.js',
+  './js/raster.js',
   './manifest.webmanifest',
   './icons/icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
   './fonts/Anton-Regular.ttf',
   './fonts/ArchivoBlack-Regular.ttf',
   './fonts/Bungee-Regular.ttf',
@@ -24,6 +28,9 @@ const CDN_ASSETS = [
   'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/loaders/FontLoader.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/loaders/STLLoader.js',
+  'https://unpkg.com/three@0.160.0/examples/jsm/loaders/SVGLoader.js',
+  'https://unpkg.com/three@0.160.0/examples/jsm/loaders/OBJLoader.js',
+  'https://unpkg.com/three@0.160.0/examples/jsm/loaders/PLYLoader.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/exporters/STLExporter.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js',
   'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json',

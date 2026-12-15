@@ -43,6 +43,13 @@
       <option value="light">Light Daylight</option>
       <option value="blueprint">CAD Blueprint</option>
     </select>
+    <div class="project-actions" role="group" aria-label="Editable text project">
+      <button type="button" id="undoProject" class="btn small" disabled title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="redoProject" class="btn small" disabled title="Redo (Ctrl+Shift+Z)">Redo</button>
+      <button type="button" id="saveProject" class="btn small" disabled>Save project</button>
+      <button type="button" id="openProject" class="btn small">Open project</button>
+      <input type="file" id="projectFile" accept=".os3d,.json" hidden>
+    </div>
     <button type="button" id="quickExport" class="btn accent">Export…</button>
     <button id="helpBtn" class="btn" title="Open the quick-start guide">? Help</button>
     <button id="installBtn" class="btn accent" hidden>⬇ Install App</button>
@@ -80,11 +87,17 @@
           </optgroup>
         </select>
       </label>
-      <div id="dropzone" class="dropzone" tabindex="0" title="Import artwork (.SVG, .DXF, .3MF, .STL, .STEP) or a font (.TTF, .OTF, .WOFF)">
+      <div id="dropzone" class="dropzone" tabindex="0" title="Import artwork (.SVG, .DXF, .3MF, .STL, .OBJ, .PLY, .STEP) or a font (.TTF, .OTF, .WOFF)">
         <p><strong>Drop a file</strong> or click to browse</p>
-        <p class="hint">.SVG · .DXF · .3MF · .STL · .STEP/.STP artwork, or a .TTF/.OTF/.WOFF font</p>
-        <input type="file" id="fileInput" hidden accept=".svg,.dxf,.3mf,.stl,.step,.stp,.ttf,.otf,.woff">
+        <p class="hint">.SVG · .DXF · .PNG · .JPG · .WEBP · .3MF · .STL · .OBJ · .PLY · .STEP/.STP artwork, or a .TTF/.OTF/.WOFF font</p>
+        <input type="file" id="fileInput" hidden accept=".svg,.dxf,.png,.jpg,.jpeg,.webp,.3mf,.stl,.obj,.ply,.step,.stp,.ttf,.otf,.woff">
       </div>
+      <details class="print-check">
+        <summary>Bitmap logo import settings</summary>
+        <label class="field"><span>Foreground (opaque images)</span><select id="rasterForeground"><option value="dark">Dark artwork</option><option value="light">Light artwork</option></select></label>
+        <label class="field"><span>Threshold (0–255)</span><input id="rasterThreshold" type="number" min="1" max="254" value="128"></label>
+        <p class="hint">Set before importing PNG/JPG/WebP. Transparent logos use alpha. Converts a simple silhouette, not colour layers. SVG gives better edges.</p>
+      </details>
       <p id="sourceLabel" class="status-line">Source: typed text</p>
     </section>
 
@@ -246,6 +259,15 @@
         </select>
       </label>
       <div id="formatWarning" class="warning" hidden></div>
+      <details class="print-check">
+        <summary>Printer fit &amp; geometry warnings</summary>
+        <div class="sheet-inputs">
+          <label class="field"><span>Bed X (mm)</span><input id="bedX" type="number" min="1" value="256"></label>
+          <label class="field"><span>Bed Y (mm)</span><input id="bedY" type="number" min="1" value="256"></label>
+          <label class="field"><span>Height (mm)</span><input id="bedZ" type="number" min="1" value="256"></label>
+        </div>
+        <p id="printCheck" class="hint" role="status"></p>
+      </details>
       <div class="export-preview" id="exportPreview">
         <div class="ep-head"><span>Export preview</span><span id="epDims" class="ep-dims"></span></div>
         <div id="epOutline" class="ep-outline"></div>
@@ -281,6 +303,7 @@
   <main class="stage">
     <div class="stage-toolbar">
       <div class="pov-group" role="group" aria-label="Camera point of view">
+        <button type="button" id="moveLetters" class="btn small" aria-pressed="false" title="Switch to front view and drag individual letters">Move letters</button>
         <button type="button" id="fitView" class="btn small" title="Frame the entire sign">Fit</button>
         <button class="btn small" data-pov="iso" title="Camera: three-quarter view">Iso</button>
         <button class="btn small" data-pov="front" title="Camera: straight-on front view">Front</button>
@@ -299,7 +322,7 @@
       </div>
     </div>
     <div id="viewport"></div>
-    <p class="stage-hint">Drag to orbit · scroll or pinch to zoom · right-drag to pan</p>
+    <p class="stage-hint">Drag to orbit · scroll or pinch to zoom · right-drag to pan <span id="projectStatus" role="status"></span></p>
   </main>
 </div>
 

@@ -1,13 +1,25 @@
 {
   "background_color": "#0b0f17",
-  "description": "Zero-install browser PWA for 3D printed channel letters, LED neon signs, and laser/CNC panel cutouts.",
+  "description": "Design and export 3D-printed signs and channel letters.",
   "display": "standalone",
   "icons": [
     {
-      "purpose": "any maskable",
-      "sizes": "any",
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "icons/icon.svg",
-      "type": "image/svg+xml"
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ],
   "id": "./",
