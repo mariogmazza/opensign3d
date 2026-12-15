@@ -194,7 +194,7 @@ scene.add(sheetGroup);
    theme also re-skins the 3D view (a light theme with a near-black
    viewport reads as "theme does not work"), and the grid colours
    follow the background luminance so lines stay visible. */
-const THEME_BG = { dark: '#0b0f17', light: '#dfe5ec', blueprint: '#0a2a5e' };
+const THEME_BG = { dark: '#1d2128', light: '#dfe5ec', blueprint: '#0a2a5e' };
 function gridThemeFor(hex) {
   const c = new THREE.Color(hex);
   const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -268,8 +268,24 @@ function renderFrame(now){
   framePending=0;
   if(graphicsStopped||document.hidden)return;
   lastFrame=now;
-  try{controls.update();renderer.render(scene,camera);positionHandles();}
+  try{controls.update();renderer.render(scene,camera);positionHandles();emitDimensions();}
   catch(err){console.error(err);haltGraphics('The 3D renderer encountered an error.');}
+}
+// Optional size labels: when #viewport has data-dims, each frame reports the screen
+// position of the model's bounding box so the UI can draw W x H x D labels on it.
+const dimBox=new THREE.Box3(), dimPoint=new THREE.Vector3();
+function emitDimensions(){
+  if(!els.viewport.hasAttribute('data-dims'))return;
+  dimBox.setFromObject(focusObject());
+  let detail=null;
+  if(!dimBox.isEmpty()){
+    const w=renderer.domElement.clientWidth,h=renderer.domElement.clientHeight,{min,max}=dimBox,pts=[];
+    for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z]){
+      dimPoint.set(x,y,z).project(camera);pts.push([(dimPoint.x+1)/2*w,(1-dimPoint.y)/2*h,dimPoint.z]);
+    }
+    detail={pts,size:[max.x-min.x,max.y-min.y,max.z-min.z]};
+  }
+  els.viewport.dispatchEvent(new CustomEvent('os3d:dims',{detail}));
 }
 // Rendering is driven by changes, not a permanent animation loop.
 for(const type of ['input','change','click','pointerup','keydown','wheel'])

@@ -271,10 +271,18 @@ try{
  assert.equal(await sp.locator('body.simple-ui').count(),1);
  assert.equal(await sp.locator('.stage-toolbar').isVisible(),false);
  await sp.locator('.s-stepper [data-step="size"]').click();
+ await sp.waitForFunction(()=>/mm$/.test(document.querySelector('.s-dims text')?.textContent||''));
+ const heightBefore=Number(await sp.locator('#heightNum').inputValue());
+ await sp.locator('#heightNum').locator('xpath=following-sibling::button[1]').click();
+ await sp.waitForFunction(b=>Number(document.querySelector('#heightNum').value)>b,heightBefore);
+ await sp.locator('.s-topbar-theme,.topbar .s-theme').first().click();
+ assert.equal(await sp.evaluate(()=>document.documentElement.dataset.theme),'dark');
  await sp.locator('#sPrinter').selectOption({label:'Bambu Lab A1 mini — 180 × 180 mm bed'});
  await sp.evaluate(()=>{const r=document.querySelector('#heightRange');r.value=250;r.dispatchEvent(new Event('input',{bubbles:true}));});
  await sp.locator('#sShrink').click();
  await sp.waitForFunction(()=>document.querySelector('.s-status.ok')&&Number(document.querySelector('#heightRange').value)<250,{},{timeout:60000});
+ await sp.locator('.s-stepper [data-step="make"]').click();
+ assert.equal(await sp.locator('#sDownload').isVisible(),true);
  await sp.locator('.s-levels [data-level="pro"]').click();
  assert.equal(await sp.locator('.s-stepper [data-step="more"]').isVisible(),true);
  await sp.locator('.s-levels [data-level="simple"]').click();

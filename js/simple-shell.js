@@ -30,7 +30,11 @@ const ICON = {
   name: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 14V10l3 4v-4"/><path d="M14 10h3"/><path d="M14 14h3"/>',
   grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
   folder: '<path d="M3 6h6l2 2h10v11H3z"/>',
-  arrow: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'
+  arrow: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  minus: '<path d="M5 12h14"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>'
 };
 const icon = (n, s = 20) => `<svg class="s-ico" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
 
@@ -47,6 +51,29 @@ if (!CLASSIC) startSimpleShell();
 
 function startSimpleShell() {
   document.body.classList.add('simple-ui');
+
+  /* ---------- 0. Light / dark mode (remembered, follows the system the first time) ---------- */
+  const THEME_KEY = 'opensign3d-ui-theme';
+  const themeSel = $('themeSelect');
+  const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
+  const startTheme = savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  themeSel.value = startTheme; document.documentElement.dataset.theme = startTheme;
+  const themeBtns = [];
+  function themeButton(cls) {
+    const b = el('button', { type: 'button', class: 's-theme ' + cls });
+    b.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
+    themeBtns.push(b); paintThemeButtons(); return b;
+  }
+  function paintThemeButtons() {
+    const light = document.documentElement.dataset.theme === 'light';
+    for (const b of themeBtns) { b.innerHTML = icon(light ? 'moon' : 'sun', 18) + `<span class="s-btn-label">${light ? 'Dark mode' : 'Light mode'}</span>`; b.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode'); }
+  }
+  function setTheme(t) {
+    themeSel.value = t; document.documentElement.dataset.theme = t; fire(themeSel, 'change');
+    try { localStorage.setItem(THEME_KEY, t); } catch {}
+    paintThemeButtons();
+  }
+  themeSel.addEventListener('change', () => { try { localStorage.setItem(THEME_KEY, themeSel.value); } catch {} paintThemeButtons(); });
   document.body.dataset.level = (() => { try { return localStorage.getItem(LEVEL_KEY); } catch { return null; } })() || 'simple';
 
   /* ---------- 1. Intent-first welcome (replaces the safety-only launcher) ---------- */
@@ -67,6 +94,7 @@ function startSimpleShell() {
       <a class="s-link s-classic" href="?ui=classic">Use the classic layout</a>
     </div>`);
   card.prepend(intro);
+  card.append(themeButton('s-theme-welcome'));
   for (const id of ['startFresh', 'resumeDraft', 'downloadDraft']) $(id).classList.add('s-hide');
   qs('#safeLaunch .safe-card > h1')?.classList.add('s-hide');
   qs('#safeLaunch .safe-card > img')?.classList.add('s-hide');
@@ -87,6 +115,7 @@ function startSimpleShell() {
     <button type="button" role="radio" data-level="standard">Standard</button>
     <button type="button" role="radio" data-level="pro">Pro</button>`);
   actions.insertBefore(levels, $('helpBtn'));
+  actions.insertBefore(themeButton('s-iconbtn btn small'), $('helpBtn'));
 
   /* ---------- 3. Four steps in the side panel ---------- */
   const panel = $('designPanel');
@@ -178,7 +207,7 @@ function startSimpleShell() {
   pages.make.append($('formatWarning'));
   pages.make.append($('exportPreview'));
   const fit = $('printCheck'); fit.classList.add('s-hide');
-  pages.make.append($('exportBtn'));
+  pages.make.append(tag($('exportBtn'), 'hide'));
   pages.make.append(tag(qs('.per-part', exp), 'pro'));
   pages.make.append($('bomBox'));
   pages.make.append(tag($('sheetCard'), 'pro'));
@@ -189,10 +218,53 @@ function startSimpleShell() {
   for (const id of ['objectsCard', 'layersCard', 'sliceCard']) pages.more.append($(id));
   const fab = qs('.card.expert-only', panel); if (fab) pages.more.append(fab);
 
+  /* Extra controls for Standard and Pro sit in one folded "More options" group per step */
+  const groups = [];
+  for (const page of Object.values(pages)) {
+    if (page === pages.more) continue;
+    const extras = [...page.children].filter(n => (n.classList.contains('s-standard') || n.classList.contains('s-pro')) && n.id !== 'dropzone');
+    if (!extras.length) continue;
+    const group = el('details', { class: 's-group s-standard' }, '<summary>More options</summary>');
+    const body = el('div', { class: 's-group-body' }); group.append(body);
+    extras[0].before(group); body.append(...extras);
+    groups.push(group);
+  }
+  function refreshGroups() {
+    for (const g of groups) g.hidden = ![...g.lastElementChild.children].some(n => getComputedStyle(n).display !== 'none');
+  }
+
   // hide emptied original cards, then mount the new UI
   [...panel.querySelectorAll(':scope > .card')].forEach(c => c.classList.add('s-hide'));
-  const footer = el('div', { class: 's-page-foot' }, `<button type="button" class="btn" id="sBack">Back</button><button type="button" class="btn accent" id="sNext">Next</button>`);
+  const footer = el('div', { class: 's-page-foot' }, `<button type="button" class="btn s-foot-icon" id="sUndo" aria-label="Undo" title="Undo">${icon('undo', 18)}</button><button type="button" class="btn" id="sBack">Back</button><button type="button" class="btn accent" id="sNext">Next</button><button type="button" class="btn accent" id="sDownload" hidden>${icon('download', 18)} Download file</button>`);
   panel.append(stepper, ...Object.values(pages), footer);
+
+  /* Plain-language hints, and big - / + buttons beside every number box */
+  const HINTS = {
+    heightRange: 'How tall each letter is, in mm.',
+    widthRange: 'Total width of the sign. Changing it stretches the letters.',
+    depthRange: 'How far the letters stand out from the wall.',
+    ledRange: 'Only changes the preview, not the printed sign.',
+    explodeRange: 'Spreads the parts apart so you can see each one.'
+  };
+  for (const [id, hint] of Object.entries(HINTS)) {
+    const label = $(id) && $(id).closest('label');
+    if (label && !qs('.s-hint', label)) qs(':scope > span', label)?.after(el('small', { class: 's-hint' }, hint));
+  }
+  for (const box of panel.querySelectorAll('.s-page .range-num')) {
+    const num = qs('input[type=number]', box), range = qs('input[type=range]', box);
+    if (!num || qs('.s-step', box)) continue;
+    const step = Number(range?.step || num.step) || 1;
+    const nudge = dir => {
+      const min = num.min === '' ? -Infinity : Number(num.min), max = num.max === '' ? Infinity : Number(num.max);
+      num.value = Math.min(max, Math.max(min, Math.round((Number(num.value) + dir * step) / step) * step)); fire(num, 'change');
+    };
+    const minus = el('button', { type: 'button', class: 's-step', 'aria-label': 'Less' }, icon('minus', 16));
+    const plus = el('button', { type: 'button', class: 's-step', 'aria-label': 'More' }, icon('plus', 16));
+    minus.addEventListener('click', e => { e.preventDefault(); nudge(-1); });
+    plus.addEventListener('click', e => { e.preventDefault(); nudge(1); });
+    num.before(minus); num.after(plus);
+  }
+
 
   let current = 'words';
   const visited = new Set(['words']);
@@ -204,29 +276,79 @@ function startSimpleShell() {
     const o = order(), i = o.indexOf(k);
     $('sBack').disabled = i <= 0;
     const nb = $('sNext');
+    $('sDownload').hidden = k !== 'make';
     if (i >= o.length - 1 || k === 'make') { nb.hidden = true; } else { nb.hidden = false; nb.innerHTML = `Next: ${STEPS.find(s => s[0] === o[i + 1])[1]} ${icon('arrow', 16)}`; }
     panel.scrollTop = 0;
   }
   stepper.addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) show(b.dataset.step); });
   $('sBack').addEventListener('click', () => { const o = order(); show(o[Math.max(0, o.indexOf(current) - 1)]); });
+  $('sUndo').addEventListener('click', () => $('undoProject').click());
+  new MutationObserver(() => { $('sUndo').disabled = $('undoProject').disabled; }).observe($('undoProject'), { attributes: true, attributeFilter: ['disabled'] });
+  $('sUndo').disabled = true;
+  $('sDownload').addEventListener('click', () => $('exportBtn').click());
+  const syncDownload = () => { const f = ($('exportBtn').textContent.match(/\b(3MF|STL|OBJ|SVG|DXF|STEP)\b/) || [])[1]; $('sDownload').innerHTML = `${icon('download', 18)} Download ${f ? f + ' ' : ''}file`; };
+  new MutationObserver(syncDownload).observe($('exportBtn'), { childList: true, characterData: true, subtree: true }); syncDownload();
   $('sNext').addEventListener('click', () => { const o = order(); show(o[Math.min(o.length - 1, o.indexOf(current) + 1)]); });
   show('words');
+  refreshGroups();
 
   /* ---------- 4. Canvas: one floating toolbar + a live status chip ---------- */
   const stage = qs('main.stage');
   qs('.stage-toolbar').classList.add('s-hide');
   qs('.workplane-toolbar').classList.add('s-hide');
   $('guideCard').classList.add('s-hide');
+  let showDims = (() => { try { return localStorage.getItem('opensign3d-ui-sizes') !== 'off'; } catch { return true; } })();
   const pill = el('div', { class: 's-pill', role: 'toolbar', 'aria-label': 'View and edit tools' });
   const worktools = qs('.workplane-toolbar .worktools');
   [...worktools.children].forEach(b => { const t = b.getAttribute('title') || ''; const label = /Select and move/.test(t) ? 'Move' : /Resize/.test(t) ? 'Resize' : /Rotate/.test(t) ? 'Rotate' : 'Orbit'; b.insertAdjacentHTML('beforeend', `<span class="s-pill-label">${label}</span>`); if (label !== 'Move' && label !== 'Orbit') b.classList.add('s-standard'); pill.append(b); });
   pill.append(el('span', { class: 's-sep' }));
   const viewBtn = (sel, ic, label) => { const b = qs(sel); b.innerHTML = icon(ic, 18) + `<span class="s-pill-label">${label}</span>`; b.classList.add('tool-btn'); pill.append(b); };
   viewBtn('#fitView', 'fit', 'Fit'); viewBtn('[data-pov="front"]', 'front', 'Front'); viewBtn('[data-pov="iso"]', 'angle', 'Angle');
+  const sizesBtn = el('button', { type: 'button', class: 'tool-btn', 'aria-pressed': String(showDims), title: 'Show sizes on the model' }, icon('ruler', 18) + '<span class="s-pill-label">Sizes</span>');
+  sizesBtn.addEventListener('click', () => {
+    showDims = !showDims; sizesBtn.setAttribute('aria-pressed', String(showDims));
+    viewport.toggleAttribute('data-dims', showDims); try { localStorage.setItem('opensign3d-ui-sizes', showDims ? 'on' : 'off'); } catch {}
+    if (!showDims) dims.innerHTML = '';
+  });
+  pill.append(sizesBtn);
   const objBtn = $('quickObjects'); objBtn.classList.add('s-pro', 'tool-btn'); objBtn.innerHTML = icon('box', 18) + '<span class="s-pill-label">Shapes</span>'; pill.append(objBtn);
   stage.append(pill);
   const chip = el('div', { class: 's-status', role: 'status', 'aria-live': 'polite' });
   stage.append(chip);
+
+  /* Live size labels drawn on the 3D view (width, height, depth in mm) */
+  const viewport = $('viewport');
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const dims = document.createElementNS(SVGNS, 'svg'); dims.setAttribute('class', 's-dims'); dims.setAttribute('aria-hidden', 'true');
+  viewport.append(dims);
+  if (showDims) viewport.setAttribute('data-dims', '');
+  const isLaser = () => qs('[data-target="laser"]').classList.contains('active');
+  function drawDims(d) {
+    if (!d || !showDims || isLaser() || d.pts.some(p => p[2] > 1 || p[2] < -1)) { dims.innerHTML = ''; return; }
+    const P = (x, y, z) => d.pts[x * 4 + y * 2 + z];
+    const cx = d.pts.reduce((a, p) => a + p[0], 0) / 8, cy = d.pts.reduce((a, p) => a + p[1], 0) / 8;
+    const out = [];
+    const seg = (a, b, mm) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+      if (len < 16) return;
+      let nx = -dy / len, ny = dx / len;
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+      const o = 22, A = [a[0] + nx * o, a[1] + ny * o], B = [b[0] + nx * o, b[1] + ny * o];
+      const t = 6, f = v => v.toFixed(1);
+      out.push(`<line class="ext" x1="${f(a[0] + nx * 4)}" y1="${f(a[1] + ny * 4)}" x2="${f(A[0] + nx * 5)}" y2="${f(A[1] + ny * 5)}"/>`,
+        `<line class="ext" x1="${f(b[0] + nx * 4)}" y1="${f(b[1] + ny * 4)}" x2="${f(B[0] + nx * 5)}" y2="${f(B[1] + ny * 5)}"/>`,
+        `<line class="dim" x1="${f(A[0])}" y1="${f(A[1])}" x2="${f(B[0])}" y2="${f(B[1])}"/>`,
+        `<line class="dim" x1="${f(A[0] - nx * t)}" y1="${f(A[1] - ny * t)}" x2="${f(A[0] + nx * t)}" y2="${f(A[1] + ny * t)}"/>`,
+        `<line class="dim" x1="${f(B[0] - nx * t)}" y1="${f(B[1] - ny * t)}" x2="${f(B[0] + nx * t)}" y2="${f(B[1] + ny * t)}"/>`,
+        `<text x="${f(Math.min(viewport.clientWidth - 34, Math.max(34, (A[0] + B[0]) / 2 + nx * 16)))}" y="${f(Math.min(viewport.clientHeight - 12, Math.max(12, (A[1] + B[1]) / 2 + ny * 16)))}">${Math.round(mm)} mm</text>`);
+    };
+    seg(P(0, 0, 1), P(1, 0, 1), d.size[0]);
+    seg(P(0, 0, 1), P(0, 1, 1), d.size[1]);
+    seg(P(1, 0, 1), P(1, 0, 0), d.size[2]);
+    dims.innerHTML = out.join('');
+  }
+  viewport.addEventListener('os3d:dims', e => drawDims(e.detail));
   $('workplaneTip').closest('.stage-hint').classList.add('s-hide');
 
   function printerName() { const s = $('sPrinter'); return s.options[s.selectedIndex].text.split(' — ')[0]; }
@@ -266,6 +388,7 @@ function startSimpleShell() {
     for (const b of levels.children) b.setAttribute('aria-checked', String(b.dataset.level === l));
     const ex = $('expertToggle'); if (ex.checked !== (l === 'pro')) { ex.checked = l === 'pro'; fire(ex, 'change'); }
     if (l !== 'pro' && current === 'more') show('make'); else show(current);
+    refreshGroups();
   }
   levels.addEventListener('click', e => { const b = e.target.closest('[data-level]'); if (b) setLevel(b.dataset.level); });
 

@@ -1,16 +1,29 @@
-/* OpenSign3D "Simple start" prototype layer. Loaded after style.css. */
+/* OpenSign3D "Simple start" layer. Loaded after style.css. Light tokens first, dark tokens below. */
 :root{
   --s-accent:#0b5fd6; --s-accent-soft:#e8f0fd; --s-ink:#16202e; --s-muted:#5b6778; --s-line:#dfe4ec;
   --s-surface:#ffffff; --s-canvas:#eef1f5; --s-ok:#137a3e; --s-ok-soft:#e6f5ec; --s-warn:#9a5b00; --s-warn-soft:#fff3dd;
+  --s-hover:#f2f5f9; --s-sunken:#eef1f5; --s-ok-line:#b8e0c6; --s-warn-line:#f2d29b; --s-dim:#14864a; --s-dim-halo:rgba(255,255,255,.85);
+  --s-launch:radial-gradient(1200px 600px at 50% -10%,#dfe9fb 0,#eef1f5 60%); --s-on-accent:#fff;
   --s-radius:14px; --s-radius-sm:10px; --s-shadow:0 6px 24px rgba(22,32,46,.10),0 1px 3px rgba(22,32,46,.08);
 }
+/* Dark mode: charcoal greys rather than pure black, same accent family, AA contrast */
+html[data-theme="dark"],html[data-theme="blueprint"]{
+  --s-accent:#4c9bff; --s-accent-soft:rgba(76,155,255,.16); --s-ink:#e9edf3; --s-muted:#a3adbb; --s-line:#3a414c;
+  --s-surface:#262b33; --s-canvas:#1d2128; --s-ok:#5fd394; --s-ok-soft:rgba(46,160,96,.18); --s-warn:#ffc069; --s-warn-soft:rgba(255,170,40,.16);
+  --s-hover:#30363f; --s-sunken:#1f242b; --s-ok-line:rgba(95,211,148,.45); --s-warn-line:rgba(255,192,105,.45); --s-dim:#5fe39a; --s-dim-halo:rgba(20,24,30,.85);
+  --s-launch:radial-gradient(1200px 600px at 50% -10%,#2b3442 0,#1d2128 60%); --s-on-accent:#0d1521;
+  --s-shadow:0 6px 24px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.3);
+}
+html[data-theme="dark"] .simple-ui, html[data-theme="dark"] .simple-ui .safe-card{color:var(--s-ink)}
+html[data-theme="dark"] .simple-ui .safe-card{background:var(--s-surface)}
 body.simple-ui{background:var(--s-canvas);}
 .s-hide{display:none!important;}
 body[data-level="simple"] .s-standard, body[data-level="simple"] .s-pro, body[data-level="standard"] .s-pro{display:none!important;}
 body:not(.s-custom-printer):not([data-level="pro"]) .s-custom{display:none!important;}
 
 /* ---------- welcome ---------- */
-.simple-ui .safe-launch{background:radial-gradient(1200px 600px at 50% -10%,#dfe9fb 0,#eef1f5 60%);}
+.simple-ui .safe-launch{background:var(--s-launch);}
+.simple-ui .safe-card{position:relative}
 .simple-ui .safe-card{max-width:760px;width:calc(100% - 32px);padding:32px;border-radius:22px;box-shadow:var(--s-shadow);border:1px solid var(--s-line);}
 .s-welcome .s-brand{display:flex;gap:14px;align-items:center;margin-bottom:22px}
 .s-welcome .s-brand h1{margin:0;font-size:24px;letter-spacing:-.01em}
@@ -33,7 +46,7 @@ body:not(.s-custom-printer):not([data-level="pro"]) .s-custom{display:none!impor
 .simple-ui .brand-icon{width:34px;height:34px}
 .simple-ui .topbar-actions{gap:8px;flex-wrap:nowrap}
 .s-iconbtn{display:inline-flex;align-items:center;gap:6px}
-.s-levels{display:inline-flex;background:#eef1f5;border:1px solid var(--s-line);border-radius:999px;padding:3px;margin:0 6px}
+.s-levels{display:inline-flex;background:var(--s-sunken);border:1px solid var(--s-line);border-radius:999px;padding:3px;margin:0 6px}
 .s-levels button{border:0;background:none;font:inherit;font-weight:600;font-size:13.5px;color:var(--s-muted);padding:7px 14px;border-radius:999px;cursor:pointer;min-height:34px}
 .s-levels button[aria-checked="true"]{background:var(--s-surface);color:var(--s-ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .simple-ui #quickExport{display:inline-flex;align-items:center;gap:8px;padding:0 18px;min-height:40px;border-radius:999px}
@@ -45,9 +58,9 @@ body:not(.s-custom-printer):not([data-level="pro"]) .s-custom{display:none!impor
 .s-stepper button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--s-muted);padding:6px 2px;border-radius:10px;cursor:pointer;min-height:56px}
 .s-stepper .s-num{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--s-line);font-size:13px;background:var(--s-surface)}
 .s-stepper button[aria-selected="true"]{color:var(--s-accent)}
-.s-stepper button[aria-selected="true"] .s-num{background:var(--s-accent);border-color:var(--s-accent);color:#fff}
+.s-stepper button[aria-selected="true"] .s-num{background:var(--s-accent);border-color:var(--s-accent);color:var(--s-on-accent)}
 .s-stepper button.done .s-num{background:var(--s-ok-soft);border-color:var(--s-ok);color:var(--s-ok)}
-.s-stepper button:hover{background:#f4f6f9}
+.s-stepper button:hover{background:var(--s-hover)}
 .s-page{padding:18px 20px 8px;display:flex;flex-direction:column;gap:14px;flex:1}
 .s-page[hidden]{display:none}
 .s-page-head h2{margin:0;font-size:21px;letter-spacing:-.01em;color:var(--s-ink)}
@@ -55,7 +68,7 @@ body:not(.s-custom-printer):not([data-level="pro"]) .s-custom{display:none!impor
 .s-label{margin:4px 0 -6px;font-size:13px;font-weight:600;color:var(--s-ink)}
 .s-page .field>span{font-weight:600;color:var(--s-ink)}
 .s-page textarea#textInput{font-size:22px;font-weight:700;min-height:64px;border-radius:var(--s-radius-sm)}
-.s-page .font-specimen{border-radius:var(--s-radius-sm);background:#f7f9fc;border:1px solid var(--s-line)}
+.s-page .font-specimen{border-radius:var(--s-radius-sm);background:var(--s-sunken);border:1px solid var(--s-line)}
 .s-page #browseTemplates{display:flex;align-items:center;gap:8px;justify-content:flex-start;background:var(--s-accent-soft);border-color:transparent;color:var(--s-accent);font-weight:600}
 .s-page #browseTemplates span{margin-left:auto}
 .s-page .dropzone{margin:0}
@@ -72,7 +85,7 @@ body:not(.s-custom-printer):not([data-level="pro"]) .s-custom{display:none!impor
 .s-printer select{font-weight:600}
 .s-page #exportBtn{min-height:52px;font-size:17px;border-radius:12px}
 .s-page .export-preview{border-radius:var(--s-radius-sm)}
-.s-page-foot{position:sticky;bottom:0;display:flex;justify-content:space-between;gap:10px;padding:12px 20px;background:linear-gradient(180deg,rgba(255,255,255,0),#fff 30%);}
+.s-page-foot{position:sticky;bottom:0;display:flex;justify-content:space-between;gap:10px;padding:12px 20px;background:var(--s-surface);border-top:1px solid var(--s-line);box-shadow:0 -6px 16px rgba(0,0,0,.06);}
 .s-page-foot .btn{min-height:44px;padding:0 18px;border-radius:999px;display:inline-flex;align-items:center;gap:6px}
 .s-page-foot #sNext{margin-left:auto}
 
@@ -86,13 +99,13 @@ body:not(.s-custom-printer):not([data-level="pro"]) .s-custom{display:none!impor
 .s-pill{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:2px;padding:6px;background:var(--s-surface);border:1px solid var(--s-line);border-radius:16px;box-shadow:var(--s-shadow)}
 .s-pill .tool-btn{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:58px;min-height:52px;padding:6px 8px;border-radius:11px;border:0;background:none;color:var(--s-ink);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
 .s-pill .tool-btn[aria-pressed="true"]{background:var(--s-accent-soft);color:var(--s-accent)}
-.s-pill .tool-btn:hover{background:#f1f4f8}
+.s-pill .tool-btn:hover{background:var(--s-hover)}
 .s-pill .tool-btn>span:not(.s-pill-label){display:none}
 .s-sep{width:1px;height:34px;background:var(--s-line);margin:0 6px}
 .s-status{position:absolute;left:16px;top:14px;z-index:5;display:flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:9px 14px;border-radius:999px;font-size:14px;font-weight:600;background:var(--s-surface);border:1px solid var(--s-line);box-shadow:var(--s-shadow);color:var(--s-ink)}
-.s-status.ok{background:var(--s-ok-soft);border-color:#b8e0c6;color:var(--s-ok)}
-.s-status.warn{background:var(--s-warn-soft);border-color:#f2d29b;color:var(--s-warn)}
-.s-status button{margin-left:6px;border:0;border-radius:999px;background:var(--s-warn);color:#fff;font:inherit;font-size:13px;padding:6px 12px;cursor:pointer}
+.s-status.ok{background:var(--s-ok-soft);border-color:var(--s-ok-line);color:var(--s-ok)}
+.s-status.warn{background:var(--s-warn-soft);border-color:var(--s-warn-line);color:var(--s-warn)}
+.s-status button{margin-left:6px;border:0;border-radius:999px;background:var(--s-warn);color:var(--s-surface);font:inherit;font-size:13px;padding:6px 12px;cursor:pointer}
 .simple-ui #selectionTools:not([hidden]){position:absolute;right:16px;top:14px;z-index:6;width:300px;display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-radius:var(--s-radius);background:var(--s-surface);border:1px solid var(--s-line);box-shadow:var(--s-shadow)}
 .simple-ui #selectionTools label{flex:1 1 40%}
 .s-page{padding-bottom:24px}
@@ -115,7 +128,7 @@ body[data-level="simple"] #selectionTools label:has(#quickX), body[data-level="s
   .simple-ui .layout{display:flex;flex-direction:column;overflow:hidden}
   .simple-ui main.stage{order:0;flex:1 1 52%;min-height:0}
   .simple-ui #designPanel{order:1;flex:0 0 48%;max-height:48%;border-right:0;border-top:1px solid var(--s-line);border-radius:20px 20px 0 0;box-shadow:0 -8px 24px rgba(22,32,46,.10);overflow:auto;position:relative}
-  .simple-ui #designPanel::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:#c9d0da;margin:8px auto 0}
+  .simple-ui #designPanel::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--s-line);margin:8px auto 0}
   .s-stepper{padding:6px 8px}
   .s-stepper button{min-height:48px;font-size:12px}
   .s-page{padding:12px 16px 4px;gap:12px}
@@ -141,3 +154,35 @@ body.simple-ui.panel-closed #designPanel{display:flex}
   body.simple-ui #designPanel{order:0;flex:none;max-height:none;padding:0}
   body.simple-ui main.stage{order:1}
 }
+
+/* ---------- lessons from the parametric maker screenshots ---------- */
+/* pinned action bar: undo, back, and one big primary action */
+.s-page-foot{align-items:center}
+.s-page-foot .s-foot-icon{width:44px;padding:0;justify-content:center}
+.s-page-foot #sDownload{margin-left:auto;flex:1;justify-content:center;max-width:220px;min-height:48px;font-size:16px}
+.s-page-foot #sNext{min-height:48px}
+.s-page-foot .btn:disabled{opacity:.45}
+/* plain hint under each label, and touch-sized - / + steppers */
+.s-hint{display:block;margin:-2px 0 6px;font-size:12.5px;color:var(--s-muted);font-weight:400;line-height:1.35}
+.s-page .range-num{display:flex;align-items:center;gap:6px}
+.s-page .range-num input[type=range]{flex:1;min-width:0}
+.s-page .range-num input[type=number]{width:64px;text-align:center;font-weight:600;min-height:40px}
+.s-step{display:grid;place-items:center;width:36px;height:40px;flex:none;border:1px solid var(--s-line);border-radius:10px;background:var(--s-surface);color:var(--s-ink);cursor:pointer}
+.s-step:hover{background:var(--s-hover)}
+/* folded "More options" group per step */
+.s-group{border-top:1px solid var(--s-line);padding-top:4px}
+.s-group[hidden]{display:none}
+.s-group>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-weight:700;color:var(--s-ink);padding:10px 2px;min-height:44px}
+.s-group>summary::-webkit-details-marker{display:none}
+.s-group>summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--s-muted);border-bottom:2px solid var(--s-muted);transform:rotate(45deg);margin-right:6px;transition:transform .15s}
+.s-group[open]>summary::after{transform:rotate(-135deg)}
+.s-group-body{display:flex;flex-direction:column;gap:14px;padding:4px 0 8px}
+/* light / dark switch */
+.s-theme{display:inline-flex;align-items:center;gap:6px}
+.s-theme-welcome{position:absolute;top:18px;right:18px;border:1px solid var(--s-line);background:var(--s-surface);color:var(--s-ink);border-radius:999px;padding:8px 14px;font:inherit;font-weight:600;font-size:13px;cursor:pointer;min-height:40px}
+/* live size labels on the model */
+.s-dims{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible}
+.s-dims line.dim{stroke:var(--s-dim);stroke-width:2}
+.s-dims line.ext{stroke:var(--s-dim);stroke-width:1;opacity:.55}
+.s-dims text{fill:var(--s-dim);font:700 14px system-ui,-apple-system,"Segoe UI",sans-serif;text-anchor:middle;dominant-baseline:middle;paint-order:stroke;stroke:var(--s-dim-halo);stroke-width:4px;stroke-linejoin:round}
+@media (max-width:760px){.s-dims text{font-size:12px}.s-theme-welcome .s-btn-label{display:none}}
