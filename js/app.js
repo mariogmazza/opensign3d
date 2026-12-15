@@ -1428,7 +1428,7 @@ function updateExportPreview() {
 async function doExport() {
   clearTimeout(rebuildTimer);rebuildTimer=null;
   if(!rebuild())return;
-  const check=assess(guideSnapshot())[5];if(check.level==='error'){toast(check.message,5000);guideController?.open();goToSection('exportCard');return;}
+  const check=assess(guideSnapshot())[5];if(check.level==='error'){toast(check.message,5000);guideController?.showExport();goToSection('exportCard');return;}
   const format = els.exportFormat.value;
   const name = state.text.trim() || 'sign';
   let objectParts=[];
@@ -1973,7 +1973,7 @@ function closeHelp(){if(els.helpOverlay.hidden)return;els.helpOverlay.hidden=tru
 els.helpOverlay.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const f=[...els.helpOverlay.querySelectorAll('button:not([disabled]),a[href]')];if(!f.length)return;const a=f[0],b=f.at(-1);if(e.shiftKey&&document.activeElement===a){e.preventDefault();b.focus();}else if(!e.shiftKey&&document.activeElement===b){e.preventDefault();a.focus();}});
 els.helpBtn.addEventListener('click', openHelp);
 els.helpClose.addEventListener('click', closeHelp);
-els.helpStart.addEventListener('click',()=>{closeHelp();guideController?.start();});
+els.helpStart.addEventListener('click',()=>{closeHelp();guideController?.start();$('guideAction').focus({preventScroll:true});});
 els.helpOverlay.addEventListener('pointerdown', e => { if (e.target === els.helpOverlay) closeHelp(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeHelp(); });
 try {
@@ -2017,7 +2017,7 @@ function setPanel(open){
 $('panelToggle').addEventListener('click',()=>setPanel(document.body.classList.contains('panel-closed')));
 function goToSection(id) {
   setPanel(true);
-  if(id==='review'){id='exportCard';const details=$('printCheck').closest('details');if(details)details.open=true;}
+  if(id==='review'){if(state.target==='laser')id='sheetCard';else{id='exportCard';const details=$('printCheck').closest('details');if(details)details.open=true;}}
   const section = $(id);
   if (!section || section.hidden) return;
   section.scrollIntoView({ block: 'start' });
@@ -2072,7 +2072,7 @@ async function restoreProject(raw, resetHistory = false) {
     await ensureLibFont(p.font);
     if (!fontAdapters.has(p.font)) throw Error('Project font unavailable.');
     validateFontText(parsedFonts.get(p.font),p.text);
-    clearTimeout(rebuildTimer);
+    clearTimeout(rebuildTimer);rebuildTimer=null;
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
     state.objects=p.objects||[];state.workplane=p.workplane||{axis:'z',offset:0};objectEditor.deselect();objectEditor.rebuild();
@@ -2137,11 +2137,11 @@ function guideSnapshot(){
   if(state.target!=='laser')for(const b of objectEditor.bounds()){box.union(b);bounds.push(b);}
   let oversize=0,overflow=0;
   if(!invalidBed&&state.target!=='laser')for(const b of bounds){const v=b.getSize(new THREE.Vector3());if(!((v.x<=bed[0]&&v.y<=bed[1])||(v.x<=bed[1]&&v.y<=bed[0]))||v.z>bed[2])oversize++;}
-  if(outline&&!invalidSheet&&state.target!=='printer')overflow=nestedContourList().overflowCount||0;
+  if(outline&&!invalidSheet&&state.target!=='printer')overflow=state.nesting?.overflowCount||0;
   const dimensions=box.isEmpty()?null:box.getSize(new THREE.Vector3()).toArray();
   if(dimensions&&state.target==='laser')dimensions[2]=0;
   const fallbacks=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
-  return {outline,mesh,objects,dimensions,invalidBed,invalidSheet,oversize,overflow,fallbacks,target:state.target,format:els.exportFormat.value,pending:!projectReady||rebuildTimer!==null,failed:guideBuildFailed,
+  return {outline,mesh,objects,dimensions,invalidBed,invalidSheet,oversize,overflow,fallbacks,target:state.target,format:els.exportFormat.value,pending:!projectReady||restoringProject||rebuildTimer!==null,failed:guideBuildFailed,
    keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
 }
 function refreshGuide(){guideController?.refresh();}
