@@ -226,8 +226,10 @@ export function layoutText(text, size, spacing, charShapes, advanceOf) {
 export function mergeGeometryList(list) {
   const geos = list.filter(Boolean);
   if (!geos.length) return null;
-  const merged = geos.length === 1 ? geos[0]
-    : mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false);
+  const normalized=geos.map(g=>g.index?g.toNonIndexed():g);
+  let merged;
+  try{merged=geos.length===1?geos[0]:mergeGeometries(normalized,false);}
+  finally{normalized.forEach((g,i)=>{if(g!==geos[i])g.dispose();});}
   if (merged) merged.computeBoundingBox();
   return merged;
 }
@@ -453,7 +455,13 @@ export function buildParts(shapes, opts) {
     faceGeos.push(faceGeo);
   }
 
-  const merge = list => (list.length ? mergeGeometries(list.map(g => g.index ? g.toNonIndexed() : g), false) : null);
+  const merge = list => {
+    if(!list.length)return null;
+    if(list.length===1)return list[0];
+    const normalized=list.map(g=>g.index?g.toNonIndexed():g);
+    try{return mergeGeometries(normalized,false);}
+    finally{for(const g of new Set([...list,...normalized]))g.dispose();}
+  };
   const geometries = { shell: merge(shellGeos), base: merge(baseGeos), face: merge(faceGeos) };
 
   const box = new THREE.Box3();

@@ -29,7 +29,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -72,4 +72,16 @@ test('touch tools have unique controls and accessible mode labels',()=>{
  for(const id of ['panelToggle','workplaneTip','selectionTools','quickScale','quickRotation','snapStep','scaleHandle','rotateHandle'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
  for(const tool of ['move','scale','rotate','orbit'])assert.ok(html.includes('data-worktool="'+tool+'"'));
  assert.ok(read('css/style.css').includes('min-height:44px'));
+});
+
+test('stability startup and rendering guards',()=>{
+ const html=read('index.html'),app=read('js/app.js'),launcher=read('js/launcher.js'),sw=read('sw.js');
+ assert.ok(html.includes('src="js/launcher.js"'));
+ assert.ok(!html.includes('src="js/app.js"'));
+ assert.ok(launcher.includes("await import('./app.js')"));
+ assert.ok(app.includes('MAX_FRAME_PIXELS=1500000'));
+ assert.ok(app.includes('FRAME_INTERVAL=1000/30'));
+ assert.ok(!app.includes('requestAnimationFrame(animate)'));
+ assert.ok(app.includes('webglcontextlost'));
+ assert.ok(sw.includes("'./js/launcher.js'"));
 });
