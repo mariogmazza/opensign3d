@@ -17,6 +17,8 @@ import { clamp, dragEdit, transformPoint } from './workplane.js';
 
 import { createObjectEditor } from './object-editor.js';
 
+import { BUNDLED, OFFLINE_CATALOG, getCatalog, fontMatches, upstreamURL, fetchFont, listCustom, getCustom, storeCustom, deleteCustom, MAX_FONT_BYTES } from './font-library.js';
+
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
 const PART_EXPLODE = { base: -1, shell: 0, face: 1 };
@@ -265,7 +267,10 @@ document.getElementById('pausePreview').addEventListener('click',()=>{
 /* Fonts                                                               */
 /* ------------------------------------------------------------------ */
 
-const fontAdapters = new Map(); // select value -> adapter
+const fontAdapters = new Map();
+const parsedFonts=new Map();
+let activeFont='default',fontCatalog=null,customFonts=[],fontPage=0,fontRequest=0;
+const FONT_PAGE_SIZE=200; // select value -> adapter
 let fontReady = false;
 
 async function loadDefaultFont() {
@@ -280,19 +285,93 @@ async function loadDefaultFont() {
   }
 }
 
-function addUploadedFont(name, arrayBuffer) {
-  const font = window.opentype.parse(arrayBuffer);
-  const value = 'upload:' + name;
-  fontAdapters.set(value, opentypeAdapter(font));
-  const opt = document.createElement('option');
-  opt.value = value; opt.textContent = name;
-  els.fontSelect.appendChild(opt);
-  els.fontSelect.value = value;
-  fontReady = true;
-  toast(`Font "${name}" loaded.`);
-  refitOnRebuild = true;
-  rebuild();
+function cacheFont(value,font){
+  parsedFonts.set(value,font);fontAdapters.set(value,opentypeAdapter(font));fontReady=true;
+  // Keep only a few parsed fonts resident; all others load again on demand.
+  while(parsedFonts.size>4){const key=[...parsedFonts.keys()].find(k=>k!==value&&k!==activeFont);if(!key)break;parsedFonts.delete(key);fontAdapters.delete(key);}
 }
+function validateFontText(font,text){
+  if(!font)return;
+  let total=0;
+  for(const ch of text){
+    if(ch===' ')continue;
+    const glyph=font.charToGlyph(ch);if(!glyph||glyph.index===0)continue;
+    const path=glyph.getPath(0,0,48);
+    const points=path.commands.reduce((n,c)=>n+(c.type==='C'?10:c.type==='Q'?8:1),0);
+    total+=points;
+    if(points>3000||total>12000||path.commands.filter(c=>c.type==='M').length>128)throw Error('The current text is too detailed for this font. Shorten it or select a simpler font.');
+  }
+}
+function safeParseFont(bytes){
+  if(!bytes.byteLength||bytes.byteLength>MAX_FONT_BYTES)throw Error('Font exceeds the 5 MB limit.');
+  const font=window.opentype.parse(bytes);
+  if(!Number.isFinite(font.unitsPerEm)||font.unitsPerEm<=0||!font.glyphs?.length)throw Error('Font has no supported outlines.');
+  return font;
+}
+async function addUploadedFont(name,arrayBuffer){
+  const request=++fontRequest;
+  const font=safeParseFont(arrayBuffer);validateFontText(font,state.text);
+  const row=await storeCustom(name,arrayBuffer);
+  if(request!==fontRequest)return;
+  cacheFont(row.id,font);
+  customFonts=await listCustom();
+  if(request!==fontRequest)return;
+  activeFont=row.id;state.targetWidth=null;clearLetterEdits();
+  renderFontOptions();updateFontPreview();
+  refitOnRebuild=true;rebuild();
+  toast('Font saved locally: '+row.name);
+}
+function allFontEntries(){return [...BUNDLED,...customFonts,...(fontCatalog?.entries||[])];}
+function fontEntry(id){return BUNDLED.find(f=>f.id===id)||customFonts.find(f=>f.id===id)||fontCatalog?.byID.get(id);}
+function renderFontOptions(){
+  const q=$('fontSearch').value,category=$('fontCategory').value,all=allFontEntries();
+  const filtered=all.filter(f=>fontMatches(f,q)&&(category==='all'||(category==='recommended'?(q.trim()||f.category!=='All other families'):f.category===category)));
+  const pages=Math.max(1,Math.ceil(filtered.length/FONT_PAGE_SIZE));fontPage=Math.max(0,Math.min(fontPage,pages-1));
+  const page=filtered.slice(fontPage*FONT_PAGE_SIZE,(fontPage+1)*FONT_PAGE_SIZE);
+  if(!page.some(f=>f.id===activeFont)){const current=fontEntry(activeFont);if(current)page.unshift({...current,category:'Current font'});}
+  const groups=new Map();els.fontSelect.replaceChildren();
+  for(const f of page){
+    if(!groups.has(f.category)){const g=document.createElement('optgroup');g.label=f.category;groups.set(f.category,g);els.fontSelect.append(g);}
+    const option=document.createElement('option');option.value=f.id;option.textContent=f.name;groups.get(f.category).append(option);
+  }
+  els.fontSelect.value=activeFont;
+  $('fontCount').textContent=filtered.length+' matches · page '+(fontPage+1)+' of '+pages+(fontCatalog?' · '+fontCatalog.entries.length+' online catalog styles':'');
+  $('fontPrev').disabled=fontPage===0;$('fontNext').disabled=fontPage>=pages-1;
+}
+function updateFontPreview(){
+  const f=fontEntry(activeFont),font=parsedFonts.get(activeFont),svg=$('fontPreview'),path=$('fontPreviewPath');
+  const sample=(state.text.trim()||'OPEN').slice(0,24);
+  path.setAttribute('d','');$('fontPreviewFallback').hidden=true;
+  try{
+   if(!font)throw Error('No parsed font');
+   const p=font.getPath(sample,0,0,48);
+   if(p.commands.length>12000)throw Error('Preview too complex');
+   const b=p.getBoundingBox();
+   if(![b.x1,b.y1,b.x2,b.y2].every(Number.isFinite)||b.x2<=b.x1||b.y2<=b.y1)throw Error('Empty preview');
+   const pad=8;svg.setAttribute('viewBox',[b.x1-pad,b.y1-pad,b.x2-b.x1+2*pad,b.y2-b.y1+2*pad].join(' '));
+   path.setAttribute('d',p.toPathData(2));svg.removeAttribute('hidden');
+  }catch{svg.setAttribute('hidden','');$('fontPreviewFallback').hidden=false;$('fontPreviewFallback').textContent=activeFont==='default'?'Helvetiker Bold — see 3D preview':'See 3D preview for '+(f?.name||'this font');}
+  const license=$('fontLicense');license.hidden=!(f?.licensePath||f?.localLicense);
+  if(f?.localLicense){license.href=f.localLicense;license.textContent=f.license+' · license and copyright';}
+  else if(f?.licensePath){license.href=upstreamURL(fontCatalog.revision,f.licensePath);license.textContent=f.license+' · license and copyright';}
+  $('fontInfo').textContent=activeFont.startsWith('custom:')?'Private local font. For another device, re-import the same original file.':f?.variable?'Default variable-font instance only; axes are not editable. Thin or connected letters may need thicker walls.':'Select a font to preview its actual outlines. Thick strokes work best for channel letters.';
+  $('removeFont').hidden=!activeFont.startsWith('custom:');
+}
+async function initFontLibrary(){
+  try{customFonts=await listCustom();}catch{customFonts=[];}
+  renderFontOptions();
+  try{fontCatalog=await getCatalog();renderFontOptions();}catch(e){$('fontInfo').textContent='Online catalog unavailable; bundled and saved fonts still work.';}
+}
+for(const id of ['fontSearch','fontCategory'])$(id).addEventListener(id==='fontSearch'?'input':'change',()=>{fontPage=0;renderFontOptions();});
+$('fontPrev').addEventListener('click',()=>{fontPage--;renderFontOptions();});
+$('fontNext').addEventListener('click',()=>{fontPage++;renderFontOptions();});
+$('bringFont').addEventListener('click',()=>$('customFontFile').click());
+$('customFontFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{if(f.size>MAX_FONT_BYTES)throw Error('Choose a font up to 5 MB.');await addUploadedFont(f.name,await f.arrayBuffer());}catch(err){toast('Font import failed: '+err.message);}});
+$('removeFont').addEventListener('click',async()=>{
+ const value=activeFont;if(!value.startsWith('custom:'))return;
+ if(!confirm('Remove this font from this browser? Projects using it will require re-importing the original file.'))return;
+ try{await deleteCustom(value);parsedFonts.delete(value);fontAdapters.delete(value);customFonts=await listCustom();activeFont='default';clearLetterEdits();state.targetWidth=null;renderFontOptions();updateFontPreview();rebuild();}catch(e){toast(e.message);}
+});
 
 /* ------------------------------------------------------------------ */
 /* Rebuild pipeline                                                    */
@@ -427,7 +506,7 @@ function rebuildGeometry() {
   if (state.source.kind === 'shapes' && state.shapes) {
     letters = state.shapes.map((s, i) => ({ label: 'Shape ' + (i + 1), shapes: [s] }));
   } else {
-    const adapter = fontAdapters.get(els.fontSelect.value) || fontAdapters.get('default');
+    const adapter = fontAdapters.get(activeFont) || fontAdapters.get('default');
     if (!adapter || !state.text.trim()) {
       state.naturalWidth = null; state.letterLabels = [];
       updateBom(null); renderLayers(); updateSlice();
@@ -1333,8 +1412,8 @@ function updateExportPreview() {
 }
 
 async function doExport() {
-  clearTimeout(rebuildTimer);
-  rebuild();
+  clearTimeout(rebuildTimer);rebuildTimer=null;
+  if(!rebuild())return;
   const format = els.exportFormat.value;
   const name = state.text.trim() || 'sign';
   let objectParts=[];
@@ -1428,7 +1507,8 @@ async function handleFile(file) {
   if (file.size > 50 * 1024 * 1024) { toast('File exceeds the 50 MB import limit.'); return; }
   try {
     if (['ttf', 'otf', 'woff'].includes(ext)) {
-      addUploadedFont(file.name, await file.arrayBuffer());
+      if(file.size>MAX_FONT_BYTES)throw Error('Choose a font up to 5 MB.');
+      await addUploadedFont(file.name, await file.arrayBuffer());
       return;
     }
     let shapes=null, geos=null;
@@ -1569,28 +1649,35 @@ els.widthReset.addEventListener('click', () => {
   refitOnRebuild = true;
   rebuild();
 });
-const libFontLoading = new Set();
-async function ensureLibFont(value) {
-  if (!value.startsWith('lib:') || fontAdapters.has(value) || libFontLoading.has(value)) return;
-  libFontLoading.add(value);
-  try {
-    const res = await fetch('fonts/' + value.slice(4));
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const font = window.opentype.parse(await res.arrayBuffer());
-    fontAdapters.set(value, opentypeAdapter(font));
-    fontReady = true;
-  } catch (err) {
-    console.error(err);
-    toast('Could not load that bundled font.');
-  } finally {
-    libFontLoading.delete(value);
-  }
+const libFontLoading=new Map();
+async function ensureLibFont(value){
+ if(fontAdapters.has(value))return;
+ if(libFontLoading.has(value))return libFontLoading.get(value);
+ const work=(async()=>{
+  let bytes;
+  if(value.startsWith('lib:')&&BUNDLED.some(f=>f.id===value))bytes=await fetchFont('fonts/'+value.slice(4));
+  else if(value.startsWith('gf:')){
+   fontCatalog=fontCatalog||await getCatalog();
+   const f=fontCatalog.byID.get(value);if(!f)throw Error('Font is not in the pinned catalog.');
+   bytes=await fetchFont(OFFLINE_CATALOG.has(value)?'fonts/'+OFFLINE_CATALOG.get(value):upstreamURL(fontCatalog.revision,f.path),f.bytes);
+  }else if(value.startsWith('custom:')){
+   const row=await getCustom(value);if(!row)throw Error('Custom font missing. Import the original font file on this device.');
+   bytes=row.buffer;
+  }else throw Error('Font unavailable.');
+  cacheFont(value,safeParseFont(bytes));
+ })();
+ libFontLoading.set(value,work);
+ try{await work;}finally{libFontLoading.delete(value);}
 }
-els.fontSelect.addEventListener('change', async () => {
-  await ensureLibFont(els.fontSelect.value);
-  state.targetWidth = null; // a new font gets its natural width first
-  clearLetterEdits(); // a new font resets per-letter edits
-  scheduleRebuild(true);
+els.fontSelect.addEventListener('change',async()=>{
+ const value=els.fontSelect.value;if(!value||value===activeFont)return;
+ const request=++fontRequest;els.fontSelect.value=activeFont;
+ $('fontInfo').textContent='Loading selected font…';
+ try{
+  await ensureLibFont(value);if(request!==fontRequest)return;
+  validateFontText(parsedFonts.get(value),state.text);
+  activeFont=value;state.targetWidth=null;clearLetterEdits();renderFontOptions();updateFontPreview();scheduleRebuild(true);
+ }catch(e){if(request!==fontRequest)return;renderFontOptions();updateFontPreview();toast('Could not load font: '+e.message);}
 });
 
 const bindExpert = (range, out, fmt, apply) => {
@@ -1934,14 +2021,14 @@ viewportObserver.observe(els.viewport);
 const history = createHistory();
 let projectReady = false, restoringProject = false;
 function currentProject() {
-  try { return captureProject(state, els.fontSelect.value); } catch { return null; }
+  try { return captureProject(state, activeFont); } catch { return null; }
 }
 function syncProjectUI() {
   const p = currentProject();
   $('saveProject').disabled = !p || restoringProject;
   $('undoProject').disabled = !p || restoringProject || !history.canUndo;
   $('redoProject').disabled = !p || restoringProject || !history.canRedo;
-  $('projectStatus').textContent = p ? 'Editable text project' : 'Imported artwork / custom font — project saving unavailable';
+  $('projectStatus').textContent = p ? 'Editable text project' : 'Imported artwork — project saving unavailable';
 }
 function recordProject() {
   if (!projectReady || restoringProject) return;
@@ -1953,24 +2040,26 @@ function recordProject() {
   syncProjectUI();
 }
 function rebuild() {
-  rebuildGeometry();
-  objectEditor.sync();
-  recordProject();requestRender();
+  try{rebuildGeometry();objectEditor.sync();recordProject();updateFontPreview();requestRender();return true;}
+  catch(err){console.error(err);toast('Design could not be rebuilt: '+err.message,6000);requestRender();return false;}
 }
 async function restoreProject(raw, resetHistory = false) {
   const p = readProject(raw);
   restoringProject = true;
+  let restored=false;
   syncProjectUI();
   try {
+    ++fontRequest;
     await ensureLibFont(p.font);
     if (!fontAdapters.has(p.font)) throw Error('Project font unavailable.');
+    validateFontText(parsedFonts.get(p.font),p.text);
     clearTimeout(rebuildTimer);
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
     state.objects=p.objects||[];objectEditor.deselect();objectEditor.rebuild();
     state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;
     state.letterVis=[]; state.selectedLetter=-1;
-    els.fontSelect.value=font; els.textInput.value=p.text;
+    activeFont=font;els.textInput.value=p.text;renderFontOptions();updateFontPreview();
     els.sourceLabel.textContent='Source: typed text';
     for (const [key,range,num,out] of [['height','heightRange','heightNum','heightOut'],['depth','depthRange','depthNum','depthOut'],['wall','wallRange',null,'wallOut'],['baseT','baseRange',null,'baseOut'],['faceT','faceRange',null,'faceOut'],['tolerance','tolRange',null,'tolOut'],['spacing','spacingRange',null,'spacingOut']]) {
       els[range].value=p[key]; if(num) els[num].value=p[key]; els[out].textContent=p[key]+' mm';
@@ -1979,9 +2068,9 @@ async function restoreProject(raw, resetHistory = false) {
     for(const [part,id] of [['shell','colorShell'],['base','colorBase'],['face','colorFace']]) els[id].value=p.colors[part];
     els.ledColor.value=p.ledColor; els.ledRange.value=p.ledIntensity; els.ledOut.textContent=Math.round(p.ledIntensity*100)+'%';
     els.sheetW.value=p.sheet.w; els.sheetH.value=p.sheet.h; els.sheetGap.value=p.sheet.gap;
-    syncAllColorTriggers(); setTarget(target); refitOnRebuild=true; rebuild();
-    if(resetHistory) history.reset();
-  } finally { restoringProject=false; recordProject(); syncProjectUI(); }
+    syncAllColorTriggers(); setTarget(target); refitOnRebuild=true;if(!rebuild())throw Error('Project outline could not be rebuilt.');
+    if(resetHistory) history.reset();restored=true;
+  } finally { restoringProject=false;if(restored)recordProject();syncProjectUI(); }
 }
 $('saveProject').addEventListener('click',()=>{
   const p=currentProject(); if(!p)return;
@@ -1996,7 +2085,7 @@ $('projectFile').addEventListener('change',async e=>{
 async function stepHistory(direction) {
   if(restoringProject || !currentProject())return;
   recordProject(); const p=history[direction](); if(!p)return;
-  try {await restoreProject(p);} catch(err){toast('History restore failed: '+err.message);}
+  try {await restoreProject(p);} catch(err){history[direction==='undo'?'redo':'undo']();syncProjectUI();toast('History restore failed: '+err.message);}
 }
 $('undoProject').addEventListener('click',()=>stepHistory('undo'));
 $('redoProject').addEventListener('click',()=>stepHistory('redo'));
@@ -2031,9 +2120,10 @@ syncAllColorTriggers();
 (async ()=>{
   let draft=null;
   try { if(window.__os3dResumeDraft){const raw=localStorage.getItem(PROJECT_KEY);if(raw)draft=readProject(JSON.parse(raw));} } catch {}
+  await initFontLibrary();
   await loadDefaultFont();
   projectReady=true;
-  if(draft){try{await restoreProject(draft,true);toast('Previous text design restored.');}catch(err){toast('Draft not restored: '+err.message);}}
+  if(draft){try{await restoreProject(draft,true);toast('Previous text design restored.');}catch(err){try{localStorage.setItem(PROJECT_KEY+'-recovery',JSON.stringify(draft));}catch{}toast('Draft not restored; original draft retained: '+err.message);syncProjectUI();return;}}
   recordProject();
 })();
 requestRender();

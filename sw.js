@@ -1,6 +1,6 @@
 /* OpenSign3D service worker — cache-first for the app shell and CDN
    libraries, so the studio keeps working offline after the first visit. */
-const CACHE = 'opensign3d-v12-stability';
+const CACHE = 'opensign3d-v13-stability';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,6 +10,8 @@ const APP_SHELL = [
   './js/geometry.js',
   './js/io.js',
   './js/project.js',
+  './js/font-library.js',
+  './fonts/catalog.json',
   './js/workplane.js',
   './js/object-data.js',
   './js/arrangement.js',
@@ -28,7 +30,25 @@ const APP_SHELL = [
   './fonts/LilitaOne-Regular.ttf',
   './fonts/LuckiestGuy-Regular.ttf',
   './fonts/PassionOne-Black.ttf',
-  './fonts/Righteous-Regular.ttf'
+  './fonts/Righteous-Regular.ttf',
+  './fonts/Poppins-Bold.ttf',
+  './fonts/licenses/poppins-OFL.txt',
+  './fonts/BebasNeue-Regular.ttf',
+  './fonts/licenses/bebasneue-OFL.txt',
+  './fonts/Pacifico-Regular.ttf',
+  './fonts/licenses/pacifico-OFL.txt',
+  './fonts/Audiowide-Regular.ttf',
+  './fonts/licenses/audiowide-OFL.txt',
+  './fonts/AbrilFatface-Regular.ttf',
+  './fonts/licenses/abrilfatface-OFL.txt',
+  './fonts/BlackOpsOne-Regular.ttf',
+  './fonts/licenses/blackopsone-OFL.txt',
+  './fonts/Barlow-Black.ttf',
+  './fonts/licenses/barlow-OFL.txt',
+  './fonts/GreatVibes-Regular.ttf',
+  './fonts/licenses/greatvibes-OFL.txt',
+  './fonts/DMSerifDisplay-Regular.ttf',
+  './fonts/licenses/dmserifdisplay-OFL.txt'
 ];
 const CDN_ASSETS = [
   'https://unpkg.com/manifold-3d@3.5.4/manifold.js',
@@ -69,6 +89,15 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  const url=new URL(req.url);
+  if(url.hostname==='raw.githubusercontent.com'&&url.pathname.startsWith('/google/fonts/')&&url.pathname.endsWith('.ttf')){
+    event.respondWith((async()=>{
+      const cache=await caches.open('os3d-font-cache-v1'),hit=await cache.match(req);if(hit)return hit;
+      const res=await fetch(req);
+      if(res.ok){try{await cache.put(req,res.clone());const keys=await cache.keys();for(const key of keys.slice(0,Math.max(0,keys.length-24)))await cache.delete(key);}catch{}}
+      return res;
+    })());return;
+  }
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(req, { ignoreSearch: true });

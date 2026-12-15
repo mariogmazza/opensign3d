@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const dataUrl=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js'))))));
+const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js')))).replace("'./font-library.js'",JSON.stringify(dataUrl(read('js/font-library.js'))))));
 const {readProject,createHistory,captureProject}=await load('js/project.js');
 const {traceMask,rgbaMask}=await load('js/raster.js');
 const sample={format:'opensign3d',version:1,font:'default',text:'OPEN',target:'printer',height:150,depth:60,wall:2.4,baseT:3,faceT:3,tolerance:.3,spacing:0,ledIntensity:.7,targetWidth:null,colors:{shell:'#123456',base:'#000000',face:'#ffffff'},ledColor:'#ffffff',sheet:{w:600,h:400,gap:6},letterEdits:[{scale:100,dx:0,dy:0,solid:false}]};
@@ -30,7 +30,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -120,4 +120,18 @@ test('equal gaps, magnetic edges, and bounded linear patterns',()=>{
  assert.deepEqual(magneticDelta(a,[{min:[11,50,0],max:[21,60,10]}]),[0,0,0]);
  assert.deepEqual(patternOffsets('z',3,4),[[0,0,4],[0,0,8]]);
  assert.throws(()=>patternOffsets('x',17,10));
+});
+
+const {validFontID,fontMatches,upstreamURL}=await load('js/font-library.js');
+test('font catalog is pinned, licensed, searchable and project-safe',()=>{
+ const catalog=JSON.parse(read('fonts/catalog.json'));
+ assert.match(catalog.revision,/^[a-f0-9]{40}$/);
+ assert.ok(catalog.entries.length>=3000);
+ assert.equal(new Set(catalog.entries.map(f=>f.id)).size,catalog.entries.length);
+ assert.ok(catalog.entries.every(f=>validFontID(f.id)));
+ const pop=catalog.entries.find(f=>f.path==='ofl/poppins/Poppins-Bold.ttf');assert.ok(pop);assert.equal(pop.license,'OFL-1.1');assert.ok(fontMatches(pop,'poppins bold'));assert.ok(validFontID(pop.id));
+ assert.equal(readProject({...sample,font:pop.id}).font,pop.id);
+ assert.equal(readProject({...sample,font:'custom:'+'a'.repeat(64)}).font,'custom:'+'a'.repeat(64));
+ assert.equal(validFontID('gf:ofl/../../bad.ttf'),false);assert.equal(validFontID('https://bad.invalid/font.ttf'),false);
+ assert.ok(upstreamURL(catalog.revision,'ofl/inter/Inter[opsz,wght].ttf').includes('Inter%5Bopsz%2Cwght%5D.ttf'));
 });

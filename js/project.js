@@ -1,12 +1,12 @@
 // Versioned portable text projects. No executable content or external URLs.
 import { readObjects } from './object-data.js';
+import { validFontID } from './font-library.js';
 export const PROJECT_KEY = 'opensign3d-text-draft-v1';
 const ranges = {height:[20,1000], depth:[5,500], wall:[1.2,6], baseT:[1,10], faceT:[1,8], tolerance:[0,0.6], spacing:[-5,40], ledIntensity:[0,1]};
-const fonts = ['default', ...['Anton-Regular.ttf','ArchivoBlack-Regular.ttf','Bungee-Regular.ttf','AlfaSlabOne-Regular.ttf','LilitaOne-Regular.ttf','LuckiestGuy-Regular.ttf','PassionOne-Black.ttf','Righteous-Regular.ttf'].map(f=>'lib:'+f)];
 const finite = (v,min,max) => typeof v === 'number' && Number.isFinite(v) && v>=min && v<=max;
 const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 export function readProject(p) {
-  if (!p || p.format !== 'opensign3d' || p.version !== 1 || typeof p.text !== 'string' || p.text.length > 24 || !fonts.includes(p.font) || !['printer','laser','hybrid'].includes(p.target)) throw Error('Invalid or unsupported OpenSign3D text project.');
+  if (!p || p.format !== 'opensign3d' || p.version !== 1 || typeof p.text !== 'string' || p.text.length > 24 || !validFontID(p.font) || !['printer','laser','hybrid'].includes(p.target)) throw Error('Invalid or unsupported OpenSign3D text project.');
   const out = {format:p.format,version:1,text:p.text,font:p.font,target:p.target};
   for (const [key,[min,max]] of Object.entries(ranges)) {
     if (!finite(p[key],min,max)) throw Error('Invalid project setting: '+key);
@@ -28,7 +28,7 @@ export function readProject(p) {
   return out;
 }
 export function captureProject(state,font) {
-  if(state.source.kind!=='text' || !fonts.includes(font)) return null;
+  if(state.source.kind!=='text' || !validFontID(font)) return null;
   const p={format:'opensign3d',version:1,font,text:state.text,target:state.target,targetWidth:state.targetWidth,colors:state.colors,ledColor:state.ledColor,sheet:state.sheet,letterEdits:state.letterEdits};
   for(const key of Object.keys(ranges)) p[key]=state[key];
   if(state.objects?.length)p.objects=state.objects;

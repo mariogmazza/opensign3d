@@ -44,6 +44,12 @@ The startup screen does not initialize WebGL. Download a saved text project with
 
 **Projects:** Save/Open a portable `.os3d` editable text project. Bundled-font text designs and their scene objects support local draft recovery and up to a 40-state undo/redo history (bounded by memory) (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z). Imported artwork and custom fonts are not embedded; keep your originals. Export manufacturing files separately. Preview visibility does not remove geometry from exports.
 
+## Font library
+
+Search thousands of open-license TrueType styles, or filter by Modern, Bold, Luxury, Script, Tech, Retro and the offline or local collections. The dropdown is paginated to keep tablets responsive; type any family or style name to find it. The preview uses the selected font's outlines, and its upstream license is linked. The 17 bundled TTF fonts plus the default Helvetiker are available offline. Additional catalog fonts download individually and the last 24 downloaded files are cached for offline use. Variable fonts use their default instance only. Thin, connected or complex-script lettering may require manual adjustments; advanced shaping is not supported.
+
+**Bring your own font:** choose a local TTF, OTF or WOFF file (up to 5 MB), or drag it onto the artwork drop zone. Fonts are stored privately in this browser, never uploaded to a server. Projects refer to a custom font by its SHA-256 fingerprint; re-import the identical original file when opening a project on another device. Browser storage can be cleared, so keep your font files. Removing a local font may require re-importing it to open older projects. WOFF2 and font collections are not supported.
+
 ## Compose with 3D objects
 
 Choose **Objects** above the workplane to add a box, cylinder, sphere or ring, or import STL, OBJ, PLY, 3MF or STEP beside the sign. Select an object and drag its colored XYZ gizmo; use the inspector for exact local dimensions, rotation and position. Duplicate, hide, lock, rename, recolor, center or drop objects onto Z=0. Multi-select object rows for alignment. **Copy as 3D** on a selected letter creates an independent mesh copy with its existing component colors. The original remains editable.
@@ -67,7 +73,7 @@ On iPad/tablet or phone, Design controls opens the collapsible settings panel. T
 | 3MF | Core mesh builds, units, local components and transforms | Named objects and base colours |
 | STEP/STP | Tessellated mesh via OpenCascade WASM | Experimental faceted STEP |
 | TTF, OTF, WOFF | Custom fonts | — |
-| OS3D | Bundled-font editable text projects | Editable text project |
+| OS3D | Editable text projects with catalog or local-font references | Editable text project |
 | ZIP | — | Fabrication files and estimated BOM |
 
 Imported meshes can be re-exported as STL/3MF; imported mesh textures, original material metadata and slicer settings are not preserved. Imported outlines are scaled to the selected letter height. File imports are capped at 50 MB; 3MF has additional expansion/triangle limits.
