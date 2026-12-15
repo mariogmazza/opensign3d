@@ -228,6 +228,18 @@ try{
  await gp.waitForFunction(()=>document.querySelector('#textInput').value==='HI\nA'&&document.querySelector('#textAlign').value==='center'&&!document.querySelector('#saveProject').disabled);
  await gp.locator('#layersList .layer-head').first().click();
  assert.equal(await gp.locator('#letterColor-face').inputValue(),'#ff2244');
+ // Templates: filter, select, load, and undo without losing the preceding design.
+ await gp.locator('#browseTemplates').click();
+ await gp.locator('#templateDialog').waitFor();
+ assert.equal(await gp.locator('.template-card').count(),6);
+ await gp.locator('#templateFilter').selectOption('Laser / CNC');
+ assert.equal(await gp.locator('.template-card').count(),1);
+ await gp.locator('[data-template-id="cut"]').click();
+ await gp.locator('#templateApply').click();
+ await gp.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1'));return p.text==='WELCOME'&&p.target==='laser'&&p.font==='lib:BebasNeue-Regular.ttf';});
+ assert.equal(await gp.locator('#templateDialog').isVisible(),false);
+ await gp.locator('#undoProject').click();
+ await gp.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1'));return p.text==='HI\nA'&&p.letterEdits[0].colors?.face==='#ff2244';});
  await guided.close();
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');
