@@ -1,6 +1,6 @@
 /* OpenSign3D service worker — cache-first for the app shell and CDN
    libraries, so the studio keeps working offline after the first visit. */
-const CACHE = 'opensign3d-v8';
+const CACHE = 'opensign3d-v9';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,6 +10,8 @@ const APP_SHELL = [
   './js/io.js',
   './js/project.js',
   './js/workplane.js',
+  './js/object-data.js',
+  './js/object-editor.js',
   './js/raster.js',
   './manifest.webmanifest',
   './icons/icon.svg',
@@ -27,6 +29,7 @@ const APP_SHELL = [
 const CDN_ASSETS = [
   'https://unpkg.com/three@0.160.0/build/three.module.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js',
+  'https://unpkg.com/three@0.160.0/examples/jsm/controls/TransformControls.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/loaders/FontLoader.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/loaders/STLLoader.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/loaders/SVGLoader.js',
