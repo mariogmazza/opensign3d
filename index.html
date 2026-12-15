@@ -103,6 +103,14 @@
           </optgroup>
         </select>
       </label>
+      <div class="font-library" aria-label="Font library">
+        <label class="field"><span>Search fonts</span><input type="search" id="fontSearch" placeholder="Try Poppins, script, bold…" autocomplete="off"></label>
+        <label class="field"><span>Style collection</span><select id="fontCategory"><option value="recommended">Recommended styles</option><option value="all">All font families</option><option>Modern &amp; geometric</option><option>Bold &amp; signage</option><option>Elegant &amp; luxury</option><option>Script &amp; handwritten</option><option>Tech &amp; futuristic</option><option>Retro &amp; decorative</option><option>Bundled · offline</option><option>My fonts · local</option><option>All other families</option></select></label>
+        <div class="font-pagination"><button type="button" class="btn" id="fontPrev" aria-label="Previous font page" disabled>‹</button><span id="fontCount" class="hint" role="status">Loading catalog…</span><button type="button" class="btn" id="fontNext" aria-label="Next font page" disabled>›</button></div>
+        <div class="font-specimen"><svg id="fontPreview" viewBox="0 0 240 60" role="img" aria-label="Actual selected font outline" hidden><path id="fontPreviewPath" fill="currentColor"></path></svg><span id="fontPreviewFallback">See 3D preview</span></div>
+        <p id="fontInfo" class="hint" role="status">Choose a font to load its outlines.</p><a id="fontLicense" target="_blank" rel="noopener noreferrer" hidden>Font license</a>
+        <div class="font-actions"><button type="button" class="btn" id="bringFont" title="Import a private TTF, OTF or WOFF file">＋ Bring your own font</button><button type="button" class="btn" id="removeFont" hidden>Remove local font</button></div><input id="customFontFile" type="file" accept=".ttf,.otf,.woff" hidden>
+      </div>
       <div id="dropzone" class="dropzone" tabindex="0" title="Import artwork (.SVG, .DXF, .3MF, .STL, .OBJ, .PLY, .STEP) or a font (.TTF, .OTF, .WOFF)">
         <p><strong>Drop a file</strong> or click to browse</p>
         <p class="hint">.SVG · .DXF · .PNG · .JPG · .WEBP · .3MF · .STL · .OBJ · .PLY · .STEP/.STP artwork, or a .TTF/.OTF/.WOFF font</p>
