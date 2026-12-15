@@ -38,7 +38,13 @@ This copies the pinned 3D, font, ZIP and STEP libraries into `dist/`. After buil
 4. Inspect with exploded, cut and slice previews. Set your printer bed dimensions under Export for advisory per-part fit and geometry fallback warnings.
 5. Export 3MF for separate coloured parts, STL for geometry, or the fabrication ZIP. Open the result in your slicer and check dimensions, manifoldness, fit, orientation and materials before printing.
 
-**Projects:** Save/Open a portable `.os3d` editable text project. Bundled-font text designs support local draft recovery and a 40-state undo/redo history (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z). Imported artwork and custom fonts are not embedded; keep your originals. Export manufacturing files separately. Preview visibility does not remove geometry from exports.
+**Projects:** Save/Open a portable `.os3d` editable text project. Bundled-font text designs and their scene objects support local draft recovery and up to a 40-state undo/redo history (bounded by memory) (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z). Imported artwork and custom fonts are not embedded; keep your originals. Export manufacturing files separately. Preview visibility does not remove geometry from exports.
+
+## Compose with 3D objects
+
+Choose **Objects** above the workplane to add a box, cylinder, sphere or ring, or import STL, OBJ, PLY, 3MF or STEP beside the sign. Select an object and drag its colored XYZ gizmo; use the inspector for exact local dimensions, rotation and position. Duplicate, hide, lock, rename, recolor, center or drop objects onto Z=0. Multi-select object rows for alignment. **Copy as 3D** on a selected letter creates an independent mesh copy with its existing component colors. The original remains editable.
+
+Added objects are included in 3MF, STL and experimental STEP exports; the ZIP includes them in its 3D files, not its cut outlines or sign BOM. Laser mode omits 3D objects. Hidden objects are still exported. Imported mesh assemblies retain their relative placement, but original texture/material metadata is not retained. Portable text projects include up to 64 objects and a shared 90,000-coordinate embedded mesh budget (10,000 triangles); simplify larger meshes or use the separate existing mesh import. This is an assembly editor, not yet a boolean solid modeling kernel.
 
 ## Touch controls
 
