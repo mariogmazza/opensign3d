@@ -1,11 +1,13 @@
 // Font metadata and local private font storage. Never upload user font bytes.
 export const MAX_FONT_BYTES=5*1024*1024, MAX_LOCAL_BYTES=30*1024*1024, MAX_LOCAL_FONTS=32;
+export const LOCAL_ADDITIONS=[["poppins","Poppins-Bold.ttf","Poppins Bold"],["bebasneue","BebasNeue-Regular.ttf","Bebas Neue"],["pacifico","Pacifico-Regular.ttf","Pacifico"],["audiowide","Audiowide-Regular.ttf","Audiowide"],["abrilfatface","AbrilFatface-Regular.ttf","Abril Fatface"],["blackopsone","BlackOpsOne-Regular.ttf","Black Ops One"],["barlow","Barlow-Black.ttf","Barlow Black"],["greatvibes","GreatVibes-Regular.ttf","Great Vibes"],["dmserifdisplay","DMSerifDisplay-Regular.ttf","DM Serif Display"]];
+export const OFFLINE_CATALOG=new Map(LOCAL_ADDITIONS.map(([family,file])=>['gf:ofl/'+family+'/'+file,file]));
 export const BUNDLED=[
  ['default','Helvetiker Bold'],['lib:Anton-Regular.ttf','Anton'],['lib:ArchivoBlack-Regular.ttf','Archivo Black'],['lib:Bungee-Regular.ttf','Bungee'],['lib:AlfaSlabOne-Regular.ttf','Alfa Slab One'],['lib:LilitaOne-Regular.ttf','Lilita One'],['lib:LuckiestGuy-Regular.ttf','Luckiest Guy'],['lib:PassionOne-Black.ttf','Passion One Black'],['lib:Righteous-Regular.ttf','Righteous']
-].map(([id,name])=>({id,name,category:'Bundled · offline'}));
+].map(([id,name])=>({id,name,category:'Bundled · offline'})).concat(LOCAL_ADDITIONS.map(([family,file,name])=>({id:'lib:'+file,name,category:'Bundled · offline',localLicense:'fonts/licenses/'+family+'-OFL.txt',license:'OFL-1.1'})));
 export const validFontID=id=>typeof id==='string'&&(BUNDLED.some(f=>f.id===id)||/^custom:[a-f0-9]{64}$/.test(id)||/^gf:(ofl|apache|ufl)\/[a-z0-9]+\/(?:static\/)?[A-Za-z0-9_.,\[\]-]+\.ttf$/.test(id));
 export const normalize=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'');
-export function fontMatches(entry,query){return query.trim().split(/\s+/).every(q=>normalize(entry.name+' '+(entry.family||'')).includes(normalize(q)));}
+export function fontMatches(entry,query){return query.trim().split(/\s+/).every(q=>normalize(entry.name+' '+(entry.family||'')+' '+(entry.category||'')).includes(normalize(q)));}
 let catalogPromise;
 export function getCatalog(){
  if(!catalogPromise)catalogPromise=fetch('fonts/catalog.json').then(r=>{if(!r.ok)throw Error('Font catalog unavailable.');return r.json();}).then(c=>{
