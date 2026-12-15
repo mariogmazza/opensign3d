@@ -15,7 +15,7 @@ for(const name of Object.values(packages)){
 rmSync(dist,{recursive:true,force:true});mkdirSync(dist,{recursive:true});
 for(const path of ['index.html','css','js','sw.js','manifest.webmanifest','fonts','icons','LICENSE','FONTS.md'])cpSync(join(root,path),join(dist,path),{recursive:true});
 const vendorFiles={
- three:['build/three.module.js','examples/jsm/controls/OrbitControls.js','examples/jsm/loaders/FontLoader.js','examples/jsm/loaders/STLLoader.js','examples/jsm/loaders/SVGLoader.js','examples/jsm/loaders/OBJLoader.js','examples/jsm/loaders/PLYLoader.js','examples/jsm/exporters/STLExporter.js','examples/jsm/utils/BufferGeometryUtils.js','examples/fonts/helvetiker_bold.typeface.json'],
+ three:['build/three.module.js','examples/jsm/controls/OrbitControls.js','examples/jsm/controls/TransformControls.js','examples/jsm/loaders/FontLoader.js','examples/jsm/loaders/STLLoader.js','examples/jsm/loaders/SVGLoader.js','examples/jsm/loaders/OBJLoader.js','examples/jsm/loaders/PLYLoader.js','examples/jsm/exporters/STLExporter.js','examples/jsm/utils/BufferGeometryUtils.js','examples/fonts/helvetiker_bold.typeface.json'],
  'opentype.js':['dist/opentype.min.js'],
  jszip:['dist/jszip.min.js'],
  'occt-import-js':['dist/occt-import-js.js','dist/occt-import-js.wasm']
