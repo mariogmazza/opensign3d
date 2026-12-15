@@ -8,17 +8,17 @@ export function createGuide({snapshot,navigate}){
   if(!active)return;
   const s=snapshot();checks=assess(s);
   const current=checks[step];
-  for(let i=0;i<STEPS.length;i++)if(confirmed.has(i)&&confirmed.get(i)!==signature(s,i))confirmed.delete(i);
+  if(!s.pending)for(let i=0;i<STEPS.length;i++)if(confirmed.has(i)&&confirmed.get(i)!==signature(s,i))confirmed.delete(i);
   const key=JSON.stringify([step,checks,[...confirmed.keys()]]);
   if(key===lastKey)return;lastKey=key;
   $('guideTitle').textContent=STEPS[step].title;
   $('guideTip').textContent=STEPS[step].tip;
-  $('guideStatus').textContent=current.message;$('guideStatus').dataset.level=current.level;
+  $('guideStatus').textContent=({ready:'Ready to review: ',warning:'Check: ',error:'Needs attention: ',wait:''})[current.level]+current.message;$('guideStatus').dataset.level=current.level;
   $('guideAction').textContent=STEPS[step].action;
   $('guideProgress').textContent=(step+1)+' of '+STEPS.length+' · '+confirmed.size+' reviewed';
   $('guideBack').disabled=step===0;
   $('guideNext').disabled=['error','wait'].includes(current.level);
-  $('guideNext').textContent=step===STEPS.length-1?'Finish review':current.level==='warning'?'Review & continue':'Next step';
+  $('guideNext').textContent=step===STEPS.length-1?(current.level==='warning'?'Acknowledge & finish':'Finish review'):current.level==='warning'?'Review & continue':'Next step';
   for(const button of host.querySelectorAll('[data-guide-step]')){
    const i=Number(button.dataset.guideStep),reviewed=confirmed.has(i),level=checks[i].level;
    button.dataset.level=reviewed?'reviewed':level;
@@ -42,5 +42,5 @@ export function createGuide({snapshot,navigate}){
   go(step+1);
  });
  for(const btn of host.querySelectorAll('[data-guide-step]'))btn.addEventListener('click',()=>go(Number(btn.dataset.guideStep)));
- return {refresh,start,open:()=>setOpen(true),isOpen:()=>active};
+ return {refresh,start,open:()=>setOpen(true),showExport:()=>{setOpen(true);go(STEPS.length-1,false);},isOpen:()=>active};
 }
