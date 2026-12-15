@@ -294,6 +294,11 @@ try{
  await np.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
  assert.equal(await np.locator('#designPanel').isVisible(),true);
  assert.equal(await np.locator('#quickExport').isVisible(),true);
+ // the Simple / Standard / Pro switch moves into the bottom sheet on phones
+ assert.equal(await np.locator('#designPanel .s-levels').isVisible(),true);
+ await np.locator('.s-levels [data-level="pro"]').tap();
+ assert.equal(await np.locator('.s-stepper [data-step="more"]').isVisible(),true);
+ await np.locator('.s-levels [data-level="simple"]').tap();
  await narrow.close();
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports, Simple start shell.');

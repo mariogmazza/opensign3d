@@ -46,6 +46,7 @@ body:not(.s-custom-printer):not([data-level="pro"]) .s-custom{display:none!impor
 .simple-ui .brand-icon{width:34px;height:34px}
 .simple-ui .topbar-actions{gap:8px;flex-wrap:nowrap}
 .s-iconbtn{display:inline-flex;align-items:center;gap:6px}
+.s-levels-slot:empty{display:none}
 .s-levels{display:inline-flex;background:var(--s-sunken);border:1px solid var(--s-line);border-radius:999px;padding:3px;margin:0 6px}
 .s-levels button{border:0;background:none;font:inherit;font-weight:600;font-size:13.5px;color:var(--s-muted);padding:7px 14px;border-radius:999px;cursor:pointer;min-height:34px}
 .s-levels button[aria-checked="true"]{background:var(--s-surface);color:var(--s-ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -123,7 +124,12 @@ body[data-level="simple"] #selectionTools label:has(#quickX), body[data-level="s
   .simple-ui #selectionTools:not([hidden]){left:10px;right:10px;top:auto;bottom:74px;width:auto}
   .simple-ui .topbar{height:56px;padding:0 10px}
   .simple-ui .topbar-actions{gap:4px}
-  .simple-ui .s-levels,.simple-ui #saveProject,.simple-ui #openProject{display:none!important}
+  .simple-ui #saveProject,.simple-ui #openProject{display:none!important}
+  .s-levels-slot{padding:8px 16px 0}
+  .s-levels-slot .s-levels{display:flex;margin:0}
+  .s-levels-slot .s-levels button{flex:1;min-height:44px;font-size:14px}
+  .simple-ui .topbar-actions .btn.small,.simple-ui #helpBtn{min-width:44px;min-height:44px}
+  .simple-ui #quickExport{min-height:44px}
   .simple-ui #quickExport{padding:0 14px}
   .simple-ui .layout{display:flex;flex-direction:column;overflow:hidden}
   .simple-ui main.stage{order:0;flex:1 1 52%;min-height:0}
@@ -131,7 +137,7 @@ body[data-level="simple"] #selectionTools label:has(#quickX), body[data-level="s
   .simple-ui #designPanel::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--s-line);margin:8px auto 0}
   .s-stepper{padding:6px 8px}
   .s-stepper button{min-height:48px;font-size:12px}
-  .s-page{padding:12px 16px 4px;gap:12px}
+  .s-page{padding:12px 16px 20px;gap:12px}
   .s-page-head h2{font-size:18px}
   .s-page-head p{display:none}
   .s-pill{bottom:10px;padding:4px}

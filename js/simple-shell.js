@@ -238,6 +238,18 @@ function startSimpleShell() {
   const footer = el('div', { class: 's-page-foot' }, `<button type="button" class="btn s-foot-icon" id="sUndo" aria-label="Undo" title="Undo">${icon('undo', 18)}</button><button type="button" class="btn" id="sBack">Back</button><button type="button" class="btn accent" id="sNext">Next</button><button type="button" class="btn accent" id="sDownload" hidden>${icon('download', 18)} Download file</button>`);
   panel.append(stepper, ...Object.values(pages), footer);
 
+  /* On phones the top bar has no room, so the Simple / Standard / Pro switch moves
+     into the bottom sheet, above the steps. It moves back on wider screens. */
+  const levelSlot = el('div', { class: 's-levels-slot' });
+  panel.insertBefore(levelSlot, stepper);
+  const phoneQuery = matchMedia('(max-width: 760px)');
+  const placeLevels = () => {
+    if (phoneQuery.matches) { if (levels.parentElement !== levelSlot) levelSlot.append(levels); }
+    else if (levels.parentElement !== actions) actions.insertBefore(levels, actions.querySelector('.s-theme') || $('helpBtn'));
+  };
+  placeLevels();
+  phoneQuery.addEventListener('change', placeLevels);
+
   /* Plain-language hints, and big - / + buttons beside every number box */
   const HINTS = {
     heightRange: 'How tall each letter is, in mm.',
