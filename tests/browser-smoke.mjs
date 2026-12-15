@@ -17,6 +17,11 @@ try{
  await page.locator('#startFresh').click();
  await page.locator('#helpStart').click();
  await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ await page.locator('#guideCard').waitFor();
+ await page.locator('#guideNext').click();
+ assert.equal(await page.locator('[data-guide-step="0"]').getAttribute('data-level'),'reviewed');
+ assert.equal(await page.locator('[data-guide-step="1"]').getAttribute('aria-current'),'step');
+ await page.locator('#guideClose').click();
  await page.locator('#textInput').fill('MAKER');
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).text==='MAKER');
  await page.locator('#undoProject').click();
@@ -76,6 +81,8 @@ try{
  await touch.locator('#helpStart').tap();
  await touch.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
  assert.equal(await touch.locator('#panelToggle').getAttribute('aria-expanded'),'false');
+ assert.equal(await touch.locator('#guideToggle').getAttribute('aria-expanded'),'true');
+ await touch.locator('#guideClose').tap();
  await touch.locator('#panelToggle').tap();
  await touch.locator('#layersList .layer-head').first().tap();
  await touch.locator('#quickRotation').fill('30');
@@ -96,7 +103,7 @@ try{
  // Separate fresh scene: prove group persistence and real WASM union on two overlapping boxes.
  const solidContext=await browser.newContext({viewport:{width:1440,height:1000}});
  const solid=await solidContext.newPage();solid.on('pageerror',e=>errors.push(e.message));
- await solid.goto(base);await solid.locator('#startFresh').click();await solid.locator('#helpStart').click();
+ await solid.goto(base);await solid.locator('#startFresh').click();await solid.locator('#helpStart').click();await solid.locator('#guideClose').click();
  await solid.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
  await solid.locator('#quickObjects').click();
  await solid.locator('[data-add-object="box"]').click();
@@ -157,7 +164,7 @@ try{
  // Font library: real bundled outlines, search, local import and reload recovery.
  const fontContext=await browser.newContext({viewport:{width:1440,height:1000}});
  const fonts=await fontContext.newPage();fonts.on('pageerror',e=>errors.push(e.message));
- await fonts.goto(base);await fonts.locator('#startFresh').click();await fonts.locator('#helpStart').click();
+ await fonts.goto(base);await fonts.locator('#startFresh').click();await fonts.locator('#helpStart').click();await fonts.locator('#guideClose').click();
  await fonts.waitForFunction(()=>!document.querySelector('#saveProject').disabled&&document.querySelector('#fontCount').textContent.includes('catalog styles'));
  await fonts.locator('#fontSearch').fill('Poppins Bold');
  await fonts.locator('#fontSelect').selectOption('lib:Poppins-Bold.ttf');
@@ -173,6 +180,36 @@ try{
  await fonts.waitForFunction(id=>document.querySelector('#fontSelect').value===id&&!document.querySelector('#saveProject').disabled,customID);
  assert.ok((await fonts.locator('#fontPreviewPath').getAttribute('d')).length>10);
  await fontContext.close();
+ // First-time user journey, actual live checks and safe export feedback.
+ const guided=await browser.newContext({viewport:{width:1440,height:1000}});
+ const gp=await guided.newPage();gp.on('pageerror',e=>errors.push(e.message));
+ await gp.goto(base);await gp.locator('#startFresh').click();await gp.locator('#helpStart').click();
+ await gp.waitForFunction(()=>!document.querySelector('#guideNext').disabled);
+ await gp.locator('#guideAction').click();
+ await gp.locator('#textInput').fill('');
+ await gp.waitForFunction(()=>document.querySelector('#guideStatus').dataset.level==='error');
+ assert.equal(await gp.locator('#guideNext').isDisabled(),true);
+ await gp.locator('#textInput').fill('HI');
+ await gp.waitForFunction(()=>document.querySelector('#guideStatus').dataset.level==='ready');
+ await gp.locator('#guideNext').click();
+ await gp.locator('#guideNext').click();
+ await gp.locator('#guideNext').click();
+ await gp.locator('#guideNext').click();
+ assert.equal(await gp.locator('[data-guide-step="4"]').getAttribute('aria-current'),'step');
+ await gp.locator('#bedX').fill('1');await gp.locator('#bedY').fill('1');
+ await gp.waitForFunction(()=>document.querySelector('#guideStatus').dataset.level==='warning');
+ await gp.locator('#bedX').fill('0');
+ await gp.waitForFunction(()=>document.querySelector('#guideStatus').dataset.level==='error');
+ assert.equal(await gp.locator('#guideNext').isDisabled(),true);
+ await gp.locator('#bedX').fill('256');await gp.locator('#bedY').fill('256');
+ await gp.waitForFunction(()=>!document.querySelector('#guideNext').disabled);
+ await gp.locator('#guideNext').click();
+ assert.equal(await gp.locator('[data-guide-step="5"]').getAttribute('aria-current'),'step');
+ await gp.locator('#guideClose').click();await gp.locator('#guideToggle').click();
+ assert.equal(await gp.locator('[data-guide-step="5"]').getAttribute('aria-current'),'step');
+ await gp.locator('#guideRestart').click();
+ assert.equal(await gp.locator('[data-guide-step="0"]').getAttribute('aria-current'),'step');
+ await guided.close();
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');
 }finally{await browser?.close();server.kill();}
