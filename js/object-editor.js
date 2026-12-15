@@ -75,7 +75,7 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   try{readObjects([...state.objects,o]);}catch(e){toast(e.message);return;}
   state.objects.push(o);selected.clear();selected.add(o.id);clearLetterSelection();mode='translate';commit(true);frameCamera();
  }
- function importGeometries(geos,name){
+ function importGeometries(geos,name,materials=[]){
   if(state.target==='laser')throw Error('Switch to 3D Printer or Hybrid to import 3D objects.');
   if(state.objects.length+geos.length>MAX_OBJECTS)throw Error('Object limit exceeded.');
   const next=[],occupied=boxes();
@@ -88,7 +88,7 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
     const a=src.getAttribute('position');if(!a||!a.count||a.count%3)throw Error('Invalid triangle mesh.');
     src.computeBoundingBox();const center=src.boundingBox.getCenter(new THREE.Vector3()),s=src.boundingBox.getSize(new THREE.Vector3());
     const size=s.toArray().map(n=>Math.max(.01,n));
-    const o=newObject(id(),'mesh',center.clone().sub(acenter).add(new THREE.Vector3(...anchor)).toArray(),size);o.name=(name+(geos.length>1?' '+(i+1):'')).slice(0,100);o.positions=[];
+    const o=newObject(id(),'mesh',center.clone().sub(acenter).add(new THREE.Vector3(...anchor)).toArray(),size);o.name=(materials[i]?.name||name+(geos.length>1?' '+(i+1):'')).slice(0,100);if(materials[i]?.color)o.color=materials[i].color;o.positions=[];
     if(a.count*3>MAX_COORDS)throw Error('Mesh exceeds the editable project triangle budget. Simplify the mesh or use the existing mesh import.');
     const precise=n=>Math.round(n*1e6)/1e6;
     for(let k=0;k<a.count;k++)o.positions.push(precise((a.getX(k)-center.x)/size[0]),precise((a.getY(k)-center.y)/size[1]),precise((a.getZ(k)-center.z)/size[2]));
