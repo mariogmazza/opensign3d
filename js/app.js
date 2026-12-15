@@ -92,15 +92,39 @@ function toast(msg, ms = 3400) {
 /* three.js scene                                                      */
 /* ------------------------------------------------------------------ */
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Conservative defaults: no MSAA, no forced discrete GPU and bounded framebuffer.
+const renderer = new THREE.WebGLRenderer({ antialias:false, powerPreference:'low-power', preserveDrawingBuffer:false });
+renderer.setPixelRatio(1);
+let framePending=0, frameTimer=0, lastFrame=-Infinity, graphicsStopped=false;
+const FRAME_INTERVAL=1000/30, MAX_FRAME_PIXELS=1500000;
+function requestRender(){
+  if(graphicsStopped||document.hidden||framePending||frameTimer)return;
+  const delay=Math.max(0,FRAME_INTERVAL-(performance.now()-lastFrame));
+  if(delay>1){frameTimer=setTimeout(()=>{frameTimer=0;requestRender();},delay);return;}
+  framePending=requestAnimationFrame(renderFrame);
+}
+function stopFrames(){
+  if(framePending)cancelAnimationFrame(framePending);
+  if(frameTimer)clearTimeout(frameTimer);
+  framePending=0;frameTimer=0;
+}
+function haltGraphics(reason){
+  graphicsStopped=true;stopFrames();
+  document.getElementById('graphicsWarning').textContent=reason+' Preview stopped. Save your project if possible; close this tab rather than repeatedly restarting the preview.';
+  document.getElementById('graphicsWarning').hidden=false;
+}
+renderer.domElement.addEventListener('webglcontextlost',e=>{
+  e.preventDefault();haltGraphics('The browser lost its graphics context.');
+});
+renderer.domElement.addEventListener('webglcontextrestored',()=>{ /* Deliberately do not restart automatically. */ });
 els.viewport.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#0b0f17');
 const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 20000);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
+controls.enableDamping = false;
+controls.addEventListener('change',requestRender);
 
 const GRID_THEMES = {
   dark: [0x445577, 0x223349],
@@ -166,10 +190,13 @@ function applyViewportBg(hex) {
 }
 
 function resize() {
-  const w = els.viewport.clientWidth || 600, h = els.viewport.clientHeight || 420;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  if(graphicsStopped)return;
+  const w=els.viewport.clientWidth,h=els.viewport.clientHeight;
+  if(w<1||h<1)return;
+  const ratio=Math.min(1,Math.sqrt(MAX_FRAME_PIXELS/(w*h)),2048/w,2048/h);
+  const bw=Math.max(1,Math.floor(w*ratio)),bh=Math.max(1,Math.floor(h*ratio));
+  if(renderer.domElement.width!==bw||renderer.domElement.height!==bh)renderer.setSize(bw,bh,false);
+  camera.aspect=w/h;camera.updateProjectionMatrix();requestRender();
 }
 window.addEventListener('resize', resize);
 
@@ -192,7 +219,7 @@ function frameCamera() {
   const direction = new THREE.Vector3(0.9, 0.55, 1.15).normalize();
   camera.position.copy(center).addScaledVector(direction, distance);
   camera.near = Math.max(0.5, r / 100); camera.far = Math.max(r * 40, distance + radius * 2);
-  camera.updateProjectionMatrix();
+  camera.updateProjectionMatrix();requestRender();
 }
 
 const POVS = {
@@ -213,16 +240,26 @@ function setPov(name) {
   const halfV=THREE.MathUtils.degToRad(camera.fov/2),halfH=Math.atan(Math.tan(halfV)*camera.aspect);
   const distance=Math.max(s.length()/2,25)/Math.sin(Math.min(halfV,halfH))*1.1;
   camera.position.copy(c).addScaledVector(dir,distance);controls.target.copy(c);
-  camera.far=Math.max(camera.far,distance+r*4);camera.updateProjectionMatrix();controls.update();camera.updateMatrixWorld();
+  camera.far=Math.max(camera.far,distance+r*4);camera.updateProjectionMatrix();controls.update();camera.updateMatrixWorld();requestRender();
 }
 document.querySelectorAll('[data-pov]').forEach(btn => btn.addEventListener('click', () => setPov(btn.dataset.pov)));
 
-function animate() {
-  requestAnimationFrame(animate);
-  controls.update();
-  renderer.render(scene, camera);
-  positionHandles();
+function renderFrame(now){
+  framePending=0;
+  if(graphicsStopped||document.hidden)return;
+  lastFrame=now;
+  try{controls.update();renderer.render(scene,camera);positionHandles();}
+  catch(err){console.error(err);haltGraphics('The 3D renderer encountered an error.');}
 }
+// Rendering is driven by changes, not a permanent animation loop.
+for(const type of ['input','change','click','pointerup','keydown','wheel'])
+  document.addEventListener(type,requestRender,{capture:true,passive:true});
+document.addEventListener('pointermove',e=>{if(e.buttons||drag)requestRender();},{capture:true,passive:true});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFrames();else requestRender();});
+document.getElementById('pausePreview').addEventListener('click',()=>{
+  if(graphicsStopped)return;
+  haltGraphics('Preview paused manually.');
+});
 
 /* ------------------------------------------------------------------ */
 /* Fonts                                                               */
@@ -623,7 +660,7 @@ const raycaster = new THREE.Raycaster();
 const ndcPointer = new THREE.Vector2();
 let downX=0,downY=0,drag=null,activeTool='move';
 const canvas=renderer.domElement;
-const objectEditor=createObjectEditor({state,scene,signGroup,camera,canvas,controls,toast,changed:()=>{recordProject();updateExportPreview();updatePrintCheck();},clearLetterSelection:()=>{state.selectedLetter=-1;renderLayers();},frameCamera,signBounds:()=>state.design?[state.design.bounds]:state.importedGeos?state.importedGeos.map(g=>{g.computeBoundingBox();return g.boundingBox;}):[]});
+const objectEditor=createObjectEditor({state,scene,signGroup,camera,canvas,controls,toast,changed:()=>{recordProject();updateExportPreview();updatePrintCheck();requestRender();},clearLetterSelection:()=>{state.selectedLetter=-1;renderLayers();},frameCamera,signBounds:()=>state.design?[state.design.bounds]:state.importedGeos?state.importedGeos.map(g=>{g.computeBoundingBox();return g.boundingBox;}):[]});
 const tips={
  move:'Tap a letter to select it. Drag a letter to move it, or empty space to orbit.',
  orbit:'Drag to orbit. Pinch to zoom and use two fingers to pan.',
@@ -1408,6 +1445,15 @@ async function handleFile(file) {
     }else{toast('Unsupported file type: .'+ext);return;}
     if(shapes&&!shapes.length)throw Error('No usable outlines.');
     if(geos&&!geos.length)throw Error('No usable meshes.');
+    if(shapes){
+      if(shapes.length>128)throw Error('Artwork has too many separate contours. Simplify it first.');
+      let points=0;
+      for(const shape of shapes){const p=shape.extractPoints(6);const n=p.shape.length+p.holes.reduce((sum,h)=>sum+h.length,0);points+=n;if(n>3000||points>12000)throw Error('Artwork is too detailed for the stability limit. Simplify its paths.');}
+    }
+    if(geos){
+      const triangles=geos.reduce((n,g)=>n+(g.index?.count??g.getAttribute('position').count)/3,0);
+      if(triangles>250000||geos.length>128){geos.forEach(g=>g.dispose());throw Error('Model exceeds the safe preview limit (250,000 triangles or 128 parts). Simplify it before importing.');}
+    }
     clearTimeout(rebuildTimer);
     state.source={kind:shapes?'shapes':'mesh'};
     state.shapes=shapes;state.importedGeos=geos;
@@ -1855,9 +1901,7 @@ if ('serviceWorker' in navigator) {
     if(existingController)toast('App update installed. Save your work, then reload to use the new version.',8000);
     existingController=true;
   });
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
-  });
+  // The lightweight launcher registers the service worker before WebGL starts.
 }
 
 /* Studio navigation */
@@ -1911,7 +1955,7 @@ function recordProject() {
 function rebuild() {
   rebuildGeometry();
   objectEditor.sync();
-  recordProject();
+  recordProject();requestRender();
 }
 async function restoreProject(raw, resetHistory = false) {
   const p = readProject(raw);
@@ -1986,10 +2030,10 @@ updateExportPreview();
 syncAllColorTriggers();
 (async ()=>{
   let draft=null;
-  try { const raw=localStorage.getItem(PROJECT_KEY); if(raw)draft=readProject(JSON.parse(raw)); } catch {}
+  try { if(window.__os3dResumeDraft){const raw=localStorage.getItem(PROJECT_KEY);if(raw)draft=readProject(JSON.parse(raw));} } catch {}
   await loadDefaultFont();
   projectReady=true;
   if(draft){try{await restoreProject(draft,true);toast('Previous text design restored.');}catch(err){toast('Draft not restored: '+err.message);}}
   recordProject();
 })();
-animate();
+requestRender();
