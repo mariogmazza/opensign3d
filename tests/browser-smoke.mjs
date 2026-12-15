@@ -113,6 +113,21 @@ try{
  await solid.waitForFunction(()=>{const a=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects;return a.length===1&&a[0].name==='Union solid';},null,{timeout:30000});
  await solid.locator('#undoProject').click();
  await solid.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects.length===2);
+ // Restored group remains one selectable assembly. Rotate about its center, then scale uniformly.
+ await solid.locator('#objectList [data-object-id]').first().click();
+ await solid.locator('#groupAxis').selectOption('z');
+ await solid.locator('#groupAngle').fill('90');
+ await solid.locator('#groupFactor').fill('200');
+ await solid.locator('#groupApply').click();
+ await solid.waitForFunction(()=>{const a=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects;
+ return a.length===2&&a.every(o=>Math.abs(o.rotation[2]-90)<.01&&o.size[0]===100)&&Math.abs(a[0].position[0]-a[1].position[0])<.01&&Math.abs(Math.abs(a[0].position[1]-a[1].position[1])-20)<.01;});
+ await solid.locator('#patternAxis').selectOption('x');
+ await solid.locator('#patternCount').fill('3');
+ await solid.locator('#patternSpacing').fill('120');
+ await solid.locator('#patternApply').click();
+ await solid.waitForFunction(()=>{const a=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects;return a.length===6&&new Set(a.map(o=>o.group)).size===3;});
+ await solid.locator('#undoProject').click();
+ await solid.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).objects.length===2);
  await solidContext.close();
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');

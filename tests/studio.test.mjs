@@ -30,7 +30,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -110,4 +110,14 @@ test('closed solid validation and portable grouping',()=>{
  const a={...newObject('a','box'),group:'g-1'},b={...newObject('b','box'),group:'g-1'};
  assert.deepEqual(readProject({...sample,objects:[a,b]}).objects,[a,b]);
  assert.throws(()=>readObjects([{...a,group:'bad group'}]));
+});
+const {distribute,magneticDelta,patternOffsets}=await load('js/arrangement.js');
+test('equal gaps, magnetic edges, and bounded linear patterns',()=>{
+ const a={id:'a',min:[0,0,0],max:[10,10,10]},b={id:'b',min:[14,0,0],max:[24,10,10]},c={id:'c',min:[40,0,0],max:[50,10,10]};
+ assert.deepEqual(distribute([a,b,c],'x'),[{id:'a',delta:0},{id:'b',delta:6},{id:'c',delta:0}]);
+ assert.throws(()=>distribute([a,{...b,min:[1,0,0],max:[11,10,10]},{...c,min:[2,0,0],max:[12,10,10]}],'x'),/overlap/);
+ assert.deepEqual(magneticDelta(a,[{min:[11,0,0],max:[21,10,10]}]),[1,0,0]);
+ assert.deepEqual(magneticDelta(a,[{min:[11,50,0],max:[21,60,10]}]),[0,0,0]);
+ assert.deepEqual(patternOffsets('z',3,4),[[0,0,4],[0,0,8]]);
+ assert.throws(()=>patternOffsets('x',17,10));
 });

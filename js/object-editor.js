@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { readObjects,newObject,nextPlacement,alignPositions,MAX_OBJECTS,MAX_COORDS } from './object-data.js';
+import { distribute, magneticDelta, patternOffsets } from './arrangement.js';
 const rad=Math.PI/180, round=n=>Math.round(n*1000)/1000;
 const $=id=>document.getElementById(id);
 const unitGeometry=o=>{
@@ -35,7 +36,7 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   const single=selected.size===1?find([...selected][0]):null;
   const m=single&&meshes.get(single.id);
   if(m&&!single.hidden&&!single.locked&&group.visible&&mode!=='view'){gizmo.attach(m);gizmo.setMode(mode);gizmo.setSpace(mode==='scale'?'local':'world');}
-  else if(selected.size>1&&canMove()&&group.visible&&mode==='translate'){proxy.position.copy(selectionBounds().getCenter(new THREE.Vector3()));proxy.updateMatrixWorld(true);gizmo.attach(proxy);gizmo.setMode('translate');gizmo.setSpace('world');}
+  else if(selected.size>1&&canMove()&&group.visible&&['translate','rotate'].includes(mode)){proxy.position.copy(selectionBounds().getCenter(new THREE.Vector3()));proxy.quaternion.identity();proxy.scale.setScalar(1);proxy.updateMatrixWorld(true);gizmo.attach(proxy);gizmo.setMode(mode);gizmo.setSpace('world');}
   else gizmo.detach();
   $('objectInspector').hidden=!selected.size||!group.visible;
   $('objectFields').hidden=!single;
@@ -48,6 +49,12 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   $('objectLock').textContent=selected.size&&[...selected].every(k=>find(k)?.locked)?'Unlock':'Lock';
   $('objectHide').textContent=selected.size&&[...selected].every(k=>find(k)?.hidden)?'Show':'Hide';
   $('objectAlign').hidden=selected.size<2;
+  $('groupTransform').hidden=selected.size<2;
+  $('groupApply').disabled=!canMove();
+  $('distributeApply').disabled=selected.size<3||!canMove()||chosen().some(o=>o.group);
+  $('objectAlignApply').disabled=!canMove()||chosen().some(o=>o.group);
+  $('patternApply').disabled=!canMove();
+  $('groupScaleHint').hidden=!(selected.size>1&&mode==='scale');
   $('objectGroup').disabled=selected.size<2||chosen().some(o=>o.locked);
   $('objectUngroup').disabled=!chosen().some(o=>o.group)||chosen().some(o=>o.locked);
   $('solidTools').hidden=selected.size<2;
@@ -123,6 +130,7 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
   try{readObjects([...state.objects,...copies]);state.objects.push(...copies);selected.clear();copies.forEach(o=>selected.add(o.id));commit(true);frameCamera();}catch(e){toast(e.message);}
  }
  function align(){
+  if(!canMove()||chosen().some(o=>o.group)){toast('Ungroup objects before aligning individual parts.');return;}
   const axis=$('objectAlignAxis').value,mode=$('objectAlignMode').value,k=['x','y','z'].indexOf(axis);
   const items=[...selected].map(id=>({id,o:find(id),m:meshes.get(id)})).filter(x=>x.o&&!x.o.locked&&x.m).map(x=>{const b=boxOf(x.m);return {id:x.id,min:b.min.toArray(),max:b.max.toArray()};});
   const deltas=new Map(alignPositions(items,axis,mode).map(x=>[x.id,x.delta]));
@@ -130,11 +138,52 @@ export function createObjectEditor({state,scene,signGroup,camera,canvas,controls
  }
  function drop(){if(!canMove())return;const dz=-selectionBounds().min.z;mutate(os=>os.map(o=>{if(selected.has(o.id))o.position[2]+=dz;return o;}));}
  function center(){if(!canMove())return;const p=selectionBounds().getCenter(new THREE.Vector3());mutate(os=>os.map(o=>{if(selected.has(o.id)){o.position[0]-=p.x;o.position[1]-=p.y;}return o;}));}
+ function quaternion(o){return new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.rotation.map(v=>v*rad),'XYZ'));}
+ function degrees(q){const e=new THREE.Euler().setFromQuaternion(q,'XYZ');return [e.x,e.y,e.z].map(v=>round(v/rad));}
+ function groupValues(o,origin,position,q,k=1){
+  const p=new THREE.Vector3(...o.position).sub(origin).multiplyScalar(k).applyQuaternion(q).add(position);
+  return {...o,position:p.toArray().map(round),rotation:degrees(q.clone().multiply(quaternion(o))),size:o.size.map(v=>round(v*k))};
+ }
+ function magnetize(){
+  if(!$('magneticSnap').checked||mode!=='translate'||!canMove())return;
+  const box=selectionBounds(),targets=[...meshes.entries()].filter(([id,m])=>!selected.has(id)&&m.visible).map(([,m])=>boxOf(m)).concat(signBounds()||[]).filter(b=>!b.isEmpty());
+  const delta=magneticDelta({min:box.min.toArray(),max:box.max.toArray()},targets.map(b=>({min:b.min.toArray(),max:b.max.toArray()})),2);
+  for(const k of selected)meshes.get(k).position.add(new THREE.Vector3(...delta));
+ }
+ function applyGroupExact(){
+  if(!canMove()||selected.size<2)return;
+  const angle=Number($('groupAngle').value),factor=Number($('groupFactor').value)/100,axis=$('groupAxis').value;
+  if(!Number.isFinite(angle)||Math.abs(angle)>360||!Number.isFinite(factor)||factor<.1||factor>10){toast('Use an angle within ±360° and scale from 10–1000%.');return;}
+  const center=selectionBounds().getCenter(new THREE.Vector3()),v=new THREE.Vector3(axis==='x'?1:0,axis==='y'?1:0,axis==='z'?1:0),q=new THREE.Quaternion().setFromAxisAngle(v,angle*rad);
+  mutate(os=>os.map(o=>selected.has(o.id)?groupValues(o,center,center,q,factor):o));
+  $('groupAngle').value=0;$('groupFactor').value=100;
+ }
+ $('groupApply').addEventListener('click',applyGroupExact);
+ $('distributeApply').addEventListener('click',()=>{
+  if(!canMove()||chosen().some(o=>o.group))return;
+  const axis=$('objectAlignAxis').value,k=['x','y','z'].indexOf(axis);
+  try{const deltas=new Map(distribute(chosen().map(o=>{const b=boxOf(meshes.get(o.id));return {id:o.id,min:b.min.toArray(),max:b.max.toArray()};}),axis).map(x=>[x.id,x.delta]));
+   mutate(os=>os.map(o=>{if(deltas.has(o.id))o.position[k]=round(o.position[k]+deltas.get(o.id));return o;}));
+  }catch(e){toast(e.message);}
+ });
+ $('patternApply').addEventListener('click',()=>{
+  if(!canMove())return;
+  try{
+   const originals=chosen(),offsets=patternOffsets($('patternAxis').value,Number($('patternCount').value),Number($('patternSpacing').value));
+   if(state.objects.length+originals.length*offsets.length>MAX_OBJECTS)throw Error('Pattern exceeds the scene object limit.');
+   const copies=[];
+   for(const [i,offset] of offsets.entries()){const groups=new Map();for(const o of originals){
+    const copy={...o,id:id(),name:(o.name+' '+(i+2)).slice(0,100),position:o.position.map((v,j)=>round(v+offset[j]))};
+    if(o.group){if(!groups.has(o.group))groups.set(o.group,id());copy.group=groups.get(o.group);}copies.push(copy);
+   }}
+   const next=readObjects([...state.objects,...copies]);state.objects=next;selected.clear();copies.forEach(o=>selected.add(o.id));mode='translate';commit(true);frameCamera();
+  }catch(e){toast(e.message);}
+ });
  gizmo.addEventListener('dragging-changed',e=>{gesture=e.value;controls.enabled=!e.value;
-  if(e.value&&gizmo.object===proxy){groupStart={origin:proxy.position.clone(),objects:chosen().map(o=>({id:o.id,position:[...o.position]}))};return;}
-  if(!e.value&&groupStart){const start=groupStart;groupStart=null;const delta=proxy.position.clone().sub(start.origin);mutate(os=>os.map(o=>{const x=start.objects.find(x=>x.id===o.id);if(x)o.position=x.position.map((v,i)=>round(v+delta.getComponent(i)));return o;}));return;}
-  if(!e.value){const o=selected.size===1&&find([...selected][0]),m=o&&meshes.get(o.id);if(o&&m&&!o.locked){const next={...o,position:m.position.toArray().map(round),rotation:[m.rotation.x,m.rotation.y,m.rotation.z].map(n=>round(n/rad)),size:m.scale.toArray().map(n=>round(Math.max(.01,n)))};try{readObjects([next]);Object.assign(o,next);commit();}catch(err){toast(err.message);sync();}}}});
- gizmo.addEventListener('objectChange',()=>{const m=gizmo.object;if(!m)return;if(m===proxy&&groupStart){const delta=proxy.position.clone().sub(groupStart.origin);for(const o of groupStart.objects){const mesh=meshes.get(o.id);if(mesh)mesh.position.fromArray(o.position).add(delta);}return;}for(const [key,v] of [['position',m.position.toArray()],['size',m.scale.toArray()],['rotation',[m.rotation.x/rad,m.rotation.y/rad,m.rotation.z/rad]]])for(let i=0;i<3;i++)$('object-'+key+'-'+i).value=round(v[i]);});
+  if(e.value&&gizmo.object===proxy){groupStart={origin:proxy.position.clone(),objects:chosen().map(o=>({...o,position:[...o.position],rotation:[...o.rotation],size:[...o.size]}))};return;}
+  if(!e.value&&groupStart){const start=groupStart;groupStart=null;magnetize();mutate(os=>os.map(o=>{const x=start.objects.find(x=>x.id===o.id);if(!x)return o;const m=meshes.get(o.id);return {...o,position:m.position.toArray().map(round),rotation:degrees(m.quaternion)};}));return;}
+  if(!e.value){const o=selected.size===1&&find([...selected][0]),m=o&&meshes.get(o.id);if(o&&m&&!o.locked){magnetize();const next={...o,position:m.position.toArray().map(round),rotation:[m.rotation.x,m.rotation.y,m.rotation.z].map(n=>round(n/rad)),size:m.scale.toArray().map(n=>round(Math.max(.01,n)))};try{readObjects([next]);Object.assign(o,next);commit();}catch(err){toast(err.message);sync();}}}});
+ gizmo.addEventListener('objectChange',()=>{const m=gizmo.object;if(!m)return;if(m===proxy&&groupStart){for(const o of groupStart.objects){const mesh=meshes.get(o.id);if(mesh){const next=groupValues(o,groupStart.origin,proxy.position,proxy.quaternion);mesh.position.fromArray(next.position);mesh.rotation.set(...next.rotation.map(v=>v*rad),'XYZ');}}return;}for(const [key,v] of [['position',m.position.toArray()],['size',m.scale.toArray()],['rotation',[m.rotation.x/rad,m.rotation.y/rad,m.rotation.z/rad]]])for(let i=0;i<3;i++)$('object-'+key+'-'+i).value=round(v[i]);});
  $('objectMulti').addEventListener('click',()=>{multi=!multi;if(!multi&&selected.size>1){const last=[...selected].at(-1);const o=find(last);selected.clear();for(const x of state.objects)if(x.id===last||(o.group&&x.group===o.group))selected.add(x.id);}sync();});
  for(const btn of document.querySelectorAll('[data-add-object]'))btn.addEventListener('click',()=>add(btn.dataset.addObject));
  for(const btn of document.querySelectorAll('[data-object-mode]'))btn.addEventListener('click',()=>setMode(btn.dataset.objectMode));
