@@ -25,6 +25,7 @@ const PART_EXPLODE = { base: -1, shell: 0, face: 1 };
 
 const state = {
   objects: [],
+  workplane:{axis:'z',offset:0},
   target: 'printer',
   expert: false,
   text: 'OPEN',
@@ -139,13 +140,21 @@ function makeGrid([c1, c2]) {
   return g;
 }
 let grid = makeGrid(GRID_THEMES.dark);
+function updateConstructionGrid(plane=state.workplane){
+  const p=state.target==='laser'?{axis:'z',offset:0}:plane;
+  grid.position.set(0,0,0);grid.rotation.set(0,0,0);
+  if(p.axis==='z'){grid.rotation.x=Math.PI/2;grid.position.z=p.offset;}
+  else if(p.axis==='x'){grid.rotation.z=Math.PI/2;grid.position.x=p.offset;}
+  else grid.position.y=p.offset;
+  requestRender();
+}
 function setGridTheme(name) {
   const vis = grid.visible;
   scene.remove(grid);
   grid.geometry.dispose(); grid.material.dispose();
   grid = makeGrid(GRID_THEMES[name] || GRID_THEMES.dark);
   grid.visible = vis;
-  scene.add(grid);
+  scene.add(grid);updateConstructionGrid();
 }
 scene.add(grid);
 const axes = new THREE.AxesHelper(120);
@@ -739,7 +748,7 @@ const raycaster = new THREE.Raycaster();
 const ndcPointer = new THREE.Vector2();
 let downX=0,downY=0,drag=null,activeTool='move';
 const canvas=renderer.domElement;
-const objectEditor=createObjectEditor({state,scene,signGroup,camera,canvas,controls,toast,changed:()=>{recordProject();updateExportPreview();updatePrintCheck();requestRender();},clearLetterSelection:()=>{state.selectedLetter=-1;renderLayers();},frameCamera,signBounds:()=>state.design?[state.design.bounds]:state.importedGeos?state.importedGeos.map(g=>{g.computeBoundingBox();return g.boundingBox;}):[]});
+const objectEditor=createObjectEditor({state,scene,signGroup,camera,canvas,controls,toast,changed:()=>{recordProject();updateExportPreview();updatePrintCheck();requestRender();},clearLetterSelection:()=>{state.selectedLetter=-1;renderLayers();},frameCamera,planeChanged:updateConstructionGrid,signBounds:()=>state.design?[state.design.bounds]:state.importedGeos?state.importedGeos.map(g=>{g.computeBoundingBox();return g.boundingBox;}):[]});
 const tips={
  move:'Tap a letter to select it. Drag a letter to move it, or empty space to orbit.',
  orbit:'Drag to orbit. Pinch to zoom and use two fingers to pan.',
@@ -825,6 +834,7 @@ els.viewport.addEventListener('pointerdown',e=>{
   if(drag&&!e.isPrimary){finishDrag({pointerId:drag.id},false);e.preventDefault();e.stopImmediatePropagation();return;}
   if(e.button!==0||!e.isPrimary)return;
   downX=e.clientX;downY=e.clientY;
+  if(e.target===canvas&&objectEditor.isPlacing()){objectEditor.placeAt(e);e.preventDefault();e.stopImmediatePropagation();downX=Infinity;return;}
   const handle=e.target.closest?.('[data-handle]');
   if(!handle&&e.target!==canvas)return;
   if(activeTool==='orbit'||(!handle&&(objectEditor.hasSelection()||objectEditor.isGizmoActive()||objectEditor.pick(e))))return;
@@ -2056,7 +2066,7 @@ async function restoreProject(raw, resetHistory = false) {
     clearTimeout(rebuildTimer);
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
-    state.objects=p.objects||[];objectEditor.deselect();objectEditor.rebuild();
+    state.objects=p.objects||[];state.workplane=p.workplane||{axis:'z',offset:0};objectEditor.deselect();objectEditor.rebuild();
     state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;
     state.letterVis=[]; state.selectedLetter=-1;
     activeFont=font;els.textInput.value=p.text;renderFontOptions();updateFontPreview();
