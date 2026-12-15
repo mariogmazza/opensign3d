@@ -3,6 +3,7 @@ import { readObjects } from './object-data.js';
 import { validFontID } from './font-library.js';
 import { readPlane } from './construction-plane.js';
 import { readTextLayout, validText } from './text-layout.js';
+import { LIGHTING_MODES } from './lighting.js';
 export const PROJECT_KEY = 'opensign3d-text-draft-v1';
 const ranges = {height:[20,1000], depth:[5,500], wall:[1.2,6], baseT:[1,10], faceT:[1,8], tolerance:[0,0.6], spacing:[-5,40], ledIntensity:[0,1]};
 const finite = (v,min,max) => typeof v === 'number' && Number.isFinite(v) && v>=min && v<=max;
@@ -29,6 +30,7 @@ export function readProject(p) {
     if(e.colors!==undefined){if(!e.colors||typeof e.colors!=='object'||Array.isArray(e.colors)||Object.entries(e.colors).some(([k,v])=>!['shell','base','face'].includes(k)||!hex(v)))throw Error('Invalid letter colour.');if(Object.keys(e.colors).length)out.colors={...e.colors};}
     return out;
   });
+  if(p.lighting!==undefined){if(!LIGHTING_MODES.includes(p.lighting))throw Error('Invalid lighting choice.');out.lighting=p.lighting;}
   if(p.objects!==undefined)out.objects=readObjects(p.objects);
   if(p.workplane!==undefined)out.workplane=readPlane(p.workplane);
   return out;
@@ -38,6 +40,7 @@ export function captureProject(state,font) {
   const p={format:'opensign3d',version:1,font,text:state.text,target:state.target,targetWidth:state.targetWidth,colors:state.colors,ledColor:state.ledColor,sheet:state.sheet,letterEdits:state.letterEdits};
   for(const key of Object.keys(ranges)) p[key]=state[key];
   if(state.textLayout&&(state.textLayout.align!=='left'||state.textLayout.lineHeight!==140||state.textLayout.arc))p.textLayout=state.textLayout;
+  if(state.lighting&&state.lighting!=='front')p.lighting=state.lighting;
   if(state.objects?.length)p.objects=state.objects;
   if(state.workplane&&(state.workplane.axis!=='z'||state.workplane.offset!==0))p.workplane=state.workplane;
   return readProject(p);

@@ -288,6 +288,26 @@ try{
  assert.equal(await sp.locator('#sXray').getAttribute('aria-pressed'),'true');
  await sp.locator('#sXray').click();
  assert.equal(await sp.locator('#sXray').getAttribute('aria-pressed'),'false');
+ // Where the LEDs go: plain letters drop the front cover and the LED strip,
+ // neon keeps open-front letters, and the choice is saved in the project.
+ await sp.locator('.s-stepper [data-step="look"]').click();
+ assert.equal(await sp.locator('.s-lights [data-light]').count(),6);
+ await sp.locator('.s-lights [data-light="none"]').click();
+ await sp.waitForFunction(()=>document.getElementById('bomLed').textContent.trim()==='Not needed',null,{timeout:15000});
+ assert.equal(await sp.locator('.s-lights [data-light="none"]').getAttribute('aria-checked'),'true');
+ assert.equal(await sp.locator('#depthRange').inputValue(),'15');
+ await sp.waitForFunction(()=>{try{return JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).lighting==='none';}catch{return false;}},null,{timeout:15000});
+ await sp.locator('.s-stepper [data-step="make"]').click();
+ assert.ok(!(await sp.locator('#epParts').innerText()).includes('Front cover'));
+ await sp.locator('.s-stepper [data-step="look"]').click();
+ await sp.locator('.s-lights [data-light="halo"]').click();
+ await sp.waitForFunction(()=>/Back plate \(print clear/.test(document.getElementById('epParts').textContent),null,{timeout:15000});
+ assert.match(await sp.locator('.s-light-note').innerText(),/Pick this when/);
+ await sp.locator('#undoProject').click();
+ await sp.waitForFunction(()=>document.querySelector('.s-lights [data-light="none"]').getAttribute('aria-checked')==='true',null,{timeout:15000});
+ await sp.locator('.s-lights [data-light="front"]').click();
+ await sp.waitForFunction(()=>/ m$/.test(document.getElementById('bomLed').textContent.trim()),null,{timeout:15000});
+ await sp.locator('.s-stepper [data-step="make"]').click();
  // Laser work defaults to an SVG cut file
  await sp.locator('#designPanel [data-target="laser"]').click();
  assert.equal(await sp.locator('#exportFormat').inputValue(),'svg');

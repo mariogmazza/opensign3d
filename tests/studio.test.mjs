@@ -4,9 +4,10 @@ import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const dataUrl=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js')))).replace("'./font-library.js'",JSON.stringify(dataUrl(read('js/font-library.js')))).replace("'./construction-plane.js'",JSON.stringify(dataUrl(read('js/construction-plane.js')))).replace("'./text-layout.js'",JSON.stringify(dataUrl(read('js/text-layout.js'))))));
+const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js')))).replace("'./font-library.js'",JSON.stringify(dataUrl(read('js/font-library.js')))).replace("'./construction-plane.js'",JSON.stringify(dataUrl(read('js/construction-plane.js')))).replace("'./text-layout.js'",JSON.stringify(dataUrl(read('js/text-layout.js')))).replace("'./lighting.js'",JSON.stringify(dataUrl(read('js/lighting.js'))))));
 const {readProject,createHistory,captureProject}=await load('js/project.js');
 const {traceMask,rgbaMask}=await load('js/raster.js');
+const lighting=await load('js/lighting.js');
 const sample={format:'opensign3d',version:1,font:'default',text:'OPEN',target:'printer',height:150,depth:60,wall:2.4,baseT:3,faceT:3,tolerance:.3,spacing:0,ledIntensity:.7,targetWidth:null,colors:{shell:'#123456',base:'#000000',face:'#ffffff'},ledColor:'#ffffff',sheet:{w:600,h:400,gap:6},letterEdits:[{scale:100,dx:0,dy:0,solid:false}]};
 test('portable projects validate and reject invalid settings',()=>{
  assert.deepEqual(readProject(sample),sample);
@@ -30,7 +31,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','js/guide-checks.js','js/guide-ui.js','js/text-layout.js','js/templates.js','js/simple-shell.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','js/guide-checks.js','js/guide-ui.js','js/text-layout.js','js/templates.js','js/simple-shell.js','js/lighting.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -211,4 +212,26 @@ test('curved lettering is symmetric, rigid and backward compatible',()=>{
  assert.throws(()=>readProject({...sample,text:'A\nB',textLayout:layout}));
  assert.throws(()=>readTextLayout({...layout,arc:91}));
  assert.deepEqual(readTextLayout({...layout,arc:0}),{align:'left',lineHeight:140});
+});
+
+test('LED placement choices: every option is complete, saved in projects and checked against the letters',()=>{
+ const {LIGHTING,LIGHTING_MODES,readLighting,strokeWidth,suggestLighting,fitCheck,suggestColors}=lighting;
+ assert.deepEqual(LIGHTING_MODES,['front','halo','sides','all','neon','none']);
+ for(const k of LIGHTING_MODES){const m=LIGHTING[k];assert.ok(m.name&&m.short&&m.when&&m.built&&m.needs.length&&m.depth>=5&&m.wall>=1.2,k);}
+ assert.equal(LIGHTING.none.led,0);assert.equal(LIGHTING.none.face,false);assert.equal(LIGHTING.none.solid,true);assert.equal(LIGHTING.neon.face,false);
+ assert.equal(readLighting('bogus'),'front');
+ // A 20 mm wide bar 100 mm long: stroke width about 20 mm.
+ const bar={outer:[{x:0,y:0},{x:100,y:0},{x:100,y:20},{x:0,y:20}],holes:[]};
+ assert.ok(Math.abs(strokeWidth([bar])-16.7)<0.5);
+ const ring={outer:[{x:0,y:0},{x:100,y:0},{x:100,y:100},{x:0,y:100}],holes:[[{x:10,y:10},{x:90,y:10},{x:90,y:90},{x:10,y:90}]]};
+ assert.ok(Math.abs(strokeWidth([ring])-10)<0.01);
+ assert.equal(suggestLighting(30,2.4),'front');assert.equal(suggestLighting(12,2.4),'neon');assert.equal(suggestLighting(8,2.4),'none');
+ assert.equal(fitCheck('front',30,2.4).level,'ok');assert.equal(fitCheck('front',12,2.4).level,'tight');assert.equal(fitCheck('front',6,2.4).level,'bad');
+ assert.equal(fitCheck('neon',12,2.4).level,'ok');assert.equal(fitCheck('neon',30,2.4).level,'tight');assert.equal(fitCheck('none',1,2.4).level,'ok');
+ const c=suggestColors('sides',{shell:'#2f6fed',base:'#39424f',face:'#f5f7fa'});assert.equal(c.shell,'#f5f7fa');assert.equal(c.face,'#2f6fed');
+ const h=suggestColors('halo',{shell:'#2f6fed',base:'#39424f',face:'#f5f7fa'});assert.equal(h.face,'#2f6fed');
+ assert.equal(readProject({...sample,lighting:'halo'}).lighting,'halo');
+ assert.throws(()=>readProject({...sample,lighting:'disco'}));
+ assert.equal(captureProject({...sample,lighting:'front',source:{kind:'text'}},'default').lighting,undefined);
+ assert.equal(captureProject({...sample,lighting:'neon',source:{kind:'text'}},'default').lighting,'neon');
 });

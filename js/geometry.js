@@ -5,6 +5,7 @@ import {readTextLayout,rowOffsets,validText,arcPose} from './text-layout.js';
 // lies in the XY plane, extrusion runs along +Z (back base at z=0).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LIGHTING, readLighting } from './lighting.js';
 
 export const PARTS = ['shell', 'base', 'face'];
 
@@ -374,12 +375,51 @@ function extrudeChecked(shape, depth, z, expectedArea) {
  * Returns { geometries: {shell, base, face}, contours, perimeter, bounds }
  * where contours are the flat design outlines (for DXF/SVG/nesting).
  */
+/* Wire hole: the spot inside the light channel furthest from every wall,
+   so a round hole there never cuts a wall. null when no spot has room. */
+function distToPolygon(p, poly) {
+  let best = Infinity;
+  for (let i = 0, n = poly.length; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+  }
+  return best;
+}
+export function findWireHole(inner, holes, wall, r = 3) {
+  const box = bboxOf(inner);
+  const step = Math.max(1, Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 90);
+  let best = null, bestD = r + 1;
+  for (let y = box.minY + step / 2; y < box.maxY; y += step) {
+    for (let x = box.minX + step / 2; x < box.maxX; x += step) {
+      const p = { x, y };
+      if (!pointInPolygon(p, inner) || holes.some(h => pointInPolygon(p, h))) continue;
+      let d = distToPolygon(p, inner);
+      for (const h of holes) d = Math.min(d, distToPolygon(p, h) - wall);
+      if (d >= bestD) { bestD = d; best = p; }
+    }
+  }
+  return best;
+}
+function circlePath(c, r, n = 28) {
+  const pts = [];
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; pts.push(new THREE.Vector2(c.x + r * Math.cos(a), c.y + r * Math.sin(a))); }
+  return new THREE.Path(pts);
+}
+
 export function buildParts(shapes, opts) {
   const { depth, wall, baseT, faceT, tolerance } = opts;
-  const shellGeos = [], baseGeos = [], faceGeos = [];
+  // Where the LEDs go decides which parts exist: open-front and plain
+  // letters have no front cover, plain letters are solid, lit letters
+  // get a wire hole in the back plate.
+  const light = LIGHTING[readLighting(opts.lighting)];
+  const solid = !!opts.solid || light.solid;
+  const shellGeos = [], baseGeos = [], faceGeos = [], glowGeos = [];
+  const bases = [];
   const contours = [];
   const warnings = [];
-  let perimeter = 0;
+  let perimeter = 0, wireHoles = 0;
 
   for (const shape of shapes) {
     const raw = shape.extractPoints(6);
@@ -394,7 +434,8 @@ export function buildParts(shapes, opts) {
     // Back base: the full solid outline (with its counter holes).
     const baseShape = new THREE.Shape(outer);
     for (const h of holes) baseShape.holes.push(new THREE.Path(h));
-    baseGeos.push(extrude(baseShape, baseT, 0));
+    const baseEntry = { outer, holes, area: outerArea, wire: null };
+    bases.push(baseEntry);
 
     // Channel shell: outer ring (outer minus inner offset) plus a ring
     // around every counter (letter hole), so the channel is truly hollow.
@@ -416,7 +457,17 @@ export function buildParts(shapes, opts) {
       ring.holes.push(new THREE.Path(inner));
       ringGeo = extrudeChecked(ring, depth, baseT, outerArea - innerArea);
     }
-    if (opts.solid) {
+    if (ringGeo && light.wireHole && !solid) baseEntry.wire = findWireHole(inner, holes, wall);
+    if (ringGeo && opts.lighting === 'neon') {
+      // Preview only: the neon strip glowing in the open channel.
+      // Drawn as a 6 mm tube along the inside of the outer wall.
+      const tube = offsetPolygon(inner, -6);
+      const strip = new THREE.Shape(inner);
+      if (tube.length >= 3 && isSimplePolygon(tube) && pointInPolygon(tube[0], inner) && Math.abs(signedArea(tube)) > 1) strip.holes.push(new THREE.Path(tube));
+      else for (const h of holes) strip.holes.push(new THREE.Path(h));
+      glowGeos.push(extrude(strip, Math.min(12, depth * 0.8), baseT));
+    }
+    if (solid) {
       // Solid letter: the channel region is filled completely — the
       // shell slot carries a full-depth solid extrusion of the outline
       // (the base below and the diffuser cap on top still apply, so
@@ -459,6 +510,14 @@ export function buildParts(shapes, opts) {
       shellGeos.push(extrude(baseShape, depth, baseT));
     }
 
+    if (opts.lighting === 'halo') {
+      // Preview only: the halo of light on the wall behind the sign.
+      let glow = offsetPolygon(outer, Math.max(4, Math.min(14, 0.12 * Math.sqrt(outerArea))));
+      if (!isSimplePolygon(glow)) glow = outer;
+      glowGeos.push(extrude(new THREE.Shape(glow), 0.4, -18));
+    }
+    if (!light.face) continue;
+
     // Diffuser face: outline shrunk by the snap-fit tolerance, sitting
     // inside the channel with its front flush with the shell front.
     // If a tolerance offset collapses (micro-features), fall back to
@@ -492,6 +551,15 @@ export function buildParts(shapes, opts) {
     faceGeos.push(faceGeo);
   }
 
+  // Back plates. One wire hole per letter, in its biggest piece.
+  const main = bases.reduce((m, b) => (b.wire && (!m || b.area > m.area) ? b : m), null);
+  for (const b of bases) {
+    const shape = new THREE.Shape(b.outer);
+    for (const h of b.holes) shape.holes.push(new THREE.Path(h));
+    if (b === main) { shape.holes.push(circlePath(b.wire, 3)); wireHoles++; }
+    baseGeos.push(extrude(shape, baseT, 0));
+  }
+
   const merge = list => {
     if(!list.length)return null;
     if(list.length===1)return list[0];
@@ -505,7 +573,7 @@ export function buildParts(shapes, opts) {
   for (const g of Object.values(geometries)) {
     if (g) { g.computeBoundingBox(); box.union(g.boundingBox); }
   }
-  return { geometries, contours, perimeter, bounds: box, warnings };
+  return { geometries, contours, perimeter, bounds: box, warnings, wireHoles, glow: merge(glowGeos), lighting: readLighting(opts.lighting) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -526,9 +594,11 @@ export function geometryVolumeMm3(geo) {
 }
 
 export function estimateBom(design, opts) {
-  const volCm3 = PARTS.reduce((s, p) => s + geometryVolumeMm3(design.geometries[p]), 0) / 1000;
+  // Plain letters print solid with low infill: count about a third of their volume.
+  const fill = p => (p === 'shell' && readLighting(opts.lighting) === 'none' ? 0.35 : 1);
+  const volCm3 = PARTS.reduce((s, p) => s + geometryVolumeMm3(design.geometries[p]) * fill(p), 0) / 1000;
   const filamentG = volCm3 * 1.24; // PLA density g/cm3
-  const ledM = design.perimeter / 1000; // one LED run around each letter outline
+  const ledM = (design.perimeter / 1000) * LIGHTING[readLighting(opts.lighting)].led; // one run per outline (half for a neon centre line, none unlit)
   const psuW = Math.ceil((ledM * 14.4 * 1.25) / 10) * 10; // 14.4 W/m strip + 25% headroom, round to 10 W
   const size = new THREE.Vector3();
   design.bounds.getSize(size);

@@ -2,6 +2,7 @@
 // Rearranges the existing editor (same element ids, so app.js keeps working) into:
 // an intent-first welcome -> 4 steps (Words, Look, Size, Make) -> levels Simple / Standard / Pro.
 // Open the page with ?ui=classic to get the original layout (the browser smoke test does this).
+import { LIGHTING, LIGHTING_MODES, suggestLighting, fitCheck } from './lighting.js';
 const $ = id => document.getElementById(id);
 const qs = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, html = '') => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (html) e.innerHTML = html; return e; };
@@ -37,6 +38,25 @@ const ICON = {
   minus: '<path d="M5 12h14"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>'
 };
+/* Small side-view pictures of a letter on a wall, one per LED choice:
+   wall on the left, back plate, the letter's walls (top and bottom), front
+   cover on the right. Yellow marks where the light comes out. */
+const GLOW = '#f5b82e';
+function lightPicture(mode) {
+  const part = (d, lit, extra = '') => `<path d="${d}" fill="${lit ? GLOW : 'var(--s-part, #6b7686)'}" ${extra}/>`;
+  const rays = (pts) => pts.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${GLOW}" stroke-width="1.6" stroke-linecap="round"/>`).join('');
+  const wall = '<rect x="2" y="3" width="5" height="42" rx="1" fill="var(--s-wallpic, #c9ced6)"/>';
+  const led = (x, y) => `<rect x="${x}" y="${y}" width="3.5" height="5" rx="1" fill="${GLOW}" stroke="#7a5a00" stroke-width=".6"/>`;
+  let g = '';
+  if (mode === 'front') g = part('M11 9h3v30h-3z') + part('M11 9h40v3H11zM11 36h40v3H11z') + part('M50 9h3v30h-3z', true) + led(14, 21.5) + rays([[57, 16, 66, 13], [57, 24, 67, 24], [57, 32, 66, 35]]);
+  if (mode === 'halo') g = part('M18 9h1.6v30H18z', false, 'opacity=".45"') + part('M18 9h35v3H18zM18 36h35v3H18z') + part('M50 9h3v30h-3z') + led(46.5, 21.5) + '<rect x="7" y="6" width="9" height="36" fill="' + GLOW + '" opacity=".45"/>' + rays([[16, 14, 9, 8], [16, 24, 9, 24], [16, 34, 9, 40]]);
+  if (mode === 'sides') g = part('M11 9h3v30h-3z') + part('M11 9h40v3H11zM11 36h40v3H11z', true) + part('M50 9h3v30h-3z') + led(14, 21.5) + rays([[22, 6, 20, 1], [34, 6, 34, 1], [46, 6, 48, 1], [22, 42, 20, 47], [34, 42, 34, 47], [46, 42, 48, 47]]);
+  if (mode === 'all') g = part('M11 9h3v30h-3z') + part('M11 9h40v3H11zM11 36h40v3H11z', true) + part('M50 9h3v30h-3z', true) + led(14, 21.5) + rays([[28, 6, 28, 1], [44, 6, 46, 1], [28, 42, 28, 47], [44, 42, 46, 47], [57, 18, 66, 16], [57, 30, 66, 32]]);
+  if (mode === 'neon') g = part('M11 9h3v30h-3z') + part('M11 9h22v3H11zM11 36h22v3H11z') + `<rect x="15" y="17" width="12" height="14" rx="5" fill="${GLOW}"/>` + rays([[36, 17, 44, 13], [37, 24, 46, 24], [36, 31, 44, 35]]);
+  if (mode === 'none') g = part('M11 9h3v30h-3z') + part('M14 9h39v30H14z', false, 'opacity=".75"');
+  return `<svg class="s-light-pic" viewBox="0 0 70 48" width="70" height="48" aria-hidden="true">${wall}${g}</svg>`;
+}
+
 const icon = (n, s = 20) => `<svg class="s-ico" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
 
 const PRINTERS = [
@@ -164,10 +184,14 @@ function startSimpleShell() {
   // Look
   const colors = $('colorsCard');
   pages.look.append(head('How should it look?', 'Pick a style and the colours of your filament.'));
-  const styles = el('div', { class: 's-choice-row', role: 'radiogroup', 'aria-label': 'Sign style' }, `
-    <button type="button" role="radio" data-style="lit" aria-checked="true">${icon('bulb', 22)}<strong>Lights up</strong><span>Glowing front, LED inside</span></button>
-    <button type="button" role="radio" data-style="plain" aria-checked="false">${icon('type', 22)}<strong>Plain colour</strong><span>No lights needed</span></button>`);
-  pages.look.append(styles);
+  // Where the LEDs go (or no LEDs). Each choice changes the printed pieces.
+  pages.look.append(el('p', { class: 's-label' }, 'Where should the light go?'));
+  const lights = el('div', { class: 's-lights', role: 'radiogroup', 'aria-label': 'Where the LEDs go' });
+  for (const k of LIGHTING_MODES) lights.append(el('button', { type: 'button', role: 'radio', 'data-light': k, 'aria-checked': String(k === 'front') },
+    `${lightPicture(k)}<strong>${LIGHTING[k].name}</strong><span>${LIGHTING[k].short}</span><em class="s-suggest" hidden>Suits your letters</em>`));
+  pages.look.append(lights);
+  const lightNote = el('div', { class: 's-light-note', 'aria-live': 'polite' });
+  pages.look.append(lightNote);
   const grid = qs('.color-grid', colors);
   const names = ['Sides', 'Back', 'Front'];
   [...grid.children].forEach((f, i) => { const s = qs(':scope > span', f); if (s) s.textContent = names[i]; });
@@ -175,7 +199,8 @@ function startSimpleShell() {
   pages.look.append(grid);
   const ledField = $('ledColor').closest('.field'); qs(':scope > span', ledField).textContent = 'Light colour';
   pages.look.append(ledField);
-  pages.look.append(tag(relabel($('ledRange').closest('label'), 'Glow strength'), 'standard'));
+  const glowField = tag(relabel($('ledRange').closest('label'), 'Glow strength'), 'standard');
+  pages.look.append(glowField);
   pages.look.append(tag(relabel($('explodeRange').closest('label'), 'Pull parts apart (preview)'), 'standard'));
   pages.look.append(tag($('partChecks'), 'pro'));
   pages.look.append(tag(qs('.check-row', colors), 'pro'));
@@ -419,13 +444,27 @@ function startSimpleShell() {
   }
   levels.addEventListener('click', e => { const b = e.target.closest('[data-level]'); if (b) setLevel(b.dataset.level); });
 
-  /* ---------- 6. Styles (Lights up / Plain colour) ---------- */
-  styles.addEventListener('click', e => {
-    const b = e.target.closest('[data-style]'); if (!b) return;
-    for (const x of styles.children) x.setAttribute('aria-checked', String(x === b));
-    const r = $('ledRange'); r.value = b.dataset.style === 'lit' ? 0.7 : 0; fire(r);
-    ledField.hidden = b.dataset.style !== 'lit';
+  /* ---------- 6. Where the LEDs go ---------- */
+  let lightInfo = { mode: 'front', stroke: 0, wall: 2.4 };
+  function paintLights() {
+    const mode = lightInfo.mode, m = LIGHTING[mode];
+    for (const b of lights.children) b.setAttribute('aria-checked', String(b.dataset.light === mode));
+    const best = lightInfo.stroke ? suggestLighting(lightInfo.stroke, 2.4) : null;
+    for (const b of lights.children) qs('.s-suggest', b).hidden = b.dataset.light !== best;
+    const fitc = lightInfo.stroke ? fitCheck(mode, lightInfo.stroke, lightInfo.wall) : null;
+    lightNote.innerHTML = `<p><strong>Pick this when:</strong> ${m.when}</p>` +
+      (fitc ? `<p class="s-fit ${fitc.level}">${icon(fitc.level === 'ok' ? 'check' : 'warn', 15)} <span>${fitc.text}</span></p>` : '') +
+      `<details><summary>What you need to print and wire it</summary><ul>${m.needs.map(n => `<li>${n}</li>`).join('')}</ul><p class="s-built">${m.built}</p></details>`;
+    const off = mode === 'none';
+    ledField.hidden = off; glowField.hidden = off;
+  }
+  lights.addEventListener('click', e => {
+    const b = e.target.closest('[data-light]'); if (!b) return;
+    lightInfo.mode = b.dataset.light; paintLights();
+    window.dispatchEvent(new CustomEvent('os3d:lighting', { detail: { mode: b.dataset.light, defaults: true } }));
   });
+  window.addEventListener('os3d:lighting-info', e => { lightInfo = { ...lightInfo, ...e.detail }; paintLights(); });
+  paintLights();
 
   /* ---------- 7. Start from an intent ---------- */
   async function ready() { for (let i = 0; i < 300 && $('saveProject').disabled; i++) await wait(100); await wait(300); }
@@ -435,7 +474,7 @@ function startSimpleShell() {
     await ready();
     if (!$('helpOverlay').hidden) $('helpClose').click();
     setLevel(document.body.dataset.level);
-    if (intent === 'name') { const t = $('textInput'); t.value = 'NAME'; fire(t); show('words'); qs('[data-height="80"]').click(); qs('[data-style="plain"]').click(); const d = $('depthRange'); d.value = 15; fire(d); }
+    if (intent === 'name') { const t = $('textInput'); t.value = 'NAME'; fire(t); show('words'); qs('[data-height="80"]').click(); qs('[data-light="none"]').click(); const d = $('depthRange'); d.value = 15; fire(d); }
     if (intent === 'led') { const h = $('heightRange'); h.value = 100; fire(h); const d = $('depthRange'); d.value = 35; fire(d); }
     if (intent === 'laser') { qs('[data-target="laser"]').click(); show('make'); }
     if (intent === 'template') $('browseTemplates').click();

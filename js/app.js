@@ -12,6 +12,7 @@ import {
 } from './io.js';
 
 import { PROJECT_KEY, readProject, captureProject, createHistory } from './project.js';
+import { LIGHTING, readLighting, strokeWidth, suggestColors } from './lighting.js';
 
 import { clamp, dragEdit, transformPoint } from './workplane.js';
 
@@ -51,6 +52,7 @@ const state = {
   colors: { shell: '#2f6fed', base: '#39424f', face: '#f5f7fa' },
   ledColor: '#ffd9a0',
   ledIntensity: 0.7,
+  lighting: 'front',        // where the LEDs go: front | halo | sides | all | neon | none
   sheet: { w: 600, h: 400, gap: 6 },
   source: { kind: 'text' }, // text | shapes | mesh
   shapes: null,             // outline shapes for shapes-source
@@ -184,6 +186,12 @@ scene.add(ledLight);
 
 const signGroup = new THREE.Group();
 scene.add(signGroup);
+// Preview-only light effects (the halo on the wall, the neon strip in an
+// open channel). Kept out of signGroup so exports, framing and picking
+// never see them.
+const glowGroup = new THREE.Group();
+scene.add(glowGroup);
+const glowsLit = () => LIGHTING[readLighting(state.lighting)].glow;
 const partMeshes = {};
 /* Flat sheet-layout view shown in the viewport for the Laser / CNC
    target: a sheet plate with the nested outlines lying on it. */
@@ -415,7 +423,7 @@ $('removeFont').addEventListener('click',async()=>{
 function currentParams() {
   return {
     depth: state.depth, wall: state.wall, baseT: state.baseT,
-    faceT: state.faceT, tolerance: state.tolerance
+    faceT: state.faceT, tolerance: state.tolerance, lighting: state.lighting
   };
 }
 
@@ -425,6 +433,7 @@ function clearGroup() {
     geometries.add(mesh.geometry);materials.add(mesh.material);signGroup.remove(mesh);
   }
   for(const key of Object.keys(partMeshes))delete partMeshes[key];
+  for(const m of [...glowGroup.children]){glowGroup.remove(m);m.geometry.dispose();m.material.dispose();}
   for(const g of Object.values(state.design?.geometries||{}))if(g)geometries.add(g);
   const keep=new Set(state.source.kind==='mesh'?state.importedGeos:[]);
   for(const g of geometries)if(g&&!keep.has(g))g.dispose();
@@ -616,7 +625,7 @@ function rebuildGeometry() {
     const color=letterColor(state.letterEdits[i],state.colors,p),key=p+':'+color;
     if(!mats.has(key)){
       const props={color,roughness:p==='base'?.7:p==='face'?.35:.5,metalness:p==='face'?0:.05};
-      if(p==='face')Object.assign(props,{emissive:new THREE.Color(state.ledColor),emissiveIntensity:state.ledIntensity*.55,transparent:true,opacity:.96});
+      if(glowsLit().includes(p))Object.assign(props,{emissive:new THREE.Color(state.ledColor),emissiveIntensity:state.ledIntensity*.55,transparent:true,opacity:.96});
       const m=new THREE.MeshStandardMaterial(props);m.userData.part=p;mats.set(key,m);
     }
     return mats.get(key);
@@ -628,6 +637,11 @@ function rebuildGeometry() {
     }
   });
   state.signMats=[...mats.values()];
+  for(const d of letterDesigns)if(d.glow){
+    const halo=state.lighting==='halo';
+    const m=new THREE.MeshBasicMaterial({color:new THREE.Color(state.ledColor),transparent:true,opacity:halo?.7:.9,depthWrite:!halo});
+    m.userData.glow=true;glowGroup.add(new THREE.Mesh(d.glow,m));
+  }
   applyVisibility();
   applyExplode();
   applyViewFx();
@@ -636,7 +650,8 @@ function rebuildGeometry() {
   const c = new THREE.Vector3(); design.bounds.getCenter(c);
   ledLight.position.set(c.x, c.y, c.z + 60);
   ledLight.color.set(state.ledColor);
-  ledLight.intensity = state.ledIntensity * 1.6;
+  ledLight.intensity = glowsLit().length ? state.ledIntensity * 1.6 : 0;
+  emitLighting(design);
 
   updateNesting();
   updateBom(estimateBom(design, currentParams()));
@@ -680,8 +695,32 @@ function applyExplode() {
 }
 function applyLed() {
   ledLight.visible = state.ledVisible;
-  for(const m of state.signMats||[])if(m.userData.part==='face')m.emissiveIntensity=state.ledVisible?state.ledIntensity*.55:0;
+  const lit=glowsLit();
+  for(const m of state.signMats||[])if(lit.includes(m.userData.part))m.emissiveIntensity=state.ledVisible?state.ledIntensity*.55:0;
+  glowGroup.visible=state.ledVisible&&state.ledIntensity>0&&state.target!=='laser';
+  for(const m of glowGroup.children)m.material.opacity=(state.lighting==='halo'?.7:.9)*Math.min(1,.3+state.ledIntensity);
 }
+/* Tell the Simple shell which LED choice is active and how much room the
+   letters leave for a strip, so it can mark the choice and check the fit. */
+function emitLighting(design){
+  const contours=design?design.contours:[];
+  window.dispatchEvent(new CustomEvent('os3d:lighting-info',{detail:{mode:readLighting(state.lighting),stroke:strokeWidth(contours),wall:state.wall,wireHoles:(design?.letters||[]).reduce((n,d)=>n+(d.wireHoles||0),0)}}));
+}
+/* Pick where the LEDs go. With defaults, also set the depth, wall and
+   filament colours that suit the choice (all still editable after). */
+function setLighting(mode, defaults){
+  state.lighting=readLighting(mode);
+  if(defaults){
+    const m=LIGHTING[state.lighting];
+    state.depth=m.depth;els.depthRange.value=m.depth;els.depthNum.value=m.depth;els.depthOut.textContent=m.depth+' mm';
+    state.wall=m.wall;els.wallRange.value=m.wall;els.wallOut.textContent=m.wall.toFixed(1)+' mm';
+    state.colors=suggestColors(state.lighting,state.colors);
+    for(const [part,id] of [['shell','colorShell'],['base','colorBase'],['face','colorFace']])els[id].value=state.colors[part];
+    syncAllColorTriggers();
+  }
+  scheduleRebuild();
+}
+window.addEventListener('os3d:lighting',e=>setLighting(e.detail&&e.detail.mode,!!(e.detail&&e.detail.defaults)));
 
 /* ------------------------------------------------------------------ */
 /* Cut view + ghost shell — VIEW ONLY. A local clipping plane slices   */
@@ -711,7 +750,8 @@ function applyViewFx() {
   const XRAY_OPACITY = { shell: 0.2, base: 0.45, face: 0.25 };
   for (const m of mats) {
     const part = state.source.kind === 'mesh' ? 'shell' : m.userData.part;
-    const restOpacity = part === 'face' ? 0.96 : 1;
+    const glowing = glowsLit().includes(part);
+    const restOpacity = glowing ? 0.96 : 1;
     if (state.xray) {
       m.transparent = true;
       m.opacity = XRAY_OPACITY[part] ?? 0.3;
@@ -719,7 +759,7 @@ function applyViewFx() {
     } else if (state.ghost && part === 'shell') {
       m.transparent = true; m.opacity = 0.25; m.depthWrite = true;
     } else {
-      m.transparent = part === 'face'; m.opacity = restOpacity; m.depthWrite = true;
+      m.transparent = glowing; m.opacity = restOpacity; m.depthWrite = true;
     }
     m.needsUpdate = true;
   }
@@ -1244,8 +1284,8 @@ function updateBom(bom) {
     return;
   }
   els.bomFilament.textContent = `${bom.filamentG.toFixed(0)} g`;
-  els.bomLed.textContent = `${bom.ledM.toFixed(2)} m`;
-  els.bomPsu.textContent = `${bom.psuW} W`;
+  els.bomLed.textContent = bom.ledM > 0 ? `${bom.ledM.toFixed(2)} m` : 'Not needed';
+  els.bomPsu.textContent = bom.ledM > 0 ? `${bom.psuW} W` : 'Not needed';
   refreshMeta();
 }
 
@@ -1436,7 +1476,14 @@ function formatWhat() {
   return FORMAT_WHAT[f] || '';
 }
 
-const EP_PART_NAME = { shell: 'Letter walls', base: 'Back plate', face: 'Front cover (light shines through)' };
+const EP_PART_NAME = { shell: 'Letter walls', base: 'Back plate', face: 'Front cover' };
+// Part names that say how each piece is printed for the chosen LED placement.
+function partName(p){
+  const lit=glowsLit(),mode=readLighting(state.lighting);
+  if(p==='shell')return mode==='none'?'Letters (solid)':lit.includes('shell')?'Letter walls (light shines through)':'Letter walls';
+  if(p==='face')return lit.includes('face')?'Front cover (light shines through)':'Front cover (solid colour)';
+  return mode==='halo'?'Back plate (print clear, or leave off)':LIGHTING[mode].wireHole?'Back plate with wire hole':'Back plate';
+}
 function contourPathD(pts) {
   return pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${(-p.y).toFixed(1)}`).join(' ') + ' Z';
 }
@@ -1470,8 +1517,8 @@ function updateExportPreview() {
     const g = state.design.geometries[p];
     if (!g || !g.boundingBox) return '';
     const s = new THREE.Vector3(); g.boundingBox.getSize(s);
-    if (state.target === 'laser') return p === 'shell' ? '' : `<li>${EP_PART_NAME[p]}: ${s.x.toFixed(0)} × ${s.y.toFixed(0)} mm, cut from flat sheet</li>`;
-    return `<li>${EP_PART_NAME[p]}: ${s.x.toFixed(0)} × ${s.y.toFixed(0)} × ${s.z.toFixed(0)} mm</li>`;
+    if (state.target === 'laser') return p === 'shell' ? '' : `<li>${partName(p)}: ${s.x.toFixed(0)} × ${s.y.toFixed(0)} mm, cut from flat sheet</li>`;
+    return `<li>${partName(p)}: ${s.x.toFixed(0)} × ${s.y.toFixed(0)} × ${s.z.toFixed(0)} mm</li>`;
   }).join('');
 }
 
@@ -1830,6 +1877,7 @@ function flashCard(el) {
 function applyGroupVisibility() {
   signGroup.visible = state.target !== 'laser';
   sheetGroup.visible = state.target === 'laser';
+  glowGroup.visible = signGroup.visible && state.ledVisible && state.ledIntensity > 0;
 }
 function setTarget(t) {
   state.target = t;
@@ -2150,6 +2198,7 @@ async function restoreProject(raw, resetHistory = false) {
     clearTimeout(rebuildTimer);rebuildTimer=null;
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
+    state.lighting=readLighting(p.lighting);
     state.textLayout=p.textLayout||{...DEFAULT_TEXT_LAYOUT};$('textAlign').value=state.textLayout.align;$('lineHeight').value=state.textLayout.lineHeight;syncArcUI();
     state.objects=p.objects||[];state.workplane=p.workplane||{axis:'z',offset:0};objectEditor.deselect();objectEditor.rebuild();
     state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;
@@ -2264,7 +2313,7 @@ function guideSnapshot(){
   if(dimensions&&state.target==='laser')dimensions[2]=0;
   const fallbacks=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
   return {outline,mesh,objects,dimensions,invalidBed,invalidSheet,oversize,overflow,fallbacks,target:state.target,format:els.exportFormat.value,pending:!projectReady||restoringProject||rebuildTimer!==null,failed:guideBuildFailed,
-   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.textLayout,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
+   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.textLayout,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.lighting,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
 }
 function refreshGuide(){guideController?.refresh();}
 guideController=createGuide({snapshot:guideSnapshot,navigate:goToSection});
