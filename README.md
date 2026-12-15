@@ -34,6 +34,12 @@ This copies the pinned 3D, font, ZIP and STEP libraries into `dist/`. After buil
 
 The startup screen does not initialize WebGL. Download a saved text project without starting the 3D editor. Start fresh backs up the last draft locally; Resume loads it explicitly. If Windows itself crashes or freezes, do not keep reopening the 3D preview; investigate the system crash first. Pause preview stops graphics rendering until the page is closed or reloaded. The preview uses on-demand rendering at up to 30 FPS, a bounded drawing buffer and conservative GPU settings. The mesh preview accepts at most 250,000 triangles or 128 parts; simplify detailed files first. These limits reduce load but cannot guarantee protection against driver or hardware faults.
 
+## Guided design
+
+Choose **Start guided design** on the welcome screen, or **Guide** in the workspace. Follow Artwork → Size → Method → Style → Review → Export. Each step shows a live readiness check, a short contextual tip and a button that opens the relevant controls. Review steps explicitly with Next; invalid or updating steps cannot be marked reviewed. Warnings can be acknowledged without being treated as certification. Changing the design invalidates affected reviewed steps. Hide or restart the guide at any time without changing the project. The guide is optional and does not replace the normal editor.
+
+The review checks dimensions, advisory printer fit, sheet overflow, contour fallbacks and format compatibility. It does not validate electrical design, manifoldness of every mesh, machine setup or slicing; inspect exported geometry in your slicer or CAM software.
+
 ## Design and print
 
 1. Type text or import artwork; choose a font and set dimensions in millimetres.
