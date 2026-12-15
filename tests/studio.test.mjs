@@ -29,7 +29,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -53,4 +53,23 @@ test('3MF XML writer escapes names and reuses shared vertices',()=>{
  assert.equal((result.verts.match(/<vertex /g)||[]).length,4);
  assert.equal((result.tris.match(/<triangle /g)||[]).length,2);
  assert.ok(src.includes('displaycolor="#'));
+});
+
+const {dragEdit,transformPoint,wrapAngle}=await load('js/workplane.js');
+test('workplane transforms, snap and backward-compatible rotation',()=>{
+ const edit={dx:0,dy:0,scale:100,rotation:0},p={x:0,y:0};
+ assert.equal(dragEdit('move',edit,p,{x:3.1,y:-3.1},p,2).dx,4);
+ assert.equal(dragEdit('move',edit,p,{x:3.1,y:-3.1},p,2).dy,-4);
+ assert.equal(dragEdit('scale',edit,{x:10,y:0},{x:15,y:0},p).scale,150);
+ assert.equal(dragEdit('rotate',edit,{x:10,y:0},{x:0,y:10},p).rotation,90);
+ assert.ok(Math.abs(transformPoint(10,0,0,0,1,90)[1]-10)<1e-6);
+ assert.equal(wrapAngle(190),-170);
+ assert.equal(readProject({...sample,letterEdits:[{...sample.letterEdits[0],rotation:90}]}).letterEdits[0].rotation,90);
+ assert.throws(()=>readProject({...sample,letterEdits:[{...sample.letterEdits[0],rotation:181}]}));
+});
+test('touch tools have unique controls and accessible mode labels',()=>{
+ const html=read('index.html');
+ for(const id of ['panelToggle','workplaneTip','selectionTools','quickScale','quickRotation','snapStep','scaleHandle','rotateHandle'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+ for(const tool of ['move','scale','rotate','orbit'])assert.ok(html.includes('data-worktool="'+tool+'"'));
+ assert.ok(read('css/style.css').includes('min-height:44px'));
 });

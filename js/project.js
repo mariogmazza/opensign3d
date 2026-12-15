@@ -20,7 +20,8 @@ export function readProject(p) {
   if (!Array.isArray(p.letterEdits) || p.letterEdits.length>24) throw Error('Invalid letter edits.');
   out.letterEdits=p.letterEdits.map(e=>{
     if (!e || !finite(e.scale,50,200) || !finite(e.dx,-500,500) || !finite(e.dy,-500,500) || typeof e.solid!=='boolean') throw Error('Invalid letter edit.');
-    return {scale:e.scale,dx:e.dx,dy:e.dy,solid:e.solid};
+    if(e.rotation!==undefined&&!finite(e.rotation,-180,180))throw Error('Invalid letter rotation.');
+    return {scale:e.scale,dx:e.dx,dy:e.dy,solid:e.solid,...(e.rotation===undefined?{}:{rotation:e.rotation})};
   });
   return out;
 }

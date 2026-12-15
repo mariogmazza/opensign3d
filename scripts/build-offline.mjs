@@ -33,7 +33,7 @@ for(const file of ['index.html','js/app.js','js/io.js','sw.js']){
  const path=join(dist,file);let text=readFileSync(path,'utf8');
  for(const [version,name] of Object.entries(packages))text=text.replaceAll('https://unpkg.com/'+version+'/','./vendor/'+name+'/');
  if(file==='sw.js'){
-  text=text.replace('opensign3d-v7','opensign3d-v7-offline');
+  text=text.replace(/opensign3d-v\d+/,v=>v+'-offline');
   text=text.replace('const CDN_ASSETS = [',"const CDN_ASSETS = [\n  './vendor/occt-import-js/dist/occt-import-js.js',\n  './vendor/occt-import-js/dist/occt-import-js.wasm',");
   text=text.replace('await Promise.allSettled(CDN_ASSETS.map(url => cache.add(url)));','await cache.addAll(CDN_ASSETS);');
  }

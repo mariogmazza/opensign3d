@@ -37,6 +37,23 @@ try{
  await page.waitForFunction(()=>document.querySelector('#sourceLabel').textContent.includes('logo.svg'));
  await page.locator('#fileInput').setInputFiles({name:'triangle.obj',mimeType:'text/plain',buffer:Buffer.from('v 0 0 0\nv 10 0 0\nv 0 10 0\nf 1 2 3\n')});
  await page.waitForFunction(()=>document.querySelector('#sourceLabel').textContent.includes('triangle.obj'));
+ // Tablet-sized touch session. Use the actual touch API and inspect project output.
+ const tablet=await browser.newContext({viewport:{width:820,height:1180},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+ const touch=await tablet.newPage();
+ touch.on('pageerror',e=>errors.push(e.message));
+ await touch.goto(base);
+ await touch.locator('#helpStart').tap();
+ await touch.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ assert.equal(await touch.locator('#panelToggle').getAttribute('aria-expanded'),'false');
+ await touch.locator('#panelToggle').tap();
+ await touch.locator('#layersList .layer-head').first().tap();
+ await touch.locator('#quickRotation').fill('30');
+ await touch.locator('#quickRotation').press('Tab');
+ await touch.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).letterEdits[0].rotation===30);
+ await touch.locator('#panelToggle').tap();
+ await touch.locator('[data-worktool="orbit"]').tap();
+ assert.equal(await touch.locator('[data-worktool="orbit"]').getAttribute('aria-pressed'),'true');
+ await tablet.close();
  assert.deepEqual(errors,[]);
  console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');
 }finally{await browser?.close();server.kill();}

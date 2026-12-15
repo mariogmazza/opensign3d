@@ -34,11 +34,15 @@ This copies the pinned 3D, font, ZIP and STEP libraries into `dist/`. After buil
 
 1. Type text or import artwork; choose a font and set dimensions in millimetres.
 2. Choose 3D Printer, Laser/CNC or Hybrid. Switch on Expert for fabrication tolerances.
-3. Select a letter in the viewport or Layers & Letters. Adjust scale, position and solid/hollow mode. **Move letters** enables front-view dragging at natural sign width.
+3. Select a letter in the viewport or Layers & Letters. Adjust scale, position and solid/hollow mode. Use **Move**, **Resize**, and **Rotate** directly on the workplane, or drag the selected letter's floating handles. The compact inspector provides exact X/Y, scale and angle values. Set Snap to 1, 5 or 10 mm, or Off. Direct dragging requires natural sign width and an assembled, uncut view.
 4. Inspect with exploded, cut and slice previews. Set your printer bed dimensions under Export for advisory per-part fit and geometry fallback warnings.
 5. Export 3MF for separate coloured parts, STL for geometry, or the fabrication ZIP. Open the result in your slicer and check dimensions, manifoldness, fit, orientation and materials before printing.
 
 **Projects:** Save/Open a portable `.os3d` editable text project. Bundled-font text designs support local draft recovery and a 40-state undo/redo history (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z). Imported artwork and custom fonts are not embedded; keep your originals. Export manufacturing files separately. Preview visibility does not remove geometry from exports.
+
+## Touch controls
+
+On iPad/tablet or phone, Design controls opens the collapsible settings panel. Tap a letter to reveal its inspector. Use View to orbit with one finger, pinch to zoom and pan with two fingers. Tool labels and the contextual instruction beneath the workplane work without hovering. On a keyboard, arrow keys nudge the selected letter; Shift increases the step. Light Studio is the default, with dark and blueprint themes available.
 
 ## File support
 
