@@ -1422,6 +1422,9 @@ function updateExportPreview() {
     `<svg viewBox="${b.min.x.toFixed(1)} ${(-b.max.y).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="Top view outline of the current design">${paths}</svg>`;
   const size = new THREE.Vector3(); new THREE.Box3().copy(b).union(new THREE.Box3().setFromObject(objectEditor.group)).getSize(size);
   els.epDims.textContent = `${size.x.toFixed(0)} × ${size.y.toFixed(0)} × ${size.z.toFixed(0)} mm overall`;
+  if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length)){
+    els.epParts.innerHTML='<li>'+exportParts().length+' independent letter components · individual colours in 3MF</li>';return;
+  }
   els.epParts.innerHTML = PARTS.map(p => {
     const g = state.design.geometries[p];
     if (!g || !g.boundingBox) return '';
@@ -1435,7 +1438,7 @@ async function doExport() {
   if(!rebuild())return;
   const check=assess(guideSnapshot())[5];if(check.level==='error'){toast(check.message,5000);guideController?.showExport();goToSection('exportCard');return;}
   const format = els.exportFormat.value;
-  const name = state.text.trim() || 'sign';
+  const name = state.text.trim().replace(/\s+/g,' ') || 'sign';
   let objectParts=[];
   try {
     if(state.objects.length&&state.target!=='laser'){
