@@ -164,7 +164,7 @@ test('guided design uses actual readiness and does not certify manufacturing',()
  assert.equal(assess({...valid,target:'laser',format:'svg',overflow:1})[4].level,'warning');
  assert.equal(assess({...valid,failed:true})[5].level,'error');
 });
-const {rowOffsets,readTextLayout,validText,letterColor}=await load('js/text-layout.js');
+const {rowOffsets,readTextLayout,validText,letterColor,arcPose}=await load('js/text-layout.js');
 test('multiline layout alignment and bounded text',()=>{
  const rows=[{min:2,max:12},{min:1,max:5},{min:Infinity,max:-Infinity}];
  assert.deepEqual(rowOffsets(rows,'left'),[-2,-1,0]);
@@ -194,4 +194,19 @@ test('every starter template is a valid independent offline project',()=>{
   assert.equal(templateProject(t.id).colors.face,t.colors.face);
  }
  assert.throws(()=>templateProject('unknown'));
+});
+
+test('curved lettering is symmetric, rigid and backward compatible',()=>{
+ for(const angle of [-90,-45,0,45,90]){
+  const l=arcPose(0,0,100,angle),r=arcPose(100,0,100,angle),m=arcPose(50,0,100,angle);
+  assert.ok(Math.abs(l.x+r.x-100)<1e-8);assert.ok(Math.abs(l.y-r.y)<1e-8);
+  assert.ok(Math.abs(l.angle+r.angle)<1e-8);assert.equal(m.x,50);assert.equal(m.y,0);
+  if(angle>0){assert.ok(l.y<0);assert.ok(l.angle>0);}
+  if(angle<0){assert.ok(l.y>0);assert.ok(l.angle<0);}
+ }
+ const layout={align:'left',lineHeight:140,arc:60};
+ assert.deepEqual(readProject({...sample,textLayout:layout}).textLayout,layout);
+ assert.throws(()=>readProject({...sample,text:'A\nB',textLayout:layout}));
+ assert.throws(()=>readTextLayout({...layout,arc:91}));
+ assert.deepEqual(readTextLayout({...layout,arc:0}),{align:'left',lineHeight:140});
 });
