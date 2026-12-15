@@ -10,7 +10,7 @@ const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 export function readProject(p) {
   if (!p || p.format !== 'opensign3d' || p.version !== 1 || !validText(p.text) || !validFontID(p.font) || !['printer','laser','hybrid'].includes(p.target)) throw Error('Invalid or unsupported OpenSign3D text project.');
   const out = {format:p.format,version:1,text:p.text,font:p.font,target:p.target};
-  if(p.textLayout!==undefined)out.textLayout=readTextLayout(p.textLayout);
+  if(p.textLayout!==undefined){out.textLayout=readTextLayout(p.textLayout);if(out.textLayout.arc&&p.text.includes('\n'))throw Error('Curved lettering requires a single line.');}
   for (const [key,[min,max]] of Object.entries(ranges)) {
     if (!finite(p[key],min,max)) throw Error('Invalid project setting: '+key);
     out[key]=p[key];
@@ -37,7 +37,7 @@ export function captureProject(state,font) {
   if(state.source.kind!=='text' || !validFontID(font)) return null;
   const p={format:'opensign3d',version:1,font,text:state.text,target:state.target,targetWidth:state.targetWidth,colors:state.colors,ledColor:state.ledColor,sheet:state.sheet,letterEdits:state.letterEdits};
   for(const key of Object.keys(ranges)) p[key]=state[key];
-  if(state.textLayout&&(state.textLayout.align!=='left'||state.textLayout.lineHeight!==140))p.textLayout=state.textLayout;
+  if(state.textLayout&&(state.textLayout.align!=='left'||state.textLayout.lineHeight!==140||state.textLayout.arc))p.textLayout=state.textLayout;
   if(state.objects?.length)p.objects=state.objects;
   if(state.workplane&&(state.workplane.axis!=='z'||state.workplane.offset!==0))p.workplane=state.workplane;
   return readProject(p);
