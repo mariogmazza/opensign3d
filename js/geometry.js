@@ -1,3 +1,4 @@
+import {readTextLayout,rowOffsets,validText} from './text-layout.js';
 // OpenSign3D geometry core.
 // Builds channel-letter parts (back base, hollow wall shell, diffuser face)
 // from THREE.Shape outlines. All units are millimetres. Model space: text
@@ -199,24 +200,43 @@ export function opentypePathToContours(path) {
  * callers can edit letters individually (scale / nudge / solid).
  * Returns { letters: [{char, shapes}], width }.
  */
-export function layoutTextLetters(text, size, spacing, charShapes, advanceOf) {
-  const letters = [];
-  let penX = 0,totalPoints=0;
-  for (const ch of text) {
-    if (ch === ' ') { penX += size * 0.45 + spacing; continue; }
-    const glyphShapes = charShapes(ch, size) || [];
-    const moved = glyphShapes.map(s => {
-      const pts = s.extractPoints(6);
-      totalPoints+=pts.shape.length+pts.holes.reduce((n,h)=>n+h.length,0);
-      if(totalPoints>12000)throw Error('Text outline exceeds the safe detail limit. Shorten the text or choose a simpler font.');
-      const sh = new THREE.Shape(pts.shape.map(p => new THREE.Vector2(p.x + penX, p.y)));
-      for (const h of pts.holes) sh.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p.x + penX, p.y))));
+export function layoutTextLetters(text, size, spacing, charShapes, advanceOf, options) {
+  const {align,lineHeight}=readTextLayout(options);
+  if(!validText(text))throw Error('Use up to 24 characters and four lines.');
+  const rows=text.split('\n'),rowLetters=[],bounds=[];
+  let totalPoints=0,width=0;
+  for(const [row,line] of rows.entries()){
+    const letters=[];let penX=0,min=Infinity,max=-Infinity;
+    for (const ch of line) {
+      if (ch === ' ') { penX += size * 0.45 + spacing; continue; }
+      const glyphShapes = charShapes(ch, size) || [];
+      const moved = glyphShapes.map(s => {
+        const pts = s.extractPoints(6);
+        totalPoints+=pts.shape.length+pts.holes.reduce((n,h)=>n+h.length,0);
+        if(totalPoints>12000)throw Error('Text outline exceeds the safe detail limit. Shorten the text or choose a simpler font.');
+        const move=p=>new THREE.Vector2(p.x+penX,p.y-row*size*lineHeight/100);
+        const outer=pts.shape.map(move);
+        for(const p of outer){min=Math.min(min,p.x);max=Math.max(max,p.x);}
+        const sh=new THREE.Shape(outer);
+        for (const h of pts.holes) sh.holes.push(new THREE.Path(h.map(move)));
+        return sh;
+      });
+      if(moved.length)letters.push({char:ch,shapes:moved});
+      penX += advanceOf(ch,size)+spacing;
+    }
+    width=Math.max(width,penX-spacing);
+    rowLetters.push(letters);bounds.push({min,max});
+  }
+  if(rows.length>1){
+    const offsets=rowOffsets(bounds,align);
+    for(const [i,letters] of rowLetters.entries())for(const letter of letters)letter.shapes=letter.shapes.map(s=>{
+      const pts=s.extractPoints(1),move=p=>new THREE.Vector2(p.x+offsets[i],p.y);
+      const sh=new THREE.Shape(pts.shape.map(move));
+      for(const h of pts.holes)sh.holes.push(new THREE.Path(h.map(move)));
       return sh;
     });
-    if (moved.length) letters.push({ char: ch, shapes: moved });
-    penX += advanceOf(ch, size) + spacing;
   }
-  return { letters, width: Math.max(0, penX - spacing) };
+  return {letters:rowLetters.flat(),width};
 }
 
 export function layoutText(text, size, spacing, charShapes, advanceOf) {
