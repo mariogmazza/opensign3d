@@ -281,3 +281,62 @@ main.stage[data-busy] .s-pill,main.stage[data-busy] .s-status,main.stage[data-bu
   .s-panel-btn .s-side-ico{display:none!important}
   .s-panel-btn .s-sheet-ico{display:flex}
 }
+
+/* ---------- finishing touches: join pieces, colour files, getting started, tour, sheet heights ---------- */
+.s-pieces{display:flex;flex-direction:column;gap:10px}
+.s-join{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--s-line);border-radius:var(--s-radius-sm);background:var(--s-surface);cursor:pointer;font-size:13px;line-height:1.45}
+.s-join.on{border-color:var(--s-ok-line);background:var(--s-ok-soft)}
+.s-join input{width:22px;height:22px;margin:2px 0 0;flex:none;accent-color:var(--s-accent)}
+.s-join .s-join-ico{flex:none;color:var(--s-muted);margin-top:2px}
+.s-join.on .s-join-ico{color:var(--s-ok)}
+.s-join strong{display:block;font-size:14px;color:var(--s-ink)}
+.s-join small{display:block;color:var(--s-muted);font-size:12.5px}
+.s-colour-files{padding:12px;border:1px solid var(--s-line);border-radius:var(--s-radius-sm);background:var(--s-surface);font-size:13px;line-height:1.45}
+.s-colour-files p{display:flex;gap:8px;margin:0 0 8px;color:var(--s-ink)}
+.s-colour-files .s-ico{flex:none;margin-top:2px;color:var(--s-muted)}
+.s-colour-files .btn{min-height:44px;width:100%;justify-content:center;gap:6px}
+.s-start{display:flex;align-items:center;gap:8px;margin:8px 12px 0;padding:8px 10px;border-radius:12px;background:var(--s-accent-soft);color:var(--s-ink);font-size:13px;flex:none}
+.s-start[hidden]{display:none}
+.s-start .s-start-ico{color:var(--s-accent);display:flex}
+.s-start .s-start-text{flex:1;min-width:0}
+.s-start .btn.small{min-height:36px}
+.s-start .s-start-bar{flex:0 0 64px;height:6px;border-radius:3px;background:var(--s-line);overflow:hidden}
+.s-start .s-start-bar i{display:block;height:100%;background:var(--s-ok);border-radius:3px}
+.s-start .s-link{font-size:13px;padding:6px}
+.s-start-x{border:0;background:none;color:var(--s-muted);font-size:20px;line-height:1;width:36px;height:36px;border-radius:10px;cursor:pointer;flex:none}
+.s-start-x:hover{background:var(--s-hover)}
+body.s-sheet-folded .s-start{display:none}
+.s-stepper button.ticked .s-num .s-ico{display:block}
+
+.s-tour{position:fixed;inset:0;z-index:1500;pointer-events:none}
+.s-tour-ring{position:fixed;border-radius:14px;box-shadow:0 0 0 3px var(--s-accent),0 0 0 9999px rgba(10,16,28,.38);transition:left .25s ease,top .25s ease,width .25s ease,height .25s ease}
+.s-tour-card{position:fixed;pointer-events:auto;background:var(--s-surface);color:var(--s-ink);border:1px solid var(--s-line);border-radius:16px;box-shadow:0 14px 40px rgba(10,16,28,.28);padding:14px 16px 12px;font-size:14px;line-height:1.45;transition:left .25s ease,top .25s ease}
+.s-tour-still .s-tour-ring,.s-tour-still .s-tour-card{transition:none}
+.s-tour-card:focus{outline:none}
+.s-tour-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--s-muted);margin-bottom:4px}
+.s-tour-dots{display:flex;gap:4px}
+.s-tour-dots i{width:7px;height:7px;border-radius:50%;background:var(--s-line)}
+.s-tour-dots i.done{background:var(--s-ok)}
+.s-tour-dots i.now{background:var(--s-accent);width:16px;border-radius:4px}
+.s-tour-card h3{margin:0 0 4px;font-size:16px}
+.s-tour-card p{margin:0 0 6px}
+.s-tour-do{font-size:13px;color:var(--s-accent);font-weight:600;min-height:1.2em}
+.s-tour-do.s-tour-ok{color:var(--s-ok)}
+.s-tour-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+.s-tour-actions .btn{min-height:40px}
+.s-tour-actions .s-tour-end{margin-right:auto}
+.s-tour-actions .btn[hidden]{display:none}
+
+/* bottom panel heights: peek (folded), half, nearly full */
+@media (max-width:760px){
+  body.s-sheet-full #designPanel{flex:0 0 86%;max-height:86%}
+}
+@media (min-width:761px) and (max-width:1100px) and (orientation:portrait){
+  body.s-sheet-full #designPanel{flex:0 0 86%;max-height:86%}
+}
+.simple-ui #designPanel{transition:flex-basis .22s ease,max-height .22s ease}
+body.s-sheet-drag #designPanel{transition:none!important}
+@media (prefers-reduced-motion:reduce){.simple-ui #designPanel{transition:none}}
+.s-sheet-handle{touch-action:none}
+/* with the panel fully open the 3D view is only a strip: keep just the fit chip there */
+body.s-sheet-full .s-pill{display:none}

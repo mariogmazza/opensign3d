@@ -4,11 +4,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import {
   PARTS, layoutTextLetters, opentypeAdapter, typefaceAdapter,
-  buildParts, estimateBom, nestContours, contourLength, mergeGeometryList
+  buildParts, estimateBom, nestContours, contourLength, mergeGeometryList, connectorPlan, connectorBarGeometry
 } from './geometry.js';
 import {
   download, slug, importSvg, importDxf, importStl, import3mf, importStep, importObj, importPly, importRaster, validateMesh,
-  build3mf, buildStlBlob, buildDxf, buildSvg, buildStep, buildPackage
+  build3mf, buildStlBlob, buildDxf, buildSvg, buildStep, buildPackage, buildColourStlZip
 } from './io.js';
 
 import { PROJECT_KEY, readProject, captureProject, createHistory } from './project.js';
@@ -55,6 +55,7 @@ const state = {
   lighting: 'front',        // where the LEDs go: front | halo | sides | all | neon | none
   haloGap: 20,              // halo: gap to the wall, set by the spacer pegs (mm)
   neonWidth: 6,             // neon: strip width; the groove is 0.4 mm wider
+  joinPieces: false,        // thin bars on the back that join loose pieces into one
   sheet: { w: 600, h: 400, gap: 6 },
   source: { kind: 'text' }, // text | shapes | mesh
   shapes: null,             // outline shapes for shapes-source
@@ -650,6 +651,17 @@ function rebuildGeometry() {
     bounds.union(d.bounds);
     return d;
   });
+  // Loose pieces (the dot on an i, script letters that do not touch):
+  // count them, and when asked, join them with thin bars on the back.
+  let bars=null,plan={pieces:allContours.length?1:0,bars:[]};
+  if(state.target!=='laser'&&allContours.length>1){
+    plan=connectorPlan(allContours);
+    if(state.joinPieces&&plan.bars.length){
+      const sw=strokeWidth(allContours);
+      bars=connectorBarGeometry(plan.bars,{width:Math.max(3,Math.min(8,(sw||8)*0.6)),baseT:state.baseT});
+      if(bars){bars.computeBoundingBox();merged.base.push(bars);bounds.union(bars.boundingBox);}
+    }
+  }
   const design = {
     geometries: {
       shell: mergeGeometryList(merged.shell),
@@ -659,7 +671,8 @@ function rebuildGeometry() {
     contours: allContours,
     perimeter,
     bounds,
-    letters: letterDesigns
+    letters: letterDesigns,
+    bars, pieces: plan.pieces, barCount: bars ? plan.bars.length : 0
   };
   // Per-letter outline polygons (final edited + width-scaled shapes, in
   // design space) — the slice preview fills solid slabs from these.
@@ -687,6 +700,7 @@ function rebuildGeometry() {
       if(g){addPartMesh(`L${i}:${p}`,g,material(i,p));partMeshes[`L${i}:${p}`].userData={letter:i,part:p};}
     }
   });
+  if(bars){addPartMesh('bars:base',bars,material(-1,'base'));partMeshes['bars:base'].userData={part:'base',bars:true};}
   state.signMats=[...mats.values()];
   for(const d of letterDesigns)if(d.glow){
     const halo=state.lighting==='halo';
@@ -758,6 +772,7 @@ function applyLed() {
 function emitLighting(design){
   const contours=design?design.contours:[];
   const count=k=>(design?.letters||[]).reduce((n,d)=>n+(d[k]||0),0);
+  window.dispatchEvent(new CustomEvent('os3d:pieces',{detail:{pieces:design?design.pieces||0:0,bars:design?design.barCount||0:0,join:!!state.joinPieces,laser:state.target==='laser',colours:design?new Set(exportParts().map(p=>String(p.colorHex).toLowerCase())).size:0}}));
   window.dispatchEvent(new CustomEvent('os3d:lighting-info',{detail:{mode:readLighting(state.lighting),stroke:strokeWidth(contours),wall:state.wall,haloGap:state.haloGap,neonWidth:state.neonWidth,depth:state.depth,wireHoles:count('wireHoles'),spacers:count('spacers')}}));
 }
 /* Pick where the LEDs go. With defaults, also set the depth, wall and
@@ -774,6 +789,7 @@ function setLighting(mode, defaults){
   }
   scheduleRebuild();
 }
+window.addEventListener('os3d:join',e=>{state.joinPieces=!!(e.detail&&e.detail.on);scheduleRebuild();});
 window.addEventListener('os3d:lighting',e=>setLighting(e.detail&&e.detail.mode,!!(e.detail&&e.detail.defaults)));
 window.addEventListener('os3d:lighting-opts',e=>{
   const d=e.detail||{};
@@ -1473,7 +1489,7 @@ function updateNesting() {
 
 function exportParts() {
   if (!state.design) return [];
-  if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length))return state.design.letters.flatMap((d,i)=>PARTS.filter(p=>d.geometries[p]).map(p=>({id:'L'+(i+1)+'-'+p,name:'Letter '+(i+1)+' '+PART_LABEL[p],geometry:d.geometries[p],colorHex:letterColor(state.letterEdits[i],state.colors,p)})));
+  if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length))return [...state.design.letters.flatMap((d,i)=>PARTS.filter(p=>d.geometries[p]).map(p=>({id:'L'+(i+1)+'-'+p,name:'Letter '+(i+1)+' '+PART_LABEL[p],geometry:d.geometries[p],colorHex:letterColor(state.letterEdits[i],state.colors,p)}))),...(state.design.bars?[{id:'bars',name:'Connector_Bars',geometry:state.design.bars,colorHex:state.colors.base}]:[])];
   return PARTS.filter(p => state.design.geometries[p]).map(p => ({
     id: p, name: PART_LABEL[p], geometry: state.design.geometries[p], colorHex: state.colors[p]
   }));
@@ -1498,6 +1514,7 @@ function cutContours() {
 
 const FORMAT_NOTES = {
   stl: '⚠ STL saves the shape only, with no colours or part names. Pick 3MF to keep your colours.',
+  stlcolour: 'ℹ Use this when your slicer opens the 3MF as one grey shape. Load all the files together and give each one its filament.',
   dxf: 'ℹ DXF holds flat cut lines only, with no depth and no colours. Most CNC and laser programs open it.',
   svg: 'ℹ SVG holds flat cut lines only, with no depth and no colours. Most laser programs open it.',
   step: 'ℹ STEP is for CAD programs and is still experimental. For printing, 3MF or STL is the better choice.'
@@ -1516,6 +1533,7 @@ function updateFormatWarning() {
 const EXPORT_BTN_LABEL = {
   '3mf': 'Export 3MF — 3D print',
   stl: 'Export STL — 3D print',
+  stlcolour: 'Export STL per colour — 3D print',
   dxf: 'Export DXF — Laser/CNC',
   svg: 'Export SVG — Laser/CNC',
   step: 'Export STEP — CAD solid',
@@ -1528,6 +1546,7 @@ function updateExportButton() {
 const FORMAT_WHAT = {
   '3mf': 'You get: one 3MF file with the letter walls, back plate and front cover as separate pieces, with your colours saved in the file.',
   stl: 'You get: one STL file for each piece, shape only, with no colours.',
+  stlcolour: 'You get: a ZIP with one STL file for each filament colour, lined up to load as one object, and a short how-to.',
   step: 'You get: one STEP file with the three pieces, for CAD programs (experimental).',
   zip: 'You get: a ZIP with the 3MF model, an STL for each piece, DXF and SVG cut files, and a shopping list.'
 };
@@ -1603,7 +1622,7 @@ async function doExport() {
     }
     if (state.source.kind === 'mesh') {
       if (!state.importedGeos) { toast('Nothing to export yet.'); return; }
-      if (format === 'stl') {
+      if (format === 'stl' || format === 'stlcolour') {
         const triangles=[...state.importedGeos,...objectParts.map(p=>p.geometry)].map(g=>{
           const src=g.index?g.toNonIndexed():g;
           const out=new THREE.BufferGeometry();
@@ -1632,6 +1651,11 @@ async function doExport() {
     } else if (format === 'stl') {
       for (const p of parts) download(buildStlBlob(p.geometry), `${slug(name)}-${slug(p.name)}-${p.id}.stl`);
       toast('STL exported (geometry only — colours are not stored in STL).');
+    } else if (format === 'stlcolour') {
+      const { blob, count } = await buildColourStlZip(parts, name);
+      download(blob, `${slug(name)}-stl-per-colour.zip`);
+      toast(`Saved ${count} STL ${count === 1 ? 'file' : 'files'}, one per colour. Load them together as one object in your slicer.`, 5000);
+      return;
     } else if (format === 'dxf') {
       const { list } = cutContours();
       download(new Blob([buildDxf(list)], { type: 'application/dxf' }), `${slug(name)}-cut.dxf`);
@@ -2267,7 +2291,7 @@ async function restoreProject(raw, resetHistory = false) {
     clearTimeout(rebuildTimer);rebuildTimer=null;
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
-    state.lighting=readLighting(p.lighting);state.haloGap=p.haloGap??20;state.neonWidth=p.neonWidth??6;
+    state.lighting=readLighting(p.lighting);state.haloGap=p.haloGap??20;state.neonWidth=p.neonWidth??6;state.joinPieces=!!p.joinPieces;
     state.textLayout=p.textLayout||{...DEFAULT_TEXT_LAYOUT};$('textAlign').value=state.textLayout.align;$('lineHeight').value=state.textLayout.lineHeight;syncArcUI();
     state.objects=p.objects||[];state.workplane=p.workplane||{axis:'z',offset:0};objectEditor.deselect();objectEditor.rebuild();
     state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;

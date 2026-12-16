@@ -648,6 +648,120 @@ export function buildParts(shapes, opts) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Connector bars: join loose pieces (the dot on an i, script letters  */
+/* that do not touch) with thin bars on the back, so the sign prints   */
+/* and hangs as one piece.                                             */
+/* ------------------------------------------------------------------ */
+
+// Closest points between two closed outlines (vertices of each against
+// the edges of the other). Returns { d, p, q } with p on a and q on b.
+function closestBetween(a, b) {
+  const found = [];
+  let bestD = Infinity;
+  const scan = (from, to, flip, collect) => {
+    for (const v of from) {
+      for (let i = 0, n = to.length; i < n; i++) {
+        const s = to[i], e = to[(i + 1) % n];
+        const dx = e.x - s.x, dy = e.y - s.y, len2 = dx * dx + dy * dy;
+        const t = len2 ? Math.max(0, Math.min(1, ((v.x - s.x) * dx + (v.y - s.y) * dy) / len2)) : 0;
+        const cx = s.x + t * dx, cy = s.y + t * dy, d = Math.hypot(v.x - cx, v.y - cy);
+        if (!collect) { if (d < bestD) bestD = d; continue; }
+        if (d > bestD + 0.5) continue;
+        found.push(flip ? { d, p: [cx, cy], q: [v.x, v.y] } : { d, p: [v.x, v.y], q: [cx, cy] });
+      }
+    }
+  };
+  scan(a, b, false, false); scan(b, a, true, false);
+  scan(a, b, false, true); scan(b, a, true, true);
+  const near = found.filter(f => f.d <= bestD + 0.5);
+  if (!near.length) return { d: Infinity, p: null, q: null };
+  // Several spots are (almost) as close, as between two parallel edges or
+  // a dot over a stem: put the bar in the middle of them when that middle
+  // still lies on both outlines, so the bar sits on the pieces, not their corners.
+  const mean = k => new THREE.Vector2(near.reduce((s, f) => s + f[k][0], 0) / near.length, near.reduce((s, f) => s + f[k][1], 0) / near.length);
+  const pm = mean('p'), qm = mean('q');
+  if (distToPolygon(pm, a) < 0.5 && distToPolygon(qm, b) < 0.5 && pm.distanceTo(qm) <= bestD + 0.5) return { d: pm.distanceTo(qm), p: pm, q: qm };
+  const f = near.reduce((m, x) => (x.d < m.d ? x : m));
+  return { d: f.d, p: new THREE.Vector2(...f.p), q: new THREE.Vector2(...f.q) };
+}
+function boxGap(A, B) {
+  const gx = Math.max(0, Math.max(A.minX, B.minX) - Math.min(A.maxX, B.maxX));
+  const gy = Math.max(0, Math.max(A.minY, B.minY) - Math.min(A.maxY, B.maxY));
+  return Math.hypot(gx, gy);
+}
+// True when outline `a` sits on the solid part of piece `b` (inside its
+// outline and not in one of its holes).
+function sitsOn(a, b) {
+  return pointInPolygon(a.outer[0], b.outer) && !b.holes.some(h => pointInPolygon(a.outer[0], h));
+}
+
+/**
+ * Work out which outlines already touch, and the shortest set of bars
+ * that joins every separate piece. contours: [{ outer, holes }].
+ * Returns { pieces, bars } where pieces is how many separate pieces the
+ * sign has without bars, and each bar is { p, q, length } (p and q are
+ * the closest points of the two pieces it joins).
+ */
+export function connectorPlan(contours) {
+  const list = contours.filter(c => c.outer && c.outer.length >= 3);
+  const n = list.length;
+  if (n < 2) return { pieces: n, bars: [] };
+  const boxes = list.map(c => bboxOf(c.outer));
+  const parent = list.map((_, i) => i);
+  const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const join = (i, j) => { const a = find(i), b = find(j); if (a === b) return false; parent[a] = b; return true; };
+  const exact = new Map();
+  const dist = (i, j) => {
+    const k = i < j ? i + ',' + j : j + ',' + i;
+    if (!exact.has(k)) exact.set(k, closestBetween(list[i].outer, list[j].outer));
+    return exact.get(k);
+  };
+  // 1. Outlines that overlap or touch are one piece already.
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (boxGap(boxes[i], boxes[j]) > 0.3) continue;
+    if (contoursCross(list[i].outer, list[j].outer) || sitsOn(list[i], list[j]) || sitsOn(list[j], list[i]) || dist(i, j).d < 0.3) join(i, j);
+  }
+  const roots = new Set(list.map((_, i) => find(i)));
+  const pieces = roots.size;
+  if (pieces < 2) return { pieces, bars: [] };
+  // 2. Shortest bars between pieces (Kruskal). Exact distances are only
+  // worked out for each outline's nearest neighbours by bounding box;
+  // if that leaves the sign in parts, every remaining pair is tried.
+  const pairs = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs.push([i, j, boxGap(boxes[i], boxes[j])]);
+  const near = new Set();
+  for (let i = 0; i < n; i++) {
+    pairs.filter(([a, b]) => a === i || b === i).sort((x, y) => x[2] - y[2]).slice(0, 6).forEach(pr => near.add(pr));
+  }
+  const bars = [];
+  const run = candidates => {
+    const edges = candidates.filter(([i, j]) => find(i) !== find(j)).map(([i, j]) => ({ i, j, c: dist(i, j) })).sort((x, y) => x.c.d - y.c.d);
+    for (const e of edges) if (join(e.i, e.j)) bars.push({ p: e.c.p, q: e.c.q, length: e.c.d });
+  };
+  run([...near]);
+  if (new Set(list.map((_, i) => find(i))).size > 1) run(pairs);
+  return { pieces, bars };
+}
+
+/** One flat bar per entry of connectorPlan().bars, on the back plate (z 0 to baseT). */
+export function connectorBarGeometry(bars, { width = 5, baseT = 3, overlap = 1.5 } = {}) {
+  const geos = [];
+  for (const { p, q, length } of bars) {
+    if (!(length > 0)) continue;
+    const dx = (q.x - p.x) / length, dy = (q.y - p.y) / length, nx = -dy * width / 2, ny = dx * width / 2;
+    const a = new THREE.Vector2(p.x - dx * overlap, p.y - dy * overlap), b = new THREE.Vector2(q.x + dx * overlap, q.y + dy * overlap);
+    const shape = new THREE.Shape([
+      new THREE.Vector2(a.x - nx, a.y - ny), new THREE.Vector2(b.x - nx, b.y - ny),
+      new THREE.Vector2(b.x + nx, b.y + ny), new THREE.Vector2(a.x + nx, a.y + ny)
+    ]);
+    geos.push(extrude(shape, baseT, 0));
+  }
+  const merged = mergeGeometryList(geos);
+  if (geos.length > 1) geos.forEach(g => g.dispose());
+  return merged;
+}
+
+/* ------------------------------------------------------------------ */
 /* Estimates / BOM                                                     */
 /* ------------------------------------------------------------------ */
 

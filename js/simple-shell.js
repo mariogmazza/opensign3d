@@ -3,6 +3,7 @@
 // an intent-first welcome -> 4 steps (Words, Look, Size, Make) -> levels Simple / Standard / Pro.
 // Open the page with ?ui=classic to get the original layout (the browser smoke test does this).
 import { LIGHTING, LIGHTING_MODES, suggestLighting, fitCheck, lightChecks } from './lighting.js';
+import { createTour } from './tour.js';
 const $ = id => document.getElementById(id);
 const qs = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, html = '') => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (html) e.innerHTML = html; return e; };
@@ -41,7 +42,9 @@ const ICON = {
   sidePanelOpen: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m13 10 2 2-2 2"/>',
   sheet: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="m10 17 2 1.5 2-1.5"/>',
   sheetOpen: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="m10 18.5 2-1.5 2 1.5"/>',
-  more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'
+  more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+  link: '<rect x="2" y="9" width="7" height="6" rx="1.5"/><rect x="15" y="9" width="7" height="6" rx="1.5"/><path d="M9 12h6"/>',
+  tour: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'
 };
 /* Small side-view pictures of a letter on a wall, one per LED choice:
    wall on the left, back plate, the letter's walls (top and bottom), front
@@ -150,6 +153,7 @@ function startSimpleShell() {
       <button type="button" role="menuitem" data-more="saveProject">${icon('save', 16)} Save project</button>
       <button type="button" role="menuitem" data-more="openProject">${icon('folder', 16)} Open project</button>
       <button type="button" role="menuitem" data-more="helpBtn">${icon('help', 16)} Help</button>
+      <button type="button" role="menuitem" data-tour>${icon('tour', 16)} Take the tour</button>
       <a role="menuitem" href="?ui=classic">${icon('tools', 16)} Classic layout</a>
     </div>`);
   actions.append(moreWrap);
@@ -160,7 +164,10 @@ function startSimpleShell() {
     moreMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open));
     if (open) qs('[data-more="saveProject"]', moreMenu).disabled = $('saveProject').disabled;
   });
-  moreMenu.addEventListener('click', e => { const b = e.target.closest('[data-more]'); if (!b) return; closeMore(); $(b.dataset.more).click(); });
+  moreMenu.addEventListener('click', e => {
+    if (e.target.closest('[data-tour]')) { closeMore(); startTour(); return; }
+    const b = e.target.closest('[data-more]'); if (!b) return; closeMore(); $(b.dataset.more).click();
+  });
   document.addEventListener('click', e => { if (!moreWrap.contains(e.target)) closeMore(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMore(); });
 
@@ -257,6 +264,8 @@ function startSimpleShell() {
   pages.make.append(target);
   pages.make.append(tag($('exportFormat').closest('label'), 'standard'));
   pages.make.append($('formatWarning'));
+  const piecesBox = el('div', { class: 's-pieces', hidden: '' });
+  pages.make.append(piecesBox);
   pages.make.append($('exportPreview'));
   const fit = $('printCheck'); fit.classList.add('s-hide');
   pages.make.append(tag($('exportBtn'), 'hide'));
@@ -294,10 +303,12 @@ function startSimpleShell() {
      into the bottom sheet, above the steps. It moves back on wider screens. */
   const levelSlot = el('div', { class: 's-levels-slot' });
   panel.insertBefore(levelSlot, stepper);
+  const startBar = el('div', { class: 's-start', 'aria-live': 'polite', hidden: '' });
+  panel.insertBefore(startBar, stepper);
   const phoneQuery = matchMedia('(max-width: 760px)');
   // where the steps sit in a bottom panel: phones, and tablets held upright
   const sheetQuery = matchMedia('(max-width: 760px), (max-width: 1100px) and (orientation: portrait)');
-  sheetQuery.addEventListener('change', () => { if (!sheetQuery.matches) document.body.classList.remove('s-sheet-folded'); });
+  sheetQuery.addEventListener('change', () => { if (!sheetQuery.matches) { document.body.classList.remove('s-sheet-folded', 's-sheet-full'); document.body.dataset.sheet = 'half'; } });
   const placeLevels = () => {
     if (phoneQuery.matches) { if (levels.parentElement !== levelSlot) levelSlot.append(levels); }
     else if (levels.parentElement !== actions) actions.insertBefore(levels, actions.querySelector('.s-theme') || $('helpBtn'));
@@ -333,6 +344,21 @@ function startSimpleShell() {
   }
 
 
+  /* Getting started: the four steps tick themselves when you really do
+     them (type your words, pick a look, check the size, download a file). */
+  const START_KEY = 'opensign3d-getting-started';
+  const TASKS = ['words', 'look', 'size', 'make'];
+  const started = (() => { try { return JSON.parse(localStorage.getItem(START_KEY)) || {}; } catch { return {}; } })();
+  const saveStarted = () => { try { localStorage.setItem(START_KEY, JSON.stringify(started)); } catch {} };
+  function paintTicks() {
+    for (const b of stepper.children) {
+      const k = b.dataset.step, done = !!started[k];
+      b.classList.toggle('done', done && b.getAttribute('aria-selected') !== 'true');
+      b.classList.toggle('ticked', done);
+      const num = qs('.s-num', b);
+      if (num && TASKS.includes(k)) num.innerHTML = done ? icon('check', 14) : String(TASKS.indexOf(k) + 1);
+    }
+  }
   let current = 'words';
   const visited = new Set(['words']);
   const order = () => STEPS.map(s => s[0]).filter(k => k !== 'more' || document.body.dataset.level === 'pro');
@@ -341,7 +367,8 @@ function startSimpleShell() {
     if (document.body.classList.contains('s-sheet-folded')) setSheetFolded(false);
     current = k; visited.add(k);
     for (const [key, page] of Object.entries(pages)) page.hidden = key !== k;
-    for (const b of stepper.children) { b.setAttribute('aria-selected', String(b.dataset.step === k)); b.classList.toggle('done', visited.has(b.dataset.step) && b.dataset.step !== k); }
+    for (const b of stepper.children) b.setAttribute('aria-selected', String(b.dataset.step === k));
+    paintTicks();
     const o = order(), i = o.indexOf(k);
     $('sBack').disabled = i <= 0;
     const nb = $('sNext');
@@ -355,7 +382,7 @@ function startSimpleShell() {
   new MutationObserver(() => { $('sUndo').disabled = $('undoProject').disabled; }).observe($('undoProject'), { attributes: true, attributeFilter: ['disabled'] });
   $('sUndo').disabled = true;
   $('sDownload').addEventListener('click', () => $('exportBtn').click());
-  const syncDownload = () => { const f = ($('exportBtn').textContent.match(/\b(3MF|STL|OBJ|SVG|DXF|STEP)\b/) || [])[1]; $('sDownload').innerHTML = `${icon('download', 18)} Download ${f ? f + ' ' : ''}file`; };
+  const syncDownload = () => { const t = $('exportBtn').textContent, f = (t.match(/\b(3MF|STL|OBJ|SVG|DXF|STEP|ZIP)\b/) || [])[1]; $('sDownload').innerHTML = `${icon('download', 18)} ${/per colour/.test(t) ? 'Download STL files' : `Download ${f ? f + ' ' : ''}file`}`; };
   new MutationObserver(syncDownload).observe($('exportBtn'), { childList: true, characterData: true, subtree: true }); syncDownload();
   $('sNext').addEventListener('click', () => { const o = order(); show(o[Math.min(o.length - 1, o.indexOf(current) + 1)]); });
   show('words');
@@ -441,15 +468,77 @@ function startSimpleShell() {
     setTimeout(() => stage.removeAttribute('data-busy'), 500);
     if (sheetQuery.matches && !document.body.classList.contains('s-panel-hidden')) setSheetFolded(true);
   });
-  const sheetHandle = el('button', { type: 'button', class: 's-sheet-handle', 'aria-label': 'Open the steps panel' }, '<span></span>');
+  /* The bottom panel snaps to three heights: just the steps and Next
+     ("peek"), half, and nearly full. Drag the handle (or flick it), tap it
+     to go between peek and half, or use the arrow keys on it. */
+  const sheetHandle = el('button', { type: 'button', class: 's-sheet-handle', 'aria-label': 'Steps panel: half open. Drag, tap or use the arrow keys to change its height' }, '<span></span>');
   panel.prepend(sheetHandle);
-  function setSheetFolded(fold) {
-    if (document.body.classList.contains('s-sheet-folded') === fold) return;
-    document.body.classList.toggle('s-sheet-folded', fold);
-    sheetHandle.setAttribute('aria-label', fold ? 'Open the steps panel' : 'Fold the steps panel down');
-    sheetHandle.setAttribute('aria-expanded', String(!fold));
+  const SIZES = ['peek', 'half', 'full'];
+  const sheetSize = () => document.body.classList.contains('s-sheet-folded') ? 'peek' : document.body.classList.contains('s-sheet-full') ? 'full' : 'half';
+  function applySheetSize(size) {
+    document.body.classList.toggle('s-sheet-folded', size === 'peek');
+    document.body.classList.toggle('s-sheet-full', size === 'full');
+    sheetHandle.setAttribute('aria-label', `Steps panel: ${size === 'peek' ? 'folded down' : size === 'full' ? 'fully open' : 'half open'}. Drag, tap or use the arrow keys to change its height`);
+    sheetHandle.setAttribute('aria-expanded', String(size !== 'peek'));
+    document.body.dataset.sheet = size;
   }
-  sheetHandle.addEventListener('click', () => setSheetFolded(!document.body.classList.contains('s-sheet-folded')));
+  function setSheetSize(size) {
+    if (!SIZES.includes(size) || (sheetSize() === size && document.body.dataset.sheet === size)) return;
+    applySheetSize(size);
+  }
+  function setSheetFolded(fold) {
+    if (fold) setSheetSize('peek'); else if (sheetSize() === 'peek') setSheetSize('half');
+  }
+  let drag = null, dragged = false;
+  const layoutH = () => panel.parentElement.getBoundingClientRect().height;
+  // The heights each size has right now, in px.
+  function sheetHeights() {
+    const L = layoutH(), tablet = !phoneQuery.matches;
+    const peek = sheetHandle.offsetHeight + stepper.offsetHeight + footer.offsetHeight + 2;
+    return { peek, half: L * (tablet ? 0.42 : 0.48), full: L * 0.86 };
+  }
+  sheetHandle.addEventListener('pointerdown', e => {
+    if (!sheetQuery.matches) return;
+    drag = { y: e.clientY, h: panel.getBoundingClientRect().height, t: performance.now(), lastY: e.clientY, lastT: performance.now(), v: 0, from: sheetSize() };
+    dragged = false;
+    sheetHandle.setPointerCapture(e.pointerId);
+  });
+  sheetHandle.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dy = e.clientY - drag.y;
+    if (!dragged && Math.abs(dy) < 6) return;
+    if (!dragged) { dragged = true; document.body.classList.add('s-sheet-drag'); document.body.classList.remove('s-sheet-folded', 's-sheet-full'); }
+    const { peek, full } = sheetHeights();
+    const h = Math.max(peek, Math.min(full, drag.h - dy));
+    panel.style.flex = `0 0 ${h}px`; panel.style.maxHeight = h + 'px';
+    const now = performance.now(); if (now - drag.lastT > 16) { drag.v = (e.clientY - drag.lastY) / (now - drag.lastT); drag.lastY = e.clientY; drag.lastT = now; }
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (!dragged) return;
+    const hNow = panel.getBoundingClientRect().height;
+    panel.style.flex = ''; panel.style.maxHeight = '';
+    document.body.classList.remove('s-sheet-drag');
+    const hs = sheetHeights();
+    // a flick carries on in its direction; otherwise snap to the nearest height
+    const aim = hNow - d.v * 180;
+    let best = 'half', bd = Infinity;
+    for (const k of SIZES) { const dd = Math.abs(hs[k] - aim); if (dd < bd) { bd = dd; best = k; } }
+    applySheetSize(best);
+  };
+  sheetHandle.addEventListener('pointerup', endDrag);
+  sheetHandle.addEventListener('pointercancel', endDrag);
+  sheetHandle.addEventListener('click', e => {
+    if (dragged) { dragged = false; e.preventDefault(); return; }
+    setSheetSize(sheetSize() === 'peek' ? 'half' : sheetSize() === 'full' ? 'half' : 'peek');
+  });
+  sheetHandle.addEventListener('keydown', e => {
+    const i = SIZES.indexOf(sheetSize());
+    if (e.key === 'ArrowUp') { e.preventDefault(); setSheetSize(SIZES[Math.min(2, i + 1)]); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSheetSize(SIZES[Math.max(0, i - 1)]); }
+  });
+  document.body.dataset.sheet = 'half';
   stepper.addEventListener('click', () => setSheetFolded(false), true);
   panel.addEventListener('focusin', e => { if (!e.target.closest('.s-sheet-handle,.s-page-foot')) setSheetFolded(false); });
   setPanelHidden(false, false);
@@ -584,6 +673,102 @@ function startSimpleShell() {
   });
   paintLights();
 
+  /* ---------- 6b. Loose pieces and colour files (Make step) ---------- */
+  let pieceInfo = { pieces: 0, bars: 0, join: false, laser: false, colours: 0 };
+  function paintPieces() {
+    const { pieces = 0, bars = 0, join = false, laser = false, colours = 0 } = pieceInfo;
+    const lit = lightInfo.mode !== 'none';
+    let html = '';
+    if (!laser && pieces > 1) {
+      const note = join
+        ? `${bars} thin ${bars === 1 ? 'bar' : 'bars'} on the back hold all ${pieces} pieces together, so it prints and hangs as one piece.`
+        : lit
+          ? `Your sign is ${pieces} separate pieces. That is normal for light-up letters you hang one by one. Tick this to join them into one piece.`
+          : `Your sign is ${pieces} separate pieces (like the dot on an i). Tick this to join them with thin bars on the back, so it prints and hangs as one piece.`;
+      html += `<label class="s-join${join ? ' on' : ''}"><input type="checkbox" id="sJoin"${join ? ' checked' : ''}><span class="s-join-ico">${icon('link', 20)}</span><span><strong>Join the loose pieces</strong><small>${note}</small></span></label>`;
+    }
+    if (!laser && colours > 1) {
+      html += `<div class="s-colour-files"><p>${icon('palette', 16)} <span>${colours} colours in this sign. If your slicer opens the file as one grey shape, download one STL per colour and load them together.</span></p><button type="button" class="btn" id="sColourStl">${icon('download', 16)} One STL per colour</button></div>`;
+    }
+    piecesBox.innerHTML = html; piecesBox.hidden = !html;
+  }
+  window.addEventListener('os3d:pieces', e => { pieceInfo = { ...pieceInfo, ...e.detail }; paintPieces(); });
+  window.addEventListener('os3d:lighting-info', () => paintPieces());
+  piecesBox.addEventListener('change', e => { if (e.target.id === 'sJoin') window.dispatchEvent(new CustomEvent('os3d:join', { detail: { on: e.target.checked } })); });
+  piecesBox.addEventListener('click', e => {
+    if (!e.target.closest('#sColourStl')) return;
+    // Export with the per-colour format, then put the chosen format back.
+    const f = $('exportFormat'), prev = f.value;
+    f.value = 'stlcolour'; fire(f, 'change'); $('exportBtn').click();
+    f.value = prev; fire(f, 'change');
+    markTask('make');
+  });
+
+  /* ---------- 6c. Getting started banner and the guided tour ---------- */
+  function markTask(k) {
+    if (!TASKS.includes(k) || started[k]) return;
+    started[k] = true; saveStarted(); paintTicks(); paintStart();
+  }
+  const trusted = fn => e => { if (e.isTrusted) fn(e); };
+  $('textInput').addEventListener('input', trusted(() => markTask('words')));
+  pages.look.addEventListener('click', trusted(e => { if (e.target.closest('[data-light],.color-trigger,.color-swatch,[data-color]')) markTask('look'); }));
+  pages.look.addEventListener('change', trusted(() => markTask('look')));
+  pages.look.addEventListener('input', trusted(() => markTask('look')));
+  pages.size.addEventListener('change', trusted(() => markTask('size')));
+  pages.size.addEventListener('click', trusted(e => { if (e.target.closest('[data-height],.s-step,.preset-row button')) markTask('size'); }));
+  for (const id of ['sDownload', 'exportBtn', 'quickExport']) $(id).addEventListener('click', trusted(() => markTask('make')));
+  function paintStart() {
+    const n = TASKS.filter(k => started[k]).length;
+    if (tour.active) { startBar.hidden = true; return; }
+    if (!started.tourSeen && n < TASKS.length) {
+      startBar.className = 's-start s-start-invite';
+      startBar.innerHTML = `<span class="s-start-ico">${icon('tour', 20)}</span><span class="s-start-text"><strong>New here?</strong> Take the 1-minute tour.</span><button type="button" class="btn small accent" data-start="tour">Show me</button><button type="button" class="s-start-x" data-start="skip" aria-label="No thanks">×</button>`;
+      startBar.hidden = false; return;
+    }
+    if (started.dismissed || n === TASKS.length) { startBar.hidden = true; return; }
+    startBar.className = 's-start';
+    startBar.innerHTML = `<span class="s-start-text"><strong>Getting started:</strong> ${n} of ${TASKS.length} done</span><span class="s-start-bar" aria-hidden="true"><i style="width:${n / TASKS.length * 100}%"></i></span><button type="button" class="s-link" data-start="tour">Tour</button><button type="button" class="s-start-x" data-start="hide" aria-label="Hide getting started">×</button>`;
+    startBar.hidden = false;
+  }
+  startBar.addEventListener('click', e => {
+    const b = e.target.closest('[data-start]'); if (!b) return;
+    if (b.dataset.start === 'tour') startTour();
+    if (b.dataset.start === 'skip') { started.tourSeen = true; saveStarted(); paintStart(); }
+    if (b.dataset.start === 'hide') { started.dismissed = true; saveStarted(); paintStart(); }
+  });
+  const onceOn = (node, type, test = () => true) => done => {
+    const h = e => { if (e.isTrusted && test(e)) done(); };
+    node.addEventListener(type, h, true); return () => node.removeEventListener(type, h, true);
+  };
+  const tourSteps = [
+    { title: 'Type your words', text: 'Type what your sign should say. The 3D view changes as you type.', doText: 'Try it: change the words.', doneText: 'Nice, the sign updated.',
+      before: () => show('words'), target: () => $('textInput'), focus: () => $('textInput').focus({ preventScroll: true }),
+      waitFor: onceOn($('textInput'), 'input') },
+    { title: 'Turn and zoom', text: 'Drag on the sign to turn it. Pinch or scroll to zoom. Fit brings it back to the middle.', doText: 'Try it: drag the sign.', doneText: 'That is it.',
+      target: () => $('viewport'), waitFor: done => { const h = () => { if (stage.hasAttribute('data-busy')) done(); }; const o = new MutationObserver(h); o.observe(stage, { attributes: true, attributeFilter: ['data-busy'] }); const w = onceOn($('viewport'), 'wheel')(done); return () => { o.disconnect(); w(); }; } },
+    { title: 'Pick the look', text: 'Choose where the light goes, or No lights, then pick your filament colours.', doText: 'Try it: pick one of the light cards.', doneText: 'Good choice.',
+      before: () => show('look'), target: () => lights, waitFor: onceOn(lights, 'click', e => !!e.target.closest('[data-light]')) },
+    { title: 'Check the size', text: 'Pick your printer. The chip at the top of the 3D view tells you if the sign fits.', doText: 'Try it: choose your printer.', doneText: 'The fit check is up to date.',
+      before: () => show('size'), target: () => printerField, waitFor: onceOn($('sPrinter'), 'change') },
+    { title: 'Make it', text: 'Pick 3D printer or laser, then download the file and open it in your slicer or laser program.', doText: 'Download when you are ready, or finish the tour.', doneText: 'File on its way.',
+      before: () => show('make'), target: () => qs('.s-page-foot'), waitFor: onceOn($('sDownload'), 'click') }
+  ];
+  const tour = createTour({
+    steps: tourSteps,
+    onStep: () => { startBar.hidden = true; if (sheetQuery.matches && sheetSize() === 'peek') setSheetSize('half'); },
+    onClose: () => { started.tourSeen = true; saveStarted(); paintStart(); }
+  });
+  function startTour() {
+    if (document.body.classList.contains('s-panel-hidden')) setPanelHidden(false);
+    started.tourSeen = true; saveStarted();
+    tour.start(0);
+  }
+  // Help: "Start guided design" now starts this tour (the old guide card is hidden here).
+  const helpStart = $('helpStart');
+  helpStart.textContent = 'Take the 1-minute tour';
+  helpStart.addEventListener('click', e => { e.stopImmediatePropagation(); $('helpClose').click(); startTour(); }, true);
+  paintTicks(); paintStart();
+
   /* ---------- 7. Start from an intent ---------- */
   // Wait for the app to report a finished rebuild (with a time limit, so a
   // change that builds nothing never hangs the shell).
@@ -596,7 +781,7 @@ function startSimpleShell() {
     if (!$('helpOverlay').hidden) $('helpClose').click();
     setLevel(document.body.dataset.level);
     const settled = built(2500);
-    if (intent === 'name') { const t = $('textInput'); t.value = 'NAME'; fire(t); show('words'); qs('[data-height="80"]').click(); qs('[data-light="none"]').click(); const d = $('depthRange'); d.value = 15; fire(d); }
+    if (intent === 'name') { const t = $('textInput'); t.value = 'NAME'; fire(t); show('words'); qs('[data-height="80"]').click(); qs('[data-light="none"]').click(); const d = $('depthRange'); d.value = 15; fire(d); window.dispatchEvent(new CustomEvent('os3d:join', { detail: { on: true } })); }
     if (intent === 'led') { const h = $('heightRange'); h.value = 100; fire(h); const d = $('depthRange'); d.value = 35; fire(d); }
     if (intent === 'laser') { qs('[data-target="laser"]').click(); show('make'); }
     if (intent === 'template') $('browseTemplates').click();
@@ -606,5 +791,5 @@ function startSimpleShell() {
     if (intent === 'name') { $('textInput').focus(); $('textInput').select(); }
   }
   intro.addEventListener('click', e => { const b = e.target.closest('[data-intent]'); if (b) begin(b.dataset.intent); });
-  window.__simpleShell = { show, setLevel, begin, updateChip, setPanelHidden, setSheetFolded };
+  window.__simpleShell = { show, setLevel, begin, updateChip, setPanelHidden, setSheetFolded, setSheetSize, startTour, tour };
 }
