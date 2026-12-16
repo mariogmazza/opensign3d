@@ -142,7 +142,10 @@ export function mountOversize(container, { targets, beds, openMake, markMade }) 
       frontOrientation: !front.hidden ? frontOrientation.value : 'back',
       complete(report, error) {
         plan.disabled = false;
-        if (id !== generation) return;
+        if (id !== generation) {
+          if (!status.textContent) status.textContent = 'Design or printer settings changed while planning. Plan the pieces again.';
+          return;
+        }
         status.textContent = error || '';
         if (!report) return;
         showReport(report);

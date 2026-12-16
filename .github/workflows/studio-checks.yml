@@ -6,13 +6,16 @@ on:
   workflow_dispatch:
     inputs:
       publish_preview:
-        description: Publish the tested release candidate to Pages and GitHub prereleases
+        description: Deploy the tested release candidate to GitHub Pages
         type: boolean
         default: false
 permissions:
   contents: read
 jobs:
   test:
+    permissions:
+      contents: read
+      pages: read
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -57,9 +60,14 @@ jobs:
       - name: Deploy tested PWA
         id: deployment
         uses: actions/deploy-pages@v4
+  # Mario requested public release of this candidate. Publish its static ZIP
+  # once after the exact main commit passes CI, independently of Pages setup.
   publish-prerelease:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_preview
-    needs: [test, deploy-preview]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    concurrency:
+      group: opensign3d-rc-publication
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -78,13 +86,16 @@ jobs:
           version=$(jq -er '.version' release/build.json)
           sha=$(jq -er '.sha' release/build.json)
           test "$sha" = "$GITHUB_SHA"
-          case "$version" in *-rc.*) ;; *) echo "Only RC versions may use this workflow"; exit 1;; esac
-          tag="v$version-${sha:0:12}"
+          if [ "$version" != "0.13.0-rc.1" ]; then
+            echo "Only the explicitly authorized 0.13.0-rc.1 candidate can be automatically published."
+            exit 0
+          fi
+          tag="v$version"
           (cd release && sha256sum -c ./*.sha256)
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to overwrite it."
-            exit 1
+            echo "Release already exists; keeping its exact original artifact."
+            exit 0
           fi
           gh release create "$tag" release/* --target "$sha" --prerelease \
             --title "OpenSign3D $version (${sha:0:12})" \
-            --notes "Tested static PWA release candidate. Open the GitHub Pages app in Chrome, Edge or Safari to install without developer tools. Physical Windows clean-machine installation, Apple Pencil and OrcaSlicer validation remain outside this automated test; this is not a signed MSIX or stable release."
+            --notes "Tested static PWA release candidate. When Pages hosting is configured, open the hosted app in Chrome, Edge or Safari to install without developer tools. This ZIP is the static-host deployment package, not a local executable. Physical Windows clean-machine installation, Apple Pencil and OrcaSlicer validation remain outside this automated test; this is not a signed MSIX or stable release."

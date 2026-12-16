@@ -30,7 +30,7 @@ npm run test:browser
 npm run release:prepare
 ```
 
-The built dist directory is the deployable app. Serve it on any HTTPS static host (root or subdirectory), or run a development-only local server such as `python -m http.server 8080 --directory dist`. Do not open index.html directly from disk. GitHub Actions produces versioned static ZIPs with checksums after all tests pass. The manual preview publication workflow requires Pages configured to use GitHub Actions. See [release instructions](docs/RELEASE.md).
+The built dist directory is the deployable app. Serve it on any HTTPS static host (root or subdirectory), or run a development-only local server such as `python -m http.server 8080 --directory dist`. Do not open index.html directly from disk. GitHub Actions produces versioned static ZIPs with checksums after all tests pass and publishes the authorized 0.13.0-rc.1 GitHub prerelease once after main CI succeeds. The separate manual Pages preview workflow requires Pages configured to use GitHub Actions. See [release instructions](docs/RELEASE.md).
 
 ## Stability and recovery
 

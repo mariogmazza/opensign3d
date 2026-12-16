@@ -36,8 +36,12 @@ try {
   }
   async function kit(expectation) {
     await page.locator('#sPlanCuts').click();
-    await page.waitForFunction(() => document.querySelector('#sSplitDownload:not([hidden])') ||
-      (!document.querySelector('#sPlanCuts').disabled && document.querySelector('#sSplitStatus').textContent), null, { timeout: 20000 });
+    try {
+      await page.waitForFunction(() => document.querySelector('#sSplitDownload:not([hidden])') ||
+        (!document.querySelector('#sPlanCuts').disabled && document.querySelector('#sSplitStatus').textContent), null, { timeout: 20000 });
+    } catch(error) {
+      throw Error('Print planner did not finish: '+JSON.stringify(await page.evaluate(()=>({status:document.querySelector('#sSplitStatus').textContent,disabled:document.querySelector('#sPlanCuts').disabled,saveHidden:document.querySelector('#sSplitDownload').hidden,offline:!navigator.onLine}))),{cause:error});
+    }
     assert.equal(await page.locator('#sSplitStatus').textContent(), '', 'unexpected planner error');
     assert.match(await page.locator('#sSplitResults').innerText(), expectation);
     const out = page.waitForEvent('download');

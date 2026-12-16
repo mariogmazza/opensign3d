@@ -17,13 +17,13 @@ Mario authorized autonomous review, testing, fixes and squash-merging of develop
 
 - [x] Graphics-free launcher captures install event before editor startup and provides platform fallback instructions and direct draft download.
 - [x] Static offline build with locked dependencies, complete local asset caching, existing app icons, scoped manifest and service worker, safe waiting updates and failure isolation.
-- [x] Versioned release ZIP and SHA-256 packaging, GitHub Actions artifacts and explicit opt-in Pages/prerelease workflow.
+- [x] Versioned release ZIP and SHA-256 packaging, GitHub Actions artifacts, explicit opt-in Pages workflow, and one-time public static-package RC publication authorized by Mario.
 - [ ] Merge only after exact-head CI success. Deploy a release candidate to HTTPS and verify actual hosted URL and install eligibility.
 - [ ] Clean Windows machine without development tools: verify browser PWA install, standalone launch, offline reopen, project save and export. Not stable-release-ready until this is done.
 - [ ] Physical iPad/Safari/Apple Pencil and actual OrcaSlicer import/slice/assembly checks. No claims of physical testing based on Chromium.
 - [ ] Signed MSIX/Store-ready package or bundled native wrapper if a separate installer/first-launch offline is required. Browser PWA installation is the zero-terminal Windows path; public HTTPS hosting, identity/signing/account and real Windows validation remain prerequisites. Do not buy a certificate/domain or submit to a store without authorization.
 
-Local validation: 21 studio and 15 geometry tests passed. Full headless Chromium 158 editor, print-kit (22 automatic and 10 manual 3MF files) and PWA subpath/installability/offline/safe-update checks passed. Standard Playwright browser download was blocked locally; an alternate Chromium binary ran these tests. CI must separately use the normal Playwright browser. See [release checklist](RELEASE.md) for recovery, Windows/iOS/macOS installation and deployment gates.
+Local validation: 21 studio and 15 geometry tests passed. Full headless Chromium 158 editor, print-kit (22 automatic and 10 manual 3MF files) and PWA subpath/installability/offline/safe-update checks passed. Standard Playwright browser download was blocked locally; an alternate Chromium binary ran these tests. Initial GitHub PR #19 CI (run 49726821527) found an offline-resume planner startup race; the editor startup now waits for the editable draft and disables planning until Simple-shell setup settles, with cancellation feedback if design changes. Retest the exact updated head in CI. See [release checklist](RELEASE.md) for recovery, Windows/iOS/macOS installation and deployment gates.
 
 ## Other remaining development
 
