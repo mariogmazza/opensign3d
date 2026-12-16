@@ -1,3 +1,4 @@
+import { fabricationDimensions } from './letter-dimensions.js';
 import {readTextLayout,rowOffsets,validText,arcPose} from './text-layout.js';
 // OpenSign3D geometry core.
 // Builds channel-letter parts (back base, hollow wall shell, diffuser face)
@@ -443,13 +444,15 @@ function circlePath(c, r, n = 28) {
 }
 
 export function buildParts(shapes, opts) {
-  const { depth, wall, baseT, faceT, tolerance } = opts;
+  const { tolerance } = opts;
   // Where the LEDs go decides which parts exist: open-front and plain
   // letters have no front cover, plain letters are solid, lit letters
   // get a wire hole in the back plate.
   const mode = readLighting(opts.lighting);
   const light = LIGHTING[mode];
   const solid = !!opts.solid || light.solid;
+  const dimensions = fabricationDimensions(opts, {face:light.face,solid});
+  const {depth,wall,baseT,faceT}=dimensions;
   // Neon groove: a groove of the strip's width (plus 0.4 mm to press it
   // in) down the middle of each stroke. The walls either side are half
   // of what is left of the letter's typical stroke width.
@@ -473,6 +476,8 @@ export function buildParts(shapes, opts) {
   const bases = [];
   const contours = [];
   const warnings = [];
+  if (dimensions.faceT !== dimensions.requestedFaceT) warnings.push('Diffuser thickness limited by shell depth');
+  if (neon && grooveD < ((opts.neonWidth || 6) >= 8 ? 16 : 12.5)) warnings.push('Neon groove depth limited by shell depth');
   let perimeter = 0, wireHoles = 0, spacers = 0;
 
   for (const shape of shapes) {
@@ -644,7 +649,7 @@ export function buildParts(shapes, opts) {
   for (const g of Object.values(geometries)) {
     if (g) { g.computeBoundingBox(); box.union(g.boundingBox); }
   }
-  return { geometries, contours, perimeter, bounds: box, warnings, wireHoles, spacers, glow: merge(glowGeos), lighting: mode };
+  return { geometries, contours, perimeter, bounds: box, warnings, wireHoles, spacers, glow: merge(glowGeos), lighting: mode, dimensions:{...dimensions,wall:W} };
 }
 
 /* ------------------------------------------------------------------ */
@@ -783,11 +788,12 @@ export function estimateBom(design, opts) {
   const fill = p => (p === 'shell' && readLighting(opts.lighting) === 'none' ? 0.35 : 1);
   const volCm3 = PARTS.reduce((s, p) => s + geometryVolumeMm3(design.geometries[p]) * fill(p), 0) / 1000;
   const filamentG = volCm3 * 1.24; // PLA density g/cm3
-  const ledM = (design.perimeter / 1000) * LIGHTING[readLighting(opts.lighting)].led; // one run per outline (half for a neon centre line, none unlit)
+  const litPerimeter = design.letters ? design.letters.reduce((n,d)=>n+(d.dimensions?.solid?0:d.perimeter),0) : design.perimeter;
+  const ledM = (litPerimeter / 1000) * LIGHTING[readLighting(opts.lighting)].led; // one run per outline (half for a neon centre line, none unlit)
   const psuW = Math.ceil((ledM * 14.4 * 1.25) / 10) * 10; // 14.4 W/m strip + 25% headroom, round to 10 W
   const size = new THREE.Vector3();
   design.bounds.getSize(size);
-  return { filamentG, ledM, psuW, widthMm: size.x, heightMm: size.y, depthMm: Math.max(opts.baseT + opts.depth, size.z) };
+  return { filamentG, ledM, psuW, widthMm: size.x, heightMm: size.y, depthMm: size.z };
 }
 
 /* ------------------------------------------------------------------ */

@@ -4,8 +4,9 @@ import { validFontID } from './font-library.js';
 import { readPlane } from './construction-plane.js';
 import { readTextLayout, validText } from './text-layout.js';
 import { LIGHTING_MODES } from './lighting.js';
+import { DIMENSION_RANGES, readLetterDimensions } from './letter-dimensions.js';
 export const PROJECT_KEY = 'opensign3d-text-draft-v1';
-const ranges = {height:[20,1000], depth:[5,500], wall:[1.2,6], baseT:[1,10], faceT:[1,8], tolerance:[0,0.6], spacing:[-5,40], ledIntensity:[0,1]};
+const ranges = {height:[20,1000], ...DIMENSION_RANGES, tolerance:[0,0.6], spacing:[-5,40], ledIntensity:[0,1]};
 const finite = (v,min,max) => typeof v === 'number' && Number.isFinite(v) && v>=min && v<=max;
 const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 export function readProject(p) {
@@ -28,6 +29,7 @@ export function readProject(p) {
     if(e.rotation!==undefined&&!finite(e.rotation,-180,180))throw Error('Invalid letter rotation.');
     const out={scale:e.scale,dx:e.dx,dy:e.dy,solid:e.solid,...(e.rotation===undefined?{}:{rotation:e.rotation})};
     if(e.colors!==undefined){if(!e.colors||typeof e.colors!=='object'||Array.isArray(e.colors)||Object.entries(e.colors).some(([k,v])=>!['shell','base','face'].includes(k)||!hex(v)))throw Error('Invalid letter colour.');if(Object.keys(e.colors).length)out.colors={...e.colors};}
+    if(e.dimensions!==undefined){const dimensions=readLetterDimensions(e.dimensions);if(Object.keys(dimensions).length)out.dimensions=dimensions;}
     return out;
   });
   if(p.lighting!==undefined){if(!LIGHTING_MODES.includes(p.lighting))throw Error('Invalid lighting choice.');out.lighting=p.lighting;}

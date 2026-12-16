@@ -1,0 +1,78 @@
+{
+  "note": "Generic test profile, not production G-code or physical fit certification.",
+  "parts": [
+    {
+      "suite": "letter-dimensions",
+      "file": "01-t/01-shell-1.3mf",
+      "dimensions_mm": [
+        63.889,
+        80.0,
+        24.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 1434060,
+      "warnings": []
+    },
+    {
+      "suite": "letter-dimensions",
+      "file": "01-t/02-base-1.3mf",
+      "dimensions_mm": [
+        63.889,
+        80.0,
+        4.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 335790,
+      "warnings": []
+    },
+    {
+      "suite": "letter-dimensions",
+      "file": "01-t/03-face-1.3mf",
+      "dimensions_mm": [
+        63.289,
+        79.4,
+        2.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 153647,
+      "warnings": []
+    },
+    {
+      "suite": "letter-dimensions",
+      "file": "02-t/01-shell-1.3mf",
+      "dimensions_mm": [
+        63.889,
+        80.0,
+        42.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 2041333,
+      "warnings": []
+    },
+    {
+      "suite": "letter-dimensions",
+      "file": "02-t/02-base-1.3mf",
+      "dimensions_mm": [
+        63.889,
+        80.0,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 238994,
+      "warnings": []
+    },
+    {
+      "suite": "letter-dimensions",
+      "file": "02-t/03-face-1.3mf",
+      "dimensions_mm": [
+        63.289,
+        79.4,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 191402,
+      "warnings": []
+    }
+  ],
+  "orca": "OrcaSlicer-2.5.4:"
+}

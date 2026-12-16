@@ -218,7 +218,7 @@ try{
  await gp.locator('#lineHeight').fill('160');await gp.locator('#lineHeight').press('Tab');
  await gp.waitForFunction(()=>{const d=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1'));return d.text==='HI\nA'&&d.textLayout?.align==='center'&&d.textLayout?.lineHeight===160&&d.letterEdits.length===3;});
  await gp.locator('#layersList .layer-head').first().click();
- await gp.locator('.letter-style summary').click();
+ await gp.getByText('Individual letter colours',{exact:true}).click();
  await gp.locator('#letterInherit-face').uncheck();
  await gp.locator('#letterColor-face').fill('#ff2244');await gp.locator('#letterColor-face').dispatchEvent('change');
  await gp.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).letterEdits[0].colors?.face==='#ff2244');

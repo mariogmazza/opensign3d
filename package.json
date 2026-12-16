@@ -1,13 +1,13 @@
 {
   "name": "opensign3d",
-  "version": "0.13.0-rc.1",
+  "version": "0.13.0-rc.2",
   "private": true,
   "scripts": {
     "test": "node --test tests/studio.test.mjs",
     "test:geometry": "node --test tests/print-plan.test.mjs tests/front-plan.test.mjs",
     "pretest:browser": "npm run test:geometry",
     "build": "node scripts/build-offline.mjs",
-    "test:browser": "node tests/browser-smoke.mjs && node tests/print-pieces-browser.mjs && node tests/pwa-browser.mjs",
+    "test:browser": "node tests/browser-smoke.mjs && node tests/print-pieces-browser.mjs && node tests/letter-dimensions-browser.mjs && node tests/pwa-browser.mjs",
     "test:pwa": "node tests/pwa-browser.mjs",
     "release:prepare": "node scripts/package-release.mjs"
   },

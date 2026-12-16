@@ -37,3 +37,13 @@ python3 scripts/verify-orca.py \
 ```
 
 The script validates fixture bounds, uses an isolated profile and temporary directory, slices sequentially with time limits and retains only the JSON report. Production users must select their actual printer/material profiles and dry-fit connectors; assembly tolerance, optical seams and real physical prints remain manual tests.
+
+
+## Independent letter dimensions — candidate 0.13.0-rc.2
+
+Actual OrcaSlicer 2.5.4 CLI imported, matched dimensions and sliced all six components of a two-letter sign in strict mode on the generic 180 × 180 × 180 mm QA plate, with zero reported warnings. The fixture was generated offline by the new real Chromium regression. Each letter has the expected independent Z sizes (shell/back/diffuser: 24/4/2 mm and 42/3/3 mm). See the [individual CLI report](orca-letter-dimensions.json). This run is additional to the 45 rc.1 parts; it is not physical printing or fit certification.
+
+```sh
+QA_DIMENSIONS_FIXTURE=exports/qa/dimensions.zip node tests/letter-dimensions-browser.mjs
+python3 scripts/verify-orca.py   --orca /path/to/orca-slicer-or-extracted-AppRun   --dimensions exports/qa/dimensions.zip   --report exports/qa/orca-dimensions.json
+```
