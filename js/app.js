@@ -12,6 +12,7 @@ import {
 } from './io.js';
 
 import { PROJECT_KEY, readProject, captureProject, createHistory } from './project.js';
+import { LIGHTING, readLighting, strokeWidth, suggestColors } from './lighting.js';
 
 import { clamp, dragEdit, transformPoint } from './workplane.js';
 
@@ -51,6 +52,9 @@ const state = {
   colors: { shell: '#2f6fed', base: '#39424f', face: '#f5f7fa' },
   ledColor: '#ffd9a0',
   ledIntensity: 0.7,
+  lighting: 'front',        // where the LEDs go: front | halo | sides | all | neon | none
+  haloGap: 20,              // halo: gap to the wall, set by the spacer pegs (mm)
+  neonWidth: 6,             // neon: strip width; the groove is 0.4 mm wider
   sheet: { w: 600, h: 400, gap: 6 },
   source: { kind: 'text' }, // text | shapes | mesh
   shapes: null,             // outline shapes for shapes-source
@@ -66,6 +70,7 @@ const state = {
   meshVis: [],              // per imported-mesh visibility (mesh source)
   cut: 0,                   // cutaway amount 0..1 (0 = off) — view only
   ghost: false,             // ghost shell — view only
+  xray: false,              // see-through view of the whole sign — view only
   signMats: [],             // sign materials (for clipping / ghost)
   faceMat: null,
   slice: { layerH: 0.2, layer: 1 }
@@ -149,13 +154,27 @@ function makeGrid([c1, c2]) {
   return g;
 }
 let grid = makeGrid(GRID_THEMES.dark);
+let wallZ=0;
 function updateConstructionGrid(plane=state.workplane){
   const p=state.target==='laser'?{axis:'z',offset:0}:plane;
   grid.position.set(0,0,0);grid.rotation.set(0,0,0);
-  if(p.axis==='z'){grid.rotation.x=Math.PI/2;grid.position.z=p.offset;}
+  if(p.axis==='z'){grid.rotation.x=Math.PI/2;grid.position.z=p.offset+(state.target!=='laser'&&!p.offset?wallZ:0);}
   else if(p.axis==='x'){grid.rotation.z=Math.PI/2;grid.position.x=p.offset;}
   else grid.position.y=p.offset;
   requestRender();
+}
+/* In the simple layout the grid stands for the wall the sign hangs on: it
+   sits behind the deepest part (the halo spacers reach back to the wall)
+   and is drawn faintly, so it reads as a backdrop, not a wall of lines. */
+function softGrid(){
+  const soft=document.body.classList.contains('simple-ui');
+  const mats=Array.isArray(grid.material)?grid.material:[grid.material];
+  for(const m of mats){m.transparent=soft;m.opacity=soft?.38:1;m.depthWrite=!soft;m.needsUpdate=true;}
+}
+function placeGridAtWall(design){
+  const z=document.body.classList.contains('simple-ui')&&design?.bounds?Math.min(0,design.bounds.min.z)-0.3:0;
+  if(z!==wallZ){wallZ=z;updateConstructionGrid();}
+  softGrid();
 }
 function setGridTheme(name) {
   const vis = grid.visible;
@@ -163,7 +182,7 @@ function setGridTheme(name) {
   grid.geometry.dispose(); grid.material.dispose();
   grid = makeGrid(GRID_THEMES[name] || GRID_THEMES.dark);
   grid.visible = vis;
-  scene.add(grid);updateConstructionGrid();
+  scene.add(grid);updateConstructionGrid();softGrid();
 }
 scene.add(grid);
 const axes = new THREE.AxesHelper(120);
@@ -183,6 +202,12 @@ scene.add(ledLight);
 
 const signGroup = new THREE.Group();
 scene.add(signGroup);
+// Preview-only light effects (the halo on the wall, the neon strip in an
+// open channel). Kept out of signGroup so exports, framing and picking
+// never see them.
+const glowGroup = new THREE.Group();
+scene.add(glowGroup);
+const glowsLit = () => LIGHTING[readLighting(state.lighting)].glow;
 const partMeshes = {};
 /* Flat sheet-layout view shown in the viewport for the Laser / CNC
    target: a sheet plate with the nested outlines lying on it. */
@@ -194,7 +219,7 @@ scene.add(sheetGroup);
    theme also re-skins the 3D view (a light theme with a near-black
    viewport reads as "theme does not work"), and the grid colours
    follow the background luminance so lines stay visible. */
-const THEME_BG = { dark: '#0b0f17', light: '#dfe5ec', blueprint: '#0a2a5e' };
+const THEME_BG = { dark: '#1d2128', light: '#dfe5ec', blueprint: '#0a2a5e' };
 function gridThemeFor(hex) {
   const c = new THREE.Color(hex);
   const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -216,7 +241,7 @@ function resize() {
   const ratio=Math.min(1,Math.sqrt(MAX_FRAME_PIXELS/(w*h)),2048/w,2048/h);
   const bw=Math.max(1,Math.floor(w*ratio)),bh=Math.max(1,Math.floor(h*ratio));
   if(renderer.domElement.width!==bw||renderer.domElement.height!==bh)renderer.setSize(bw,bh,false);
-  camera.aspect=w/h;camera.updateProjectionMatrix();requestRender();
+  camera.aspect=w/h;if(camera.view)applyViewShift();camera.updateProjectionMatrix();requestRender();
 }
 window.addEventListener('resize', resize);
 
@@ -224,26 +249,61 @@ function focusObject() {
   return (state.target === 'laser' && sheetGroup.children.length) ? sheetGroup : signGroup;
 }
 
-function frameCamera() {
+/* Parts of the 3D view can be covered by floating controls (the fit chip,
+   the view buttons, the size labels). The simple shell reports how much of
+   each edge is covered, so Fit frames the sign in the part you can see and
+   shifts the picture to the middle of that part. */
+function viewInsets(){
+  const w=els.viewport.clientWidth,h=els.viewport.clientHeight;
+  const i=(typeof window.__os3dSafeInsets==='function'&&window.__os3dSafeInsets())||null;
+  if(!i||!w||!h)return{top:0,right:0,bottom:0,left:0,w,h};
+  const c=(v,max)=>Math.max(0,Math.min(max,Number(v)||0));
+  return{top:c(i.top,h*.4),bottom:c(i.bottom,h*.4),left:c(i.left,w*.4),right:c(i.right,w*.4),w,h};
+}
+function applyViewShift(){
+  const v=viewInsets();
+  if(!v.w||!v.h||(!v.top&&!v.bottom&&!v.left&&!v.right)){if(camera.view)camera.clearViewOffset();return;}
+  camera.setViewOffset(v.w,v.h,(v.right-v.left)/2,(v.bottom-v.top)/2,v.w,v.h);
+}
+/* Distance at which every corner of the box fits in the clear part of the
+   view, looking along dir. A wide, flat sign then fills the width instead
+   of being sized as if it were a ball. */
+function fitBoxDistance(box,dir,margin){
+  const v=viewInsets();
+  const fw=v.w?(v.w-v.left-v.right)/v.w:1,fh=v.h?(v.h-v.top-v.bottom)/v.h:1;
+  const tanV=Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*fh;
+  const tanH=Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect*fw;
+  applyViewShift();
+  const z=dir.clone().normalize();
+  const up=Math.abs(z.y)>0.98?new THREE.Vector3(0,0,-1):camera.up.clone();
+  const x=new THREE.Vector3().crossVectors(up,z).normalize(),y=new THREE.Vector3().crossVectors(z,x);
+  const c=box.getCenter(new THREE.Vector3());let d=0;
+  for(let i=0;i<8;i++){
+    const p=new THREE.Vector3(i&1?box.max.x:box.min.x,i&2?box.max.y:box.min.y,i&4?box.max.z:box.min.z).sub(c);
+    const px=Math.abs(p.dot(x))*margin,py=Math.abs(p.dot(y))*margin,pz=p.dot(z);
+    d=Math.max(d,pz+px/tanH,pz+py/tanV);
+  }
+  return Math.max(d,25);
+}
+function frameCamera(keepAngle=false) {
   if (!state.design && !state.importedGeos && !state.objects.length) return;
   const box = new THREE.Box3().setFromObject(focusObject());
   if (box.isEmpty()) return;
   const center = new THREE.Vector3(); box.getCenter(center);
   const size = new THREE.Vector3(); box.getSize(size);
   const r = Math.max(size.x, size.y, size.z, 50);
+  const kept = keepAngle===true ? camera.position.clone().sub(controls.target) : null;
   controls.target.copy(center);
-  const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
-  const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
   const radius = Math.max(size.length() / 2, 25);
-  const distance = radius / Math.sin(Math.min(halfV, halfH)) * 1.1;
-  const direction = new THREE.Vector3(0.9, 0.55, 1.15).normalize();
+  const direction = kept && kept.lengthSq() > 1e-6 ? kept.normalize() : new THREE.Vector3(0.3, 0.16, 1.2).normalize();
+  const distance = fitBoxDistance(box, direction, 1.08);
   camera.position.copy(center).addScaledVector(direction, distance);
   camera.near = Math.max(0.5, r / 100); camera.far = Math.max(r * 40, distance + radius * 2);
   camera.updateProjectionMatrix();requestRender();
 }
 
 const POVS = {
-  iso: (c, r) => [c.x + r * 0.9, c.y + r * 0.55, c.z + r * 1.15],
+  iso: (c, r) => [c.x + r * 0.38, c.y + r * 0.22, c.z + r * 1.2],
   front: (c, r) => [c.x, c.y, c.z + r * 1.6],
   back: (c, r) => [c.x, c.y, c.z - r * 1.6],
   top: (c, r) => [c.x, c.y + r * 1.6, c.z + 0.01],
@@ -257,8 +317,7 @@ function setPov(name) {
   const r = Math.max(s.x, s.y, s.z, 50);
   const [x,y,z]=POVS[name](c,r);
   const dir=new THREE.Vector3(x-c.x,y-c.y,z-c.z).normalize();
-  const halfV=THREE.MathUtils.degToRad(camera.fov/2),halfH=Math.atan(Math.tan(halfV)*camera.aspect);
-  const distance=Math.max(s.length()/2,25)/Math.sin(Math.min(halfV,halfH))*1.1;
+  const distance=fitBoxDistance(box,dir,1.08);
   camera.position.copy(c).addScaledVector(dir,distance);controls.target.copy(c);
   camera.far=Math.max(camera.far,distance+r*4);camera.updateProjectionMatrix();controls.update();camera.updateMatrixWorld();requestRender();
 }
@@ -268,8 +327,24 @@ function renderFrame(now){
   framePending=0;
   if(graphicsStopped||document.hidden)return;
   lastFrame=now;
-  try{controls.update();renderer.render(scene,camera);positionHandles();}
+  try{controls.update();renderer.render(scene,camera);positionHandles();emitDimensions();}
   catch(err){console.error(err);haltGraphics('The 3D renderer encountered an error.');}
+}
+// Optional size labels: when #viewport has data-dims, each frame reports the screen
+// position of the model's bounding box so the UI can draw W x H x D labels on it.
+const dimBox=new THREE.Box3(), dimPoint=new THREE.Vector3();
+function emitDimensions(){
+  if(!els.viewport.hasAttribute('data-dims'))return;
+  dimBox.setFromObject(focusObject());
+  let detail=null;
+  if(!dimBox.isEmpty()){
+    const w=renderer.domElement.clientWidth,h=renderer.domElement.clientHeight,{min,max}=dimBox,pts=[];
+    for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z]){
+      dimPoint.set(x,y,z).project(camera);pts.push([(dimPoint.x+1)/2*w,(1-dimPoint.y)/2*h,dimPoint.z]);
+    }
+    detail={pts,size:[max.x-min.x,max.y-min.y,max.z-min.z]};
+  }
+  els.viewport.dispatchEvent(new CustomEvent('os3d:dims',{detail}));
 }
 // Rendering is driven by changes, not a permanent animation loop.
 for(const type of ['input','change','click','pointerup','keydown','wheel'])
@@ -398,7 +473,8 @@ $('removeFont').addEventListener('click',async()=>{
 function currentParams() {
   return {
     depth: state.depth, wall: state.wall, baseT: state.baseT,
-    faceT: state.faceT, tolerance: state.tolerance
+    faceT: state.faceT, tolerance: state.tolerance, lighting: state.lighting,
+    haloGap: state.haloGap, neonWidth: state.neonWidth
   };
 }
 
@@ -408,6 +484,7 @@ function clearGroup() {
     geometries.add(mesh.geometry);materials.add(mesh.material);signGroup.remove(mesh);
   }
   for(const key of Object.keys(partMeshes))delete partMeshes[key];
+  for(const m of [...glowGroup.children]){glowGroup.remove(m);m.geometry.dispose();m.material.dispose();}
   for(const g of Object.values(state.design?.geometries||{}))if(g)geometries.add(g);
   const keep=new Set(state.source.kind==='mesh'?state.importedGeos:[]);
   for(const g of geometries)if(g&&!keep.has(g))g.dispose();
@@ -599,7 +676,7 @@ function rebuildGeometry() {
     const color=letterColor(state.letterEdits[i],state.colors,p),key=p+':'+color;
     if(!mats.has(key)){
       const props={color,roughness:p==='base'?.7:p==='face'?.35:.5,metalness:p==='face'?0:.05};
-      if(p==='face')Object.assign(props,{emissive:new THREE.Color(state.ledColor),emissiveIntensity:state.ledIntensity*.55,transparent:true,opacity:.96});
+      if(glowsLit().includes(p))Object.assign(props,{emissive:new THREE.Color(state.ledColor),emissiveIntensity:state.ledIntensity*.55,transparent:true,opacity:.96});
       const m=new THREE.MeshStandardMaterial(props);m.userData.part=p;mats.set(key,m);
     }
     return mats.get(key);
@@ -611,6 +688,11 @@ function rebuildGeometry() {
     }
   });
   state.signMats=[...mats.values()];
+  for(const d of letterDesigns)if(d.glow){
+    const halo=state.lighting==='halo';
+    const m=new THREE.MeshBasicMaterial({color:new THREE.Color(state.ledColor),transparent:true,opacity:halo?.7:.9,depthWrite:!halo});
+    m.userData.glow=true;glowGroup.add(new THREE.Mesh(d.glow,m));
+  }
   applyVisibility();
   applyExplode();
   applyViewFx();
@@ -619,12 +701,15 @@ function rebuildGeometry() {
   const c = new THREE.Vector3(); design.bounds.getCenter(c);
   ledLight.position.set(c.x, c.y, c.z + 60);
   ledLight.color.set(state.ledColor);
-  ledLight.intensity = state.ledIntensity * 1.6;
+  ledLight.intensity = glowsLit().length ? state.ledIntensity * 1.6 : 0;
+  emitLighting(design);
+  window.dispatchEvent(new CustomEvent('os3d:built'));
 
   updateNesting();
   updateBom(estimateBom(design, currentParams()));
   renderLayers();
   updateSlice();
+  placeGridAtWall(design);
   // Refit only when the layout itself changed (text / font / size /
   // import) — never yank the camera for a fabrication slider tweak,
   // and never for per-letter edits.
@@ -663,8 +748,39 @@ function applyExplode() {
 }
 function applyLed() {
   ledLight.visible = state.ledVisible;
-  for(const m of state.signMats||[])if(m.userData.part==='face')m.emissiveIntensity=state.ledVisible?state.ledIntensity*.55:0;
+  const lit=glowsLit();
+  for(const m of state.signMats||[])if(lit.includes(m.userData.part))m.emissiveIntensity=state.ledVisible?state.ledIntensity*.55:0;
+  glowGroup.visible=state.ledVisible&&state.ledIntensity>0&&state.target!=='laser';
+  for(const m of glowGroup.children)m.material.opacity=(state.lighting==='halo'?.7:.9)*Math.min(1,.3+state.ledIntensity);
 }
+/* Tell the Simple shell which LED choice is active and how much room the
+   letters leave for a strip, so it can mark the choice and check the fit. */
+function emitLighting(design){
+  const contours=design?design.contours:[];
+  const count=k=>(design?.letters||[]).reduce((n,d)=>n+(d[k]||0),0);
+  window.dispatchEvent(new CustomEvent('os3d:lighting-info',{detail:{mode:readLighting(state.lighting),stroke:strokeWidth(contours),wall:state.wall,haloGap:state.haloGap,neonWidth:state.neonWidth,depth:state.depth,wireHoles:count('wireHoles'),spacers:count('spacers')}}));
+}
+/* Pick where the LEDs go. With defaults, also set the depth, wall and
+   filament colours that suit the choice (all still editable after). */
+function setLighting(mode, defaults){
+  state.lighting=readLighting(mode);
+  if(defaults){
+    const m=LIGHTING[state.lighting];
+    state.depth=m.depth;els.depthRange.value=m.depth;els.depthNum.value=m.depth;els.depthOut.textContent=m.depth+' mm';
+    state.wall=m.wall;els.wallRange.value=m.wall;els.wallOut.textContent=m.wall.toFixed(1)+' mm';
+    state.colors=suggestColors(state.lighting,state.colors);
+    for(const [part,id] of [['shell','colorShell'],['base','colorBase'],['face','colorFace']])els[id].value=state.colors[part];
+    syncAllColorTriggers();
+  }
+  scheduleRebuild();
+}
+window.addEventListener('os3d:lighting',e=>setLighting(e.detail&&e.detail.mode,!!(e.detail&&e.detail.defaults)));
+window.addEventListener('os3d:lighting-opts',e=>{
+  const d=e.detail||{};
+  if(Number.isFinite(d.haloGap))state.haloGap=Math.max(5,Math.min(40,d.haloGap));
+  if([6,8,10].includes(d.neonWidth)){state.neonWidth=d.neonWidth;const want=d.neonWidth>=8?20:15;if(state.depth<want){state.depth=want;els.depthRange.value=want;els.depthNum.value=want;els.depthOut.textContent=want+' mm';}}
+  scheduleRebuild();
+});
 
 /* ------------------------------------------------------------------ */
 /* Cut view + ghost shell — VIEW ONLY. A local clipping plane slices   */
@@ -689,12 +805,27 @@ function applyViewFx() {
   } else {
     for (const m of mats) m.clippingPlanes = null;
   }
-  for(const shell of mats.filter(m=>m.userData.part==='shell'||state.source.kind==='mesh')){
-    shell.transparent = state.ghost;
-    shell.opacity = state.ghost ? 0.25 : 1;
-    shell.needsUpdate = true;
+  // See-through view: every part goes glassy so the inside of the letters,
+  // the LED cavity and the joins show. Ghost shell only fades the walls.
+  const XRAY_OPACITY = { shell: 0.2, base: 0.45, face: 0.25 };
+  for (const m of mats) {
+    const part = state.source.kind === 'mesh' ? 'shell' : m.userData.part;
+    const glowing = glowsLit().includes(part);
+    const restOpacity = glowing ? 0.96 : 1;
+    if (state.xray) {
+      m.transparent = true;
+      m.opacity = XRAY_OPACITY[part] ?? 0.3;
+      m.depthWrite = false;
+    } else if (state.ghost && part === 'shell') {
+      m.transparent = true; m.opacity = 0.25; m.depthWrite = true;
+    } else {
+      m.transparent = glowing; m.opacity = restOpacity; m.depthWrite = true;
+    }
+    m.needsUpdate = true;
   }
 }
+// The simple shell's See-through button sends this event (view only).
+window.addEventListener('os3d:xray', e => { state.xray = !!(e.detail && e.detail.on); applyViewFx(); });
 els.cutRange.addEventListener('input', () => {
   state.cut = parseFloat(els.cutRange.value);
   els.cutOut.textContent = state.cut <= 0 ? 'Off' : Math.round(state.cut * 100) + '%';
@@ -1136,9 +1267,12 @@ function drawSlice() {
   // Solid slabs at this height are FILLED from the letters' real
   // outlines: the back base (bottom), the diffuser face (top), and any
   // solid letter in between. Hollow channel layers stay outlines only.
-  const zRel = z - b.min.z;
-  const total = b.max.z - b.min.z;
-  const slabPart = zRel < state.baseT ? 'base' : (zRel >= total - state.faceT ? 'face' : null);
+  // Measured from the back of the back plate (z = 0); halo spacer pegs sit
+  // behind it, at negative z, and are drawn as outlines only.
+  const zRel = z - Math.max(0, b.min.z);
+  const total = b.max.z - Math.max(0, b.min.z);
+  const faceTop = LIGHTING[readLighting(state.lighting)].face;
+  const slabPart = zRel < 0 ? null : zRel < state.baseT ? 'base' : (faceTop && zRel >= total - state.faceT ? 'face' : null);
   state.design.letters.forEach((L, i) => {
     const fillPart = slabPart || (state.letterEdits[i] && state.letterEdits[i].solid ? 'shell' : null);
     if (!fillPart || !L.outline) return;
@@ -1192,13 +1326,13 @@ function updateBom(bom) {
   const laser = state.target === 'laser';
   els.bomLabelFilament.textContent = laser ? 'Sheets needed:' : 'Filament:';
   els.bomLabelLed.textContent = laser ? 'Sheet size:' : 'LED strip:';
-  els.bomLabelPsu.textContent = laser ? 'Cut length:' : '12V PSU:';
+  els.bomLabelPsu.textContent = laser ? 'Cut length:' : '12 V power supply:';
   if (!bom) {
     els.bomFilament.textContent = els.bomLed.textContent = els.bomPsu.textContent = els.bomSize.textContent = '–';
     refreshMeta();
     return;
   }
-  els.bomSize.textContent = `${bom.widthMm.toFixed(0)} × ${bom.heightMm.toFixed(0)} × ${bom.depthMm.toFixed(0)} mm`;
+  els.bomSize.textContent = laser ? `${bom.widthMm.toFixed(0)} × ${bom.heightMm.toFixed(0)} mm` : `${bom.widthMm.toFixed(0)} × ${bom.heightMm.toFixed(0)} × ${bom.depthMm.toFixed(0)} mm`;
   if (laser && state.design) {
     // Sheet-goods BOM: sheets consumed, sheet size, total cut length.
     let cutMm = 0;
@@ -1213,8 +1347,8 @@ function updateBom(bom) {
     return;
   }
   els.bomFilament.textContent = `${bom.filamentG.toFixed(0)} g`;
-  els.bomLed.textContent = `${bom.ledM.toFixed(2)} m`;
-  els.bomPsu.textContent = `${bom.psuW} W`;
+  els.bomLed.textContent = bom.ledM > 0 ? `${bom.ledM.toFixed(2)} m` : 'Not needed';
+  els.bomPsu.textContent = bom.ledM > 0 ? `${bom.psuW} W` : 'Not needed';
   refreshMeta();
 }
 
@@ -1226,12 +1360,15 @@ function updatePrintCheck(){
   if(!state.design&&!state.objects.length){output.textContent='No editable design to inspect.';return;}
   const x=Number($('bedX').value),y=Number($('bedY').value),z=Number($('bedZ').value);
   if(![x,y,z].every(v=>Number.isFinite(v)&&v>0)){output.textContent='Enter positive printer dimensions.';return;}
-  let oversize=0;
+  let oversize=0,need=0;
   for(const letter of state.design?.letters||[])for(const geo of Object.values(letter.geometries)){
     if(!geo?.boundingBox)continue;
     const s=new THREE.Vector3();geo.boundingBox.getSize(s);
     if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;
+    // How much smaller the letters must get for this part to lie flat on the bed.
+    need=Math.max(need,Math.min(Math.max(s.x/x,s.y/y),Math.max(s.x/y,s.y/x)));
   }
+  output.dataset.shrink=need>1?need.toFixed(4):'';
   for(const b of objectEditor.bounds()){const s=b.getSize(new THREE.Vector3());if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;}
   const warnings=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
   output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry fallback(s): inspect hollowing and fit.':'No contour fallback reported.')+' This is advisory, not a watertightness or slicer check.';
@@ -1293,8 +1430,12 @@ function buildSheetGroup() {
     new THREE.LineBasicMaterial({ color: 0x8899aa })
   ));
   const byIdx = new Map(state.nesting.items.map(it => [it.idx, it]));
-  const faceMat = new THREE.MeshStandardMaterial({ color: state.colors.face, roughness: 0.6, side: THREE.DoubleSide });
-  const overMat = new THREE.MeshStandardMaterial({ color: 0xdc3545, roughness: 0.6, side: THREE.DoubleSide });
+  // Pieces are drawn as a solid blue fill with a dark cut line, so they stand
+  // out on the pale sheet whatever colour the sign face is.
+  const faceMat = new THREE.MeshBasicMaterial({ color: 0x7fa6ec, side: THREE.DoubleSide });
+  const overMat = new THREE.MeshBasicMaterial({ color: 0xf08a95, side: THREE.DoubleSide });
+  const cutLine = new THREE.LineBasicMaterial({ color: 0x14306b });
+  const overLine = new THREE.LineBasicMaterial({ color: 0xa3111f });
   state.design.contours.forEach((c, idx) => {
     const it = byIdx.get(idx);
     if (!it) return;
@@ -1302,6 +1443,10 @@ function buildSheetGroup() {
     const shape = new THREE.Shape(c.outer.map(map));
     for (const hole of c.holes) shape.holes.push(new THREE.Path(hole.map(map)));
     sheetGroup.add(new THREE.Mesh(new THREE.ShapeGeometry(shape, 4), it.overflow ? overMat : faceMat));
+    for (const loop of [c.outer, ...c.holes]) {
+      const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(loop.map(p => { const v = map(p); return new THREE.Vector3(v.x, v.y, 0.3); })), it.overflow ? overLine : cutLine);
+      sheetGroup.add(line);
+    }
   });
 }
 
@@ -1352,10 +1497,10 @@ function cutContours() {
 }
 
 const FORMAT_NOTES = {
-  stl: '⚠ STL stores geometry only — it cannot save part colours or part names. Use .3MF if you want the shell / base / diffuser colours preserved.',
-  dxf: 'ℹ DXF is a 2D format: it carries the flat outlines only, with no Z-depth and no materials. Channel depth is set on the machine / by the printed shell.',
-  svg: 'ℹ SVG is a 2D format: it carries the flat outlines only, with no Z-depth and no materials.',
-  step: 'ℹ STEP export is faceted (one planar face per triangle) and experimental. For fabrication, prefer .3MF or .STL.'
+  stl: '⚠ STL saves the shape only, with no colours or part names. Pick 3MF to keep your colours.',
+  dxf: 'ℹ DXF holds flat cut lines only, with no depth and no colours. Most CNC and laser programs open it.',
+  svg: 'ℹ SVG holds flat cut lines only, with no depth and no colours. Most laser programs open it.',
+  step: 'ℹ STEP is for CAD programs and is still experimental. For printing, 3MF or STL is the better choice.'
 };
 
 function updateFormatWarning() {
@@ -1381,23 +1526,30 @@ function updateExportButton() {
 }
 
 const FORMAT_WHAT = {
-  '3mf': 'You get: one 3MF file with the shell, back base and diffuser as separate parts, with your colours saved in the file.',
-  stl: 'You get: one STL per fabrication part — geometry only, no colours (STL cannot store them).',
-  step: 'You get: one STEP file with the three parts as a faceted solid (experimental).',
-  zip: 'You get: a ZIP with the 3MF model, per-part STLs, DXF + SVG cut files and a BOM text file.'
+  '3mf': 'You get: one 3MF file with the letter walls, back plate and front cover as separate pieces, with your colours saved in the file.',
+  stl: 'You get: one STL file for each piece, shape only, with no colours.',
+  step: 'You get: one STEP file with the three pieces, for CAD programs (experimental).',
+  zip: 'You get: a ZIP with the 3MF model, an STL for each piece, DXF and SVG cut files, and a shopping list.'
 };
 function formatWhat() {
   const f = els.exportFormat.value;
   if (f === 'dxf' || f === 'svg') {
     const kind = f.toUpperCase();
     return state.target === 'printer'
-      ? `You get: one ${kind} file with the flat outlines of the sign face, ready to cut.`
-      : `You get: one ${kind} file with the flat outlines laid out on the sheet (see the sheet layout), ready to cut.`;
+      ? `You get: one ${kind} file with the flat outline of the sign front, ready to cut.`
+      : `You get: one ${kind} file with the letters laid out on your sheet, ready to cut.`;
   }
   return FORMAT_WHAT[f] || '';
 }
 
-const EP_PART_NAME = { shell: 'Channel shell', base: 'Back base', face: 'Diffuser face' };
+const EP_PART_NAME = { shell: 'Letter walls', base: 'Back plate', face: 'Front cover' };
+// Part names that say how each piece is printed for the chosen LED placement.
+function partName(p){
+  const lit=glowsLit(),mode=readLighting(state.lighting);
+  if(p==='shell')return mode==='none'?'Letters (solid)':lit.includes('shell')?'Letter walls (light shines through)':'Letter walls';
+  if(p==='face')return lit.includes('face')?'Front cover (light shines through)':'Front cover (solid colour)';
+  return mode==='halo'?'Back plate (print clear, or leave off)':LIGHTING[mode].wireHole?'Back plate with wire hole':'Back plate';
+}
 function contourPathD(pts) {
   return pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${(-p.y).toFixed(1)}`).join(' ') + ' Z';
 }
@@ -1423,7 +1575,7 @@ function updateExportPreview() {
   els.epOutline.innerHTML =
     `<svg viewBox="${b.min.x.toFixed(1)} ${(-b.max.y).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="Top view outline of the current design">${paths}</svg>`;
   const size = new THREE.Vector3(); new THREE.Box3().copy(b).union(new THREE.Box3().setFromObject(objectEditor.group)).getSize(size);
-  els.epDims.textContent = `${size.x.toFixed(0)} × ${size.y.toFixed(0)} × ${size.z.toFixed(0)} mm overall`;
+  els.epDims.textContent = state.target === 'laser' ? `${size.x.toFixed(0)} × ${size.y.toFixed(0)} mm overall` : `${size.x.toFixed(0)} × ${size.y.toFixed(0)} × ${size.z.toFixed(0)} mm overall`;
   if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length)){
     els.epParts.innerHTML='<li>'+exportParts().length+' independent letter components · individual colours in 3MF</li>';return;
   }
@@ -1431,7 +1583,8 @@ function updateExportPreview() {
     const g = state.design.geometries[p];
     if (!g || !g.boundingBox) return '';
     const s = new THREE.Vector3(); g.boundingBox.getSize(s);
-    return `<li>${EP_PART_NAME[p]}: ${s.x.toFixed(0)} × ${s.y.toFixed(0)} × ${s.z.toFixed(0)} mm</li>`;
+    if (state.target === 'laser') return p === 'shell' ? '' : `<li>${partName(p)}: ${s.x.toFixed(0)} × ${s.y.toFixed(0)} mm, cut from flat sheet</li>`;
+    return `<li>${partName(p)}: ${s.x.toFixed(0)} × ${s.y.toFixed(0)} × ${s.z.toFixed(0)} mm</li>`;
   }).join('');
 }
 
@@ -1768,15 +1921,15 @@ els.themeSelect.addEventListener('change', () => {
    the action, and the affected cards flash so the eye catches it. */
 const TARGET_INFO = {
   printer: {
-    banner: '3D Printer — hollow channel letters you print in 3D. Exports a 3MF model with the shell, back base and diffuser in your colours.',
+    banner: '3D printer: hollow letters you print, with a back plate and a front cover the light shines through. You get one 3MF file in your colours.',
     flash: 'exportCard'
   },
   laser: {
-    banner: 'Laser / CNC — flat parts cut from sheet. Exports DXF/SVG outlines.',
+    banner: 'Laser or CNC: flat letters cut from a sheet. You get an SVG or DXF cut file.',
     flash: 'sheetCard'
   },
   hybrid: {
-    banner: 'Hybrid — 3D-printed channel shells with laser-cut flat fronts. Exports the 3MF model plus the sheet layout for the fronts.',
+    banner: 'Hybrid: printed letter walls with laser-cut fronts. You get the 3MF model plus a cut layout for the fronts.',
     flash: 'sheetCard'
   }
 };
@@ -1790,6 +1943,7 @@ function flashCard(el) {
 function applyGroupVisibility() {
   signGroup.visible = state.target !== 'laser';
   sheetGroup.visible = state.target === 'laser';
+  glowGroup.visible = signGroup.visible && state.ledVisible && state.ledIntensity > 0;
 }
 function setTarget(t) {
   state.target = t;
@@ -1799,9 +1953,10 @@ function setTarget(t) {
   // Slice preview simulates print layers — meaningless for sheet work.
   els.sliceCard.hidden = t === 'laser';
   renderEditor();
-  // Laser work is 2D: default the export to DXF (SVG stays one click
-  // away). Hybrid keeps the printer behaviour and format choice.
-  if (t === 'laser') els.exportFormat.value = 'dxf';
+  // Laser work is 2D: default the export to SVG, which nearly every laser
+  // program opens (DXF stays one click away). Hybrid keeps the printer
+  // behaviour and format choice.
+  if (t === 'laser') els.exportFormat.value = 'svg';
   updateFormatWarning();
   updateExportButton();
   updateNesting();
@@ -2065,7 +2220,10 @@ document.querySelectorAll('[data-section]').forEach(button => {
   button.addEventListener('click', () => goToSection(button.dataset.section));
 });
 $('quickExport').addEventListener('click', () => goToSection('exportCard'));
-$('fitView').addEventListener('click', frameCamera);
+$('fitView').addEventListener('click', () => frameCamera());
+// The simple layout asks for a refit when the view changes size (panel
+// hidden, phone panel folded); it keeps the angle you turned the sign to.
+els.viewport.addEventListener('os3d:refit', () => frameCamera(true));
 const viewportObserver = new ResizeObserver(resize);
 viewportObserver.observe(els.viewport);
 
@@ -2109,6 +2267,7 @@ async function restoreProject(raw, resetHistory = false) {
     clearTimeout(rebuildTimer);rebuildTimer=null;
     const {format,version,font,target,...settings} = p;
     Object.assign(state,settings);
+    state.lighting=readLighting(p.lighting);state.haloGap=p.haloGap??20;state.neonWidth=p.neonWidth??6;
     state.textLayout=p.textLayout||{...DEFAULT_TEXT_LAYOUT};$('textAlign').value=state.textLayout.align;$('lineHeight').value=state.textLayout.lineHeight;syncArcUI();
     state.objects=p.objects||[];state.workplane=p.workplane||{axis:'z',offset:0};objectEditor.deselect();objectEditor.rebuild();
     state.source={kind:'text'}; state.shapes=null; state.importedGeos=null;
@@ -2223,7 +2382,7 @@ function guideSnapshot(){
   if(dimensions&&state.target==='laser')dimensions[2]=0;
   const fallbacks=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
   return {outline,mesh,objects,dimensions,invalidBed,invalidSheet,oversize,overflow,fallbacks,target:state.target,format:els.exportFormat.value,pending:!projectReady||restoringProject||rebuildTimer!==null,failed:guideBuildFailed,
-   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.textLayout,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
+   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.textLayout,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.lighting,state.haloGap,state.neonWidth,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
 }
 function refreshGuide(){guideController?.refresh();}
 guideController=createGuide({snapshot:guideSnapshot,navigate:goToSection});

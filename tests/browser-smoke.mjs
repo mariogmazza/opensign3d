@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1','--directory','dist'],{stdio:'ignore'});
 const base='http://127.0.0.1:8765';
+// The original editor flows below run on the classic layout; the Simple start shell is checked at the end.
+const classic=base+'/?ui=classic';
 let browser;
 try{
  for(let i=0;i<50;i++){try{if((await fetch(base)).ok)break;}catch{}await new Promise(r=>setTimeout(r,200));}
@@ -11,7 +13,7 @@ try{
  const context=await browser.newContext({acceptDownloads:true,viewport:{width:1440,height:1000}});
  const page=await context.newPage();const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base);
+ await page.goto(classic);
  await page.locator('#startFresh').waitFor();
  assert.equal(await page.locator('#viewport canvas').count(),0);
  await page.locator('#startFresh').click();
@@ -75,7 +77,7 @@ try{
  const tablet=await browser.newContext({viewport:{width:820,height:1180},deviceScaleFactor:2,isMobile:true,hasTouch:true});
  const touch=await tablet.newPage();
  touch.on('pageerror',e=>errors.push(e.message));
- await touch.goto(base);
+ await touch.goto(classic);
  assert.equal(await touch.locator('#viewport canvas').count(),0);
  await touch.locator('#startFresh').tap();
  await touch.locator('#helpStart').tap();
@@ -103,7 +105,7 @@ try{
  // Separate fresh scene: prove group persistence and real WASM union on two overlapping boxes.
  const solidContext=await browser.newContext({viewport:{width:1440,height:1000}});
  const solid=await solidContext.newPage();solid.on('pageerror',e=>errors.push(e.message));
- await solid.goto(base);await solid.locator('#startFresh').click();await solid.locator('#helpStart').click();await solid.locator('#guideClose').click();
+ await solid.goto(classic);await solid.locator('#startFresh').click();await solid.locator('#helpStart').click();await solid.locator('#guideClose').click();
  await solid.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
  await solid.locator('#quickObjects').click();
  await solid.locator('[data-add-object="box"]').click();
@@ -164,7 +166,7 @@ try{
  // Font library: real bundled outlines, search, local import and reload recovery.
  const fontContext=await browser.newContext({viewport:{width:1440,height:1000}});
  const fonts=await fontContext.newPage();fonts.on('pageerror',e=>errors.push(e.message));
- await fonts.goto(base);await fonts.locator('#startFresh').click();await fonts.locator('#helpStart').click();await fonts.locator('#guideClose').click();
+ await fonts.goto(classic);await fonts.locator('#startFresh').click();await fonts.locator('#helpStart').click();await fonts.locator('#guideClose').click();
  await fonts.waitForFunction(()=>!document.querySelector('#saveProject').disabled&&document.querySelector('#fontCount').textContent.includes('catalog styles'));
  await fonts.locator('#fontSearch').fill('Poppins Bold');
  await fonts.locator('#fontSelect').selectOption('lib:Poppins-Bold.ttf');
@@ -183,7 +185,7 @@ try{
  // First-time user journey, actual live checks and safe export feedback.
  const guided=await browser.newContext({viewport:{width:1440,height:1000}});
  const gp=await guided.newPage();gp.on('pageerror',e=>errors.push(e.message));
- await gp.goto(base);await gp.locator('#startFresh').click();await gp.locator('#helpStart').click();
+ await gp.goto(classic);await gp.locator('#startFresh').click();await gp.locator('#helpStart').click();
  await gp.waitForFunction(()=>!document.querySelector('#guideNext').disabled);
  await gp.locator('#guideAction').click();
  await gp.locator('#textInput').fill('');
@@ -258,6 +260,129 @@ try{
  await gp.waitForFunction(()=>{const d=JSON.parse(localStorage.getItem('opensign3d-text-draft-v1'));return d.text==='A\nB'&&!d.textLayout?.arc;});
  assert.equal(await gp.locator('#textArc').isDisabled(),true);
  await guided.close();
+ // Simple start shell: intent-first welcome, four steps, printer fit chip and Shrink to fit.
+ const simple=await browser.newContext({viewport:{width:1440,height:900}});
+ const sp=await simple.newPage();
+ sp.on('pageerror',e=>errors.push(e.message));
+ await sp.goto(base);
+ await sp.locator('[data-intent="name"]').click();
+ await sp.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ await sp.waitForFunction(()=>document.querySelector('#textInput').value==='NAME'&&document.querySelector('.s-status.ok'));
+ assert.equal(await sp.locator('body.simple-ui').count(),1);
+ assert.equal(await sp.locator('.stage-toolbar').isVisible(),false);
+ await sp.locator('.s-stepper [data-step="size"]').click();
+ await sp.waitForFunction(()=>/mm$/.test(document.querySelector('.s-dims text')?.textContent||''));
+ const heightBefore=Number(await sp.locator('#heightNum').inputValue());
+ await sp.locator('#heightNum').locator('xpath=following-sibling::button[1]').click();
+ await sp.waitForFunction(b=>Number(document.querySelector('#heightNum').value)>b,heightBefore);
+ await sp.locator('.s-topbar-theme,.topbar .s-theme').first().click();
+ assert.equal(await sp.evaluate(()=>document.documentElement.dataset.theme),'dark');
+ await sp.locator('#sPrinter').selectOption({label:'Bambu Lab A1 mini — 180 × 180 mm bed'});
+ await sp.evaluate(()=>{const r=document.querySelector('#heightRange');r.value=250;r.dispatchEvent(new Event('input',{bubbles:true}));});
+ await sp.locator('#sShrink').click();
+ await sp.waitForFunction(()=>document.querySelector('.s-status.ok')&&Number(document.querySelector('#heightRange').value)<250,{},{timeout:60000});
+ await sp.locator('.s-stepper [data-step="make"]').click();
+ assert.equal(await sp.locator('#sDownload').isVisible(),true);
+ // See-through view toggles on and off (view only)
+ await sp.locator('#sXray').click();
+ assert.equal(await sp.locator('#sXray').getAttribute('aria-pressed'),'true');
+ await sp.locator('#sXray').click();
+ assert.equal(await sp.locator('#sXray').getAttribute('aria-pressed'),'false');
+ // Where the LEDs go: plain letters drop the front cover and the LED strip,
+ // neon keeps open-front letters, and the choice is saved in the project.
+ await sp.locator('.s-stepper [data-step="look"]').click();
+ assert.equal(await sp.locator('.s-lights [data-light]').count(),6);
+ await sp.locator('.s-lights [data-light="none"]').click();
+ await sp.waitForFunction(()=>document.getElementById('bomLed').textContent.trim()==='Not needed',null,{timeout:15000});
+ assert.equal(await sp.locator('.s-lights [data-light="none"]').getAttribute('aria-checked'),'true');
+ assert.equal(await sp.locator('#depthRange').inputValue(),'15');
+ await sp.waitForFunction(()=>{try{return JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).lighting==='none';}catch{return false;}},null,{timeout:15000});
+ await sp.locator('.s-stepper [data-step="make"]').click();
+ assert.ok(!(await sp.locator('#epParts').innerText()).includes('Front cover'));
+ await sp.locator('.s-stepper [data-step="look"]').click();
+ await sp.locator('.s-lights [data-light="halo"]').click();
+ await sp.waitForFunction(()=>/Back plate \(print clear/.test(document.getElementById('epParts').textContent),null,{timeout:15000});
+ assert.match(await sp.locator('.s-light-note').innerText(),/Pick this when/);
+ await sp.locator('#undoProject').click();
+ await sp.waitForFunction(()=>document.querySelector('.s-lights [data-light="none"]').getAttribute('aria-checked')==='true',null,{timeout:15000});
+ await sp.locator('.s-lights [data-light="front"]').click();
+ await sp.waitForFunction(()=>/ m$/.test(document.getElementById('bomLed').textContent.trim()),null,{timeout:15000});
+ await sp.locator('.s-lights [data-light="halo"]').click();
+ // Halo: spacer pegs are drawn behind the sign and the gap is adjustable.
+ await sp.waitForFunction(()=>/[1-9]\d* spacer pegs drawn/.test(document.querySelector('.s-light-note').textContent),null,{timeout:15000});
+ const haloDepth=async()=>Number((await sp.locator('#bomSize').innerText()).match(/× ([\d.]+) mm$/)[1]);
+ const d20=await haloDepth();
+ await sp.locator('#sHaloGap').selectOption('38');
+ await sp.waitForFunction(d=>{const m=document.getElementById('bomSize').textContent.match(/× ([\d.]+) mm$/);return m&&Number(m[1])>d+10;},d20,{timeout:15000});
+ await sp.locator('.s-lights [data-light="neon"]').click();
+ await sp.waitForSelector('#sNeonWidth',{timeout:15000});
+ assert.match(await sp.locator('.s-light-note').innerText(),/ groove /);
+ await sp.locator('.s-lights [data-light="front"]').click();
+ await sp.waitForFunction(()=>/ m$/.test(document.getElementById('bomLed').textContent.trim())&&!document.getElementById('sNeonWidth'),null,{timeout:15000});
+ await sp.locator('.s-stepper [data-step="make"]').click();
+ // Laser work defaults to an SVG cut file
+ await sp.locator('#designPanel [data-target="laser"]').click();
+ assert.equal(await sp.locator('#exportFormat').inputValue(),'svg');
+ await sp.locator('#designPanel [data-target="printer"]').click();
+ await sp.locator('.s-levels [data-level="pro"]').click();
+ assert.equal(await sp.locator('.s-stepper [data-step="more"]').isVisible(),true);
+ await sp.locator('.s-levels [data-level="simple"]').click();
+ // The steps panel hides with one button and the 3D view takes the width
+ const vw=()=>sp.evaluate(()=>document.getElementById('viewport').getBoundingClientRect().width);
+ const w0=await vw();
+ await sp.locator('#sPanelBtn').click();
+ assert.equal(await sp.locator('#designPanel').isVisible(),false);
+ await sp.waitForFunction(w=>document.getElementById('viewport').getBoundingClientRect().width>w+100,w0,{timeout:5000});
+ assert.equal(await sp.locator('#sPanelBtn').getAttribute('aria-expanded'),'false');
+ await sp.locator('#sPanelBtn').click();
+ assert.equal(await sp.locator('#designPanel').isVisible(),true);
+ await simple.close();
+ const narrow=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const np=await narrow.newPage();
+ np.on('pageerror',e=>errors.push(e.message));
+ await np.goto(base);await np.locator('[data-intent="name"]').tap();
+ await np.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ assert.equal(await np.locator('#designPanel').isVisible(),true);
+ assert.equal(await np.locator('#quickExport').isVisible(),true);
+ // the Simple / Standard / Pro switch moves into the bottom sheet on phones
+ assert.equal(await np.locator('#designPanel .s-levels').isVisible(),true);
+ await np.locator('.s-levels [data-level="pro"]').tap();
+ assert.equal(await np.locator('.s-stepper [data-step="more"]').isVisible(),true);
+ await np.locator('.s-levels [data-level="simple"]').tap();
+ // Save, Open and Help share one menu button in the phone top bar
+ assert.equal(await np.locator('#saveProject').isVisible(),false);
+ await np.locator('#sMoreBtn').tap();
+ assert.equal(await np.locator('.s-more-menu').isVisible(),true);
+ assert.equal(await np.locator('.s-more-menu [role="menuitem"]').count(),4);
+ await np.keyboard.press('Escape');
+ assert.equal(await np.locator('.s-more-menu').isVisible(),false);
+ // the bottom panel can hide too, and comes back
+ await np.locator('#sPanelBtn').tap();
+ assert.equal(await np.locator('#designPanel').isVisible(),false);
+ await np.locator('#sPanelBtn').tap();
+ assert.equal(await np.locator('#designPanel').isVisible(),true);
+ // small view: short status line and icon-only view buttons
+ assert.equal(await np.locator('main.stage[data-compact]').count(),1);
+ assert.equal(await np.locator('.s-status .s-short').isVisible(),true);
+ // turning the sign folds the bottom panel down to its steps; the handle opens it
+ const nb=await np.locator('#viewport').boundingBox();
+ await np.mouse.move(nb.x+nb.width/2,nb.y+nb.height*.4);await np.mouse.down();
+ await np.mouse.move(nb.x+nb.width/2+60,nb.y+nb.height*.4+10,{steps:6});await np.mouse.up();
+ await np.waitForFunction(()=>document.body.classList.contains('s-sheet-folded'),null,{timeout:5000});
+ assert.equal(await np.locator('.s-page:not([hidden])').isVisible(),false);
+ await np.locator('.s-sheet-handle').tap();
+ assert.equal(await np.locator('.s-page:not([hidden])').isVisible(),true);
+ await narrow.close();
+ // Tablet portrait: Fit keeps the whole sign inside the clear part of the 3D view
+ const tab=await browser.newContext({viewport:{width:820,height:1180}});
+ const tp=await tab.newPage();
+ tp.on('pageerror',e=>errors.push(e.message));
+ await tp.goto(base);await tp.locator('[data-intent="led"]').click();
+ await tp.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
+ await tp.waitForTimeout(1500);
+ const inside=await tp.evaluate(()=>{const v=document.getElementById('viewport').getBoundingClientRect();const t=[...document.querySelectorAll('.s-dims text')].map(e=>e.getBoundingClientRect());return t.length>0&&t.every(r=>r.left>=v.left&&r.right<=v.right&&r.top>=v.top&&r.bottom<=v.bottom);});
+ assert.equal(inside,true);
+ await tab.close();
  assert.deepEqual(errors,[]);
- console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports.');
+ console.log('Browser smoke passed: editing, history, project save, 3MF export, offline reload, SVG and OBJ imports, Simple start shell.');
 }finally{await browser?.close();server.kill();}
