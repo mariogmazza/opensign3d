@@ -265,26 +265,38 @@ function applyViewShift(){
   if(!v.w||!v.h||(!v.top&&!v.bottom&&!v.left&&!v.right)){if(camera.view)camera.clearViewOffset();return;}
   camera.setViewOffset(v.w,v.h,(v.right-v.left)/2,(v.bottom-v.top)/2,v.w,v.h);
 }
-function fitDistance(radius,margin){
+/* Distance at which every corner of the box fits in the clear part of the
+   view, looking along dir. A wide, flat sign then fills the width instead
+   of being sized as if it were a ball. */
+function fitBoxDistance(box,dir,margin){
   const v=viewInsets();
   const fw=v.w?(v.w-v.left-v.right)/v.w:1,fh=v.h?(v.h-v.top-v.bottom)/v.h:1;
-  const halfV=THREE.MathUtils.degToRad(camera.fov/2);
-  const halfH=Math.atan(Math.tan(halfV)*camera.aspect);
-  const useV=Math.atan(Math.tan(halfV)*fh),useH=Math.atan(Math.tan(halfH)*fw);
+  const tanV=Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*fh;
+  const tanH=Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect*fw;
   applyViewShift();
-  return radius/Math.sin(Math.min(useV,useH))*margin;
+  const z=dir.clone().normalize();
+  const up=Math.abs(z.y)>0.98?new THREE.Vector3(0,0,-1):camera.up.clone();
+  const x=new THREE.Vector3().crossVectors(up,z).normalize(),y=new THREE.Vector3().crossVectors(z,x);
+  const c=box.getCenter(new THREE.Vector3());let d=0;
+  for(let i=0;i<8;i++){
+    const p=new THREE.Vector3(i&1?box.max.x:box.min.x,i&2?box.max.y:box.min.y,i&4?box.max.z:box.min.z).sub(c);
+    const px=Math.abs(p.dot(x))*margin,py=Math.abs(p.dot(y))*margin,pz=p.dot(z);
+    d=Math.max(d,pz+px/tanH,pz+py/tanV);
+  }
+  return Math.max(d,25);
 }
-function frameCamera() {
+function frameCamera(keepAngle=false) {
   if (!state.design && !state.importedGeos && !state.objects.length) return;
   const box = new THREE.Box3().setFromObject(focusObject());
   if (box.isEmpty()) return;
   const center = new THREE.Vector3(); box.getCenter(center);
   const size = new THREE.Vector3(); box.getSize(size);
   const r = Math.max(size.x, size.y, size.z, 50);
+  const kept = keepAngle===true ? camera.position.clone().sub(controls.target) : null;
   controls.target.copy(center);
   const radius = Math.max(size.length() / 2, 25);
-  const distance = fitDistance(radius, 1.1);
-  const direction = new THREE.Vector3(0.3, 0.16, 1.2).normalize();
+  const direction = kept && kept.lengthSq() > 1e-6 ? kept.normalize() : new THREE.Vector3(0.3, 0.16, 1.2).normalize();
+  const distance = fitBoxDistance(box, direction, 1.08);
   camera.position.copy(center).addScaledVector(direction, distance);
   camera.near = Math.max(0.5, r / 100); camera.far = Math.max(r * 40, distance + radius * 2);
   camera.updateProjectionMatrix();requestRender();
@@ -305,7 +317,7 @@ function setPov(name) {
   const r = Math.max(s.x, s.y, s.z, 50);
   const [x,y,z]=POVS[name](c,r);
   const dir=new THREE.Vector3(x-c.x,y-c.y,z-c.z).normalize();
-  const distance=fitDistance(Math.max(s.length()/2,25),1.1);
+  const distance=fitBoxDistance(box,dir,1.08);
   camera.position.copy(c).addScaledVector(dir,distance);controls.target.copy(c);
   camera.far=Math.max(camera.far,distance+r*4);camera.updateProjectionMatrix();controls.update();camera.updateMatrixWorld();requestRender();
 }
@@ -2208,7 +2220,10 @@ document.querySelectorAll('[data-section]').forEach(button => {
   button.addEventListener('click', () => goToSection(button.dataset.section));
 });
 $('quickExport').addEventListener('click', () => goToSection('exportCard'));
-$('fitView').addEventListener('click', frameCamera);
+$('fitView').addEventListener('click', () => frameCamera());
+// The simple layout asks for a refit when the view changes size (panel
+// hidden, phone panel folded); it keeps the angle you turned the sign to.
+els.viewport.addEventListener('os3d:refit', () => frameCamera(true));
 const viewportObserver = new ResizeObserver(resize);
 viewportObserver.observe(els.viewport);
 

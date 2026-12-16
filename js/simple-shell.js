@@ -295,6 +295,9 @@ function startSimpleShell() {
   const levelSlot = el('div', { class: 's-levels-slot' });
   panel.insertBefore(levelSlot, stepper);
   const phoneQuery = matchMedia('(max-width: 760px)');
+  // where the steps sit in a bottom panel: phones, and tablets held upright
+  const sheetQuery = matchMedia('(max-width: 760px), (max-width: 1100px) and (orientation: portrait)');
+  sheetQuery.addEventListener('change', () => { if (!sheetQuery.matches) document.body.classList.remove('s-sheet-folded'); });
   const placeLevels = () => {
     if (phoneQuery.matches) { if (levels.parentElement !== levelSlot) levelSlot.append(levels); }
     else if (levels.parentElement !== actions) actions.insertBefore(levels, actions.querySelector('.s-theme') || $('helpBtn'));
@@ -335,6 +338,7 @@ function startSimpleShell() {
   const order = () => STEPS.map(s => s[0]).filter(k => k !== 'more' || document.body.dataset.level === 'pro');
   function show(k) {
     if (document.body.classList.contains('s-panel-hidden')) setPanelHidden(false);
+    if (document.body.classList.contains('s-sheet-folded')) setSheetFolded(false);
     current = k; visited.add(k);
     for (const [key, page] of Object.entries(pages)) page.hidden = key !== k;
     for (const b of stepper.children) { b.setAttribute('aria-selected', String(b.dataset.step === k)); b.classList.toggle('done', visited.has(b.dataset.step) && b.dataset.step !== k); }
@@ -392,15 +396,62 @@ function startSimpleShell() {
   // window. On phones it hides the bottom panel instead of the side one.
   const panelBtn = el('button', { type: 'button', id: 'sPanelBtn', class: 's-panel-btn', 'aria-controls': 'designPanel' });
   stage.append(panelBtn);
+  function refitView() { $('viewport').dispatchEvent(new CustomEvent('os3d:refit')); }
+  const refit = refitView;
   function setPanelHidden(hide, refit = true) {
     document.body.classList.toggle('s-panel-hidden', hide);
     panelBtn.setAttribute('aria-expanded', String(!hide));
     const label = hide ? 'Show panel' : 'Hide panel';
     panelBtn.setAttribute('aria-label', label); panelBtn.title = hide ? 'Show the steps panel' : 'Hide the steps panel to see the sign bigger';
     panelBtn.innerHTML = `<span class="s-side-ico">${icon(hide ? 'sidePanelOpen' : 'sidePanel', 18)}</span><span class="s-sheet-ico">${icon(hide ? 'sheetOpen' : 'sheet', 18)}</span><span class="s-panel-label">${label}</span>`;
-    if (refit) requestAnimationFrame(() => requestAnimationFrame(() => $('fitView').click()));
+    if (refit) requestAnimationFrame(() => requestAnimationFrame(refitView));
   }
   panelBtn.addEventListener('click', () => setPanelHidden(!document.body.classList.contains('s-panel-hidden')));
+
+  /* When the 3D view gets small (iPad portrait, phone, small laptop window),
+     the floating tools shrink: view buttons lose their words, the status
+     line gets short (tap it for the long one), and the panel button is
+     just its icon. Fit runs again when the space changes a lot. */
+  let compact = null, lastArea = 0;
+  const viewObs = new ResizeObserver(() => {
+    const v = $('viewport'), w = v.clientWidth, h = v.clientHeight; if (!w || !h) return;
+    const c = w < 720 || h < 700;
+    if (c !== compact) { compact = c; stage.toggleAttribute('data-compact', c); }
+    const area = w * h;
+    if (lastArea && Math.abs(area - lastArea) / lastArea > 0.25 && !$('saveProject').disabled) requestAnimationFrame(refit);
+    lastArea = area;
+  });
+  viewObs.observe($('viewport'));
+  chip.addEventListener('click', e => { if (e.target.closest('button')) return; chip.toggleAttribute('data-open'); });
+  for (const b of pill.querySelectorAll('.tool-btn')) { const l = qs('.s-pill-label', b)?.textContent; if (l && !b.getAttribute('aria-label')) b.setAttribute('aria-label', l); }
+
+  /* While you turn or move the sign, the floating tools fade so they do not
+     cover it. On phones the bottom panel also folds down to its steps and
+     Next button once you finish turning; tap the handle or a step to open it. */
+  const canvas = $('viewport');
+  let downAt = null, moved = false;
+  canvas.addEventListener('pointerdown', e => { if (e.target.closest('.s-pill,.s-status,.s-panel-btn')) return; downAt = [e.clientX, e.clientY]; moved = false; });
+  window.addEventListener('pointermove', e => {
+    if (!downAt || moved) return;
+    if (Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) { moved = true; stage.setAttribute('data-busy', ''); }
+  });
+  window.addEventListener('pointerup', () => {
+    if (!downAt) return; downAt = null;
+    if (!moved) return;
+    setTimeout(() => stage.removeAttribute('data-busy'), 500);
+    if (sheetQuery.matches && !document.body.classList.contains('s-panel-hidden')) setSheetFolded(true);
+  });
+  const sheetHandle = el('button', { type: 'button', class: 's-sheet-handle', 'aria-label': 'Open the steps panel' }, '<span></span>');
+  panel.prepend(sheetHandle);
+  function setSheetFolded(fold) {
+    if (document.body.classList.contains('s-sheet-folded') === fold) return;
+    document.body.classList.toggle('s-sheet-folded', fold);
+    sheetHandle.setAttribute('aria-label', fold ? 'Open the steps panel' : 'Fold the steps panel down');
+    sheetHandle.setAttribute('aria-expanded', String(!fold));
+  }
+  sheetHandle.addEventListener('click', () => setSheetFolded(!document.body.classList.contains('s-sheet-folded')));
+  stepper.addEventListener('click', () => setSheetFolded(false), true);
+  panel.addEventListener('focusin', e => { if (!e.target.closest('.s-sheet-handle,.s-page-foot')) setSheetFolded(false); });
   setPanelHidden(false, false);
   // Tell the 3D view which edges the chip, the view buttons and the size
   // labels cover, so Fit frames the sign in the clear part of the view.
@@ -452,12 +503,12 @@ function startSimpleShell() {
     const txt = fit.textContent || '';
     const fil = ($('bomFilament').textContent || '').trim();
     const size = ($('bomSize').textContent || '').trim();
-    if (laser) { chip.className = 's-status ok'; chip.title = ''; chip.innerHTML = `${icon('check', 16)} Cut outlines ready · ${size}`; return; }
+    if (laser) { chip.className = 's-status ok'; chip.title = ''; chip.innerHTML = `${icon('check', 16)} <span class="s-long">Cut outlines ready · ${size}</span><span class="s-short">Ready · ${size}</span>`; return; }
     if (!txt) { chip.className = 's-status'; chip.textContent = 'Checking your sign…'; return; }
     const m = txt.match(/(\d+) individual parts exceed/);
     if (m) {
       chip.className = 's-status warn'; chip.title = '';
-      chip.innerHTML = `${icon('warn', 16)} <span>${m[1]} parts are too big for your ${printerName()}</span><button type="button" id="sShrink">Shrink to fit</button>`;
+      chip.innerHTML = `${icon('warn', 16)} <span class="s-long">${m[1]} parts are too big for your ${printerName()}</span><span class="s-short">Too big</span><button type="button" id="sShrink">Shrink to fit</button>`;
       $('sShrink').onclick = shrinkToFit;
     } else {
       // The fit check is per piece. When the whole sign is wider than the bed,
@@ -467,7 +518,7 @@ function startSimpleShell() {
       const whole = !w || !bx || (((w <= bx && h <= by) || (w <= by && h <= bx)) && (!d || d <= bz));
       chip.className = 's-status ok';
       chip.title = whole ? '' : 'The whole sign is bigger than the print bed, but every letter fits, so you print the letters one at a time and put them together.';
-      chip.innerHTML = `${icon('check', 16)} <span>${whole ? `Fits your ${printerName()}` : `Fits your ${printerName()} one letter at a time`} · ${whole ? '' : 'sign is '}${size || ''}${fil && fil !== '–' ? ` · about ${fil} filament` : ''}</span>`;
+      chip.innerHTML = `${icon('check', 16)} <span class="s-long">${whole ? `Fits your ${printerName()}` : `Fits your ${printerName()} one letter at a time`} · ${whole ? '' : 'sign is '}${size || ''}${fil && fil !== '–' ? ` · about ${fil} filament` : ''}</span><span class="s-short">${whole ? 'Fits' : 'Fits in pieces'} · ${size || ''}</span>`;
     }
   }
   // Work out the height that makes the biggest part fit, set it, and check
@@ -555,5 +606,5 @@ function startSimpleShell() {
     if (intent === 'name') { $('textInput').focus(); $('textInput').select(); }
   }
   intro.addEventListener('click', e => { const b = e.target.closest('[data-intent]'); if (b) begin(b.dataset.intent); });
-  window.__simpleShell = { show, setLevel, begin, updateChip, setPanelHidden };
+  window.__simpleShell = { show, setLevel, begin, updateChip, setPanelHidden, setSheetFolded };
 }

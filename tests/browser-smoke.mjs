@@ -361,6 +361,17 @@ try{
  assert.equal(await np.locator('#designPanel').isVisible(),false);
  await np.locator('#sPanelBtn').tap();
  assert.equal(await np.locator('#designPanel').isVisible(),true);
+ // small view: short status line and icon-only view buttons
+ assert.equal(await np.locator('main.stage[data-compact]').count(),1);
+ assert.equal(await np.locator('.s-status .s-short').isVisible(),true);
+ // turning the sign folds the bottom panel down to its steps; the handle opens it
+ const nb=await np.locator('#viewport').boundingBox();
+ await np.mouse.move(nb.x+nb.width/2,nb.y+nb.height*.4);await np.mouse.down();
+ await np.mouse.move(nb.x+nb.width/2+60,nb.y+nb.height*.4+10,{steps:6});await np.mouse.up();
+ await np.waitForFunction(()=>document.body.classList.contains('s-sheet-folded'),null,{timeout:5000});
+ assert.equal(await np.locator('.s-page:not([hidden])').isVisible(),false);
+ await np.locator('.s-sheet-handle').tap();
+ assert.equal(await np.locator('.s-page:not([hidden])').isVisible(),true);
  await narrow.close();
  // Tablet portrait: Fit keeps the whole sign inside the clear part of the 3D view
  const tab=await browser.newContext({viewport:{width:820,height:1180}});

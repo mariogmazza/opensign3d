@@ -176,7 +176,7 @@ body[data-level="simple"] .s-page .color-hex{display:none}
 .s-page .color-trigger .color-chip{width:28px;height:28px;border-radius:8px}
 /* the shell has its own steps, so the panel is never closed */
 body.simple-ui.panel-closed #designPanel{display:flex}
-@media (min-width:761px) and (max-width:1100px){
+@media (min-width:761px) and (max-width:1100px) and (orientation:landscape){
   body.simple-ui .layout{display:grid;grid-template-columns:330px minmax(0,1fr)}
   body.simple-ui #designPanel{order:0;flex:none;max-height:none;padding:0}
   body.simple-ui main.stage{order:1}
@@ -239,3 +239,45 @@ html[data-theme="dark"] .s-light-note .s-fit.ok{color:#8fe0aa}html[data-theme="d
 .s-light-opt span{font-weight:600}
 .s-light-opt select{min-height:40px;border:1px solid var(--s-line);border-radius:8px;padding:0 8px;background:var(--s-surface);color:var(--s-ink);font:inherit}
 .s-light-opt small{grid-column:1/-1;color:var(--s-muted);font-size:12px}
+
+/* ---------- more room for the sign ---------- */
+.s-status .s-short{display:none}
+.s-status{cursor:default}
+main.stage[data-compact] .s-status:not([data-open]) .s-long{display:none}
+main.stage[data-compact] .s-status:not([data-open]) .s-short{display:inline}
+main.stage[data-compact] .s-status{cursor:pointer}
+main.stage[data-compact] .s-pill .s-pill-label{display:none}
+main.stage[data-compact] .s-pill .tool-btn{min-width:44px;min-height:44px;padding:4px}
+main.stage[data-compact] .s-pill{padding:4px;gap:0;bottom:10px}
+main.stage[data-compact] .s-panel-btn .s-panel-label{display:none}
+main.stage[data-compact] .s-panel-btn{width:44px;height:44px;padding:0;justify-content:center;left:10px;top:10px}
+main.stage[data-compact] .s-status{left:62px;top:10px;max-width:calc(100% - 72px);padding:7px 12px;font-size:13px}
+/* fade the floating tools while the sign is being turned or moved */
+.s-pill,.s-status,.s-panel-btn{transition:opacity .2s ease}
+main.stage[data-busy] .s-pill,main.stage[data-busy] .s-status,main.stage[data-busy] .s-panel-btn{opacity:.12;pointer-events:none}
+/* phone bottom panel: a real handle, and a folded state that keeps only
+   the steps and the Back / Next bar */
+.s-sheet-handle{display:none}
+@media (max-width:760px){
+  .simple-ui #designPanel::before{display:none}
+  .s-sheet-handle{display:flex;justify-content:center;align-items:center;width:100%;min-height:24px;padding:8px 0 2px;border:0;background:none;cursor:pointer;flex:none}
+  .s-sheet-handle span{display:block;width:44px;height:5px;border-radius:3px;background:var(--s-line)}
+  body.s-sheet-folded #designPanel{flex:0 0 auto!important;max-height:none!important;overflow:hidden}
+  body.s-sheet-folded #designPanel .s-page,body.s-sheet-folded #designPanel .s-levels-slot{display:none!important}
+  body.s-sheet-folded .s-sheet-handle span{background:var(--s-accent)}
+}
+/* Tablets held upright (iPad portrait): a side panel leaves the sign less
+   than half the width, so the steps move to a bottom panel like on phones
+   and the 3D view gets the full width. */
+@media (min-width:761px) and (max-width:1100px) and (orientation:portrait){
+  body.simple-ui .layout{display:flex;flex-direction:column;overflow:hidden;grid-template-columns:none}
+  body.simple-ui main.stage{order:0;flex:1 1 58%;min-height:0}
+  body.simple-ui #designPanel{order:1;flex:0 0 42%;max-height:42%;border-right:0;border-top:1px solid var(--s-line);border-radius:20px 20px 0 0;box-shadow:0 -8px 24px rgba(22,32,46,.10);overflow:auto;position:relative;padding:0}
+  .s-sheet-handle{display:flex;justify-content:center;align-items:center;width:100%;min-height:24px;padding:8px 0 2px;border:0;background:none;cursor:pointer;flex:none}
+  .s-sheet-handle span{display:block;width:44px;height:5px;border-radius:3px;background:var(--s-line)}
+  body.s-sheet-folded #designPanel{flex:0 0 auto!important;max-height:none!important;overflow:hidden}
+  body.s-sheet-folded #designPanel .s-page{display:none!important}
+  body.s-sheet-folded .s-sheet-handle span{background:var(--s-accent)}
+  .s-panel-btn .s-side-ico{display:none!important}
+  .s-panel-btn .s-sheet-ico{display:flex}
+}
