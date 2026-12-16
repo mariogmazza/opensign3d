@@ -7,9 +7,10 @@
     "test:geometry": "node --test tests/print-plan.test.mjs tests/front-plan.test.mjs",
     "pretest:browser": "npm run test:geometry",
     "build": "node scripts/build-offline.mjs",
-    "test:browser": "node tests/browser-smoke.mjs && node tests/print-pieces-browser.mjs && node tests/letter-dimensions-browser.mjs && node tests/letter-placement-browser.mjs && node tests/pwa-browser.mjs",
+    "test:browser": "node tests/browser-smoke.mjs && node tests/print-pieces-browser.mjs && node tests/letter-dimensions-browser.mjs && node tests/letter-placement-browser.mjs && node tests/pwa-browser.mjs && node tests/responsive-browser.mjs",
     "test:pwa": "node tests/pwa-browser.mjs",
-    "release:prepare": "node scripts/package-release.mjs"
+    "release:prepare": "node scripts/package-release.mjs",
+    "test:responsive": "node tests/responsive-browser.mjs"
   },
   "dependencies": {
     "three": "0.160.0",

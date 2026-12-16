@@ -378,7 +378,10 @@ try{
  assert.equal(await np.locator('#saveProject').isVisible(),false);
  await np.locator('#sMoreBtn').tap();
  assert.equal(await np.locator('.s-more-menu').isVisible(),true);
- assert.equal(await np.locator('.s-more-menu [role="menuitem"]').count(),5);
+ for (const id of ['saveProject','openProject','helpBtn','installBtn']) {
+   assert.equal(await np.locator('.s-more-menu [data-more="'+id+'"]').isVisible(),true);
+ }
+ assert.equal(await np.locator('.s-more-menu [data-studio-theme]').isVisible(),false);
  await np.keyboard.press('Escape');
  assert.equal(await np.locator('.s-more-menu').isVisible(),false);
  // the bottom panel can hide too, and comes back

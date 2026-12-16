@@ -120,6 +120,6 @@ The current contour-offset geometry engine can fall back to solid walls or reduc
 
 ## Development
 
-Static ES modules in js/, UI in index.html and css/, offline cache in sw.js. Run npm test for regression checks and npm run test:browser after building. The distribution computes its cache revision from the asset contents and uses the lockfile for reproducible dependency resolution. For direct source hosting (development only), bump the source worker revision when changing cached assets.
+Static ES modules in js/, UI in index.html and css/, offline cache in sw.js. Run npm test for regression checks and npm run test:browser after building. The responsive matrix covers all editor steps and levels at six viewport sizes; run it alone with `npm run test:responsive`, or with Playwright WebKit installed, `QA_ENGINE=webkit npm run test:responsive`. Browser emulation does not replace hands-on iPad Safari, Apple Pencil, or native app installation checks. The distribution computes its cache revision from the asset contents and uses the lockfile for reproducible dependency resolution. For direct source hosting (development only), bump the source worker revision when changing cached assets.
 
 MIT license; bundled font licenses in [FONTS.md](FONTS.md). Use the tested built artifact, never publish the raw source tree as the production app.
