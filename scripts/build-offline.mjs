@@ -31,10 +31,10 @@ for(const [name,files] of Object.entries(vendorFiles)){
   cpSync(join(source,file),target);
  }
 }
-for(const file of ['index.html','js/app.js','js/io.js','js/solid-worker.js','sw.js']){
+for(const file of ['index.html','js/app.js','js/io.js','js/solid-worker.js','js/print-plan.js','sw.js']){
  const path=join(dist,file);let text=readFileSync(path,'utf8');
  for(const [version,name] of Object.entries(packages))text=text.replaceAll('https://unpkg.com/'+version+'/','./vendor/'+name+'/');
- if(file==='js/solid-worker.js')text=text.replace('./vendor/manifold-3d/','../vendor/manifold-3d/');
+ if(file==='js/solid-worker.js'||file==='js/print-plan.js')text=text.replace('./vendor/manifold-3d/','../vendor/manifold-3d/');
  if(file==='sw.js'){
   text=text.replace(/opensign3d-v\d+(?:-stability)?/,v=>v+'-offline');
   text=text.replace('const CDN_ASSETS = [',"const CDN_ASSETS = [\n  './vendor/occt-import-js/dist/occt-import-js.js',\n  './vendor/occt-import-js/dist/occt-import-js.wasm',");

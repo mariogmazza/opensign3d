@@ -3,9 +3,9 @@
   "version": "0.12.0",
   "private": true,
   "scripts": {
-    "test": "node --test tests/studio.test.mjs",
+    "test": "node --test tests/*.test.mjs",
     "build": "node scripts/build-offline.mjs",
-    "test:browser": "node tests/browser-smoke.mjs"
+    "test:browser": "node tests/browser-smoke.mjs && node tests/print-pieces-browser.mjs"
   },
   "dependencies": {
     "three": "0.160.0",

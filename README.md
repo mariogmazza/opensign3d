@@ -48,6 +48,8 @@ The review checks dimensions, advisory printer fit, sheet overflow, contour fall
 4. Inspect with exploded, cut and slice previews. Set your printer bed dimensions under Export for advisory per-part fit and geometry fallback warnings.
 5. Export 3MF for separate coloured parts, STL for geometry, or the fabrication ZIP. Open the result in your slicer and check dimensions, manifoldness, fit, orientation and materials before printing.
 
+**Oversized 3D-printed signs:** Select your machine (or enter Custom dimensions) in **Size**, then open **Make → Print a big sign in pieces**. Choose separate letters, or let the planner also cut letters that cannot fit. It can turn pieces 90° and leaves 3 mm at each XY edge. The preview shows suggested vertical or horizontal cuts. Download the ZIP for numbered letter folders, one 3MF per printable component, and an assembly map. Open one file at a time in your slicer; check blocked areas, any brim, and filament assignments. Where enough backing exists, optional 2 mm glue-on bridges are hidden behind the seam. They add rear clearance and are not structural mounts. Dry-fit before gluing; the front seam may still need finishing. The planner does not change the editable project, cut objects or laser designs, or guarantee a physical fit.
+
 **Projects:** Save/Open a portable `.os3d` editable text project. Bundled-font text designs and their scene objects support local draft recovery and up to a 40-state undo/redo history (bounded by memory) (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z). Imported artwork and custom fonts are not embedded; keep your originals. Export manufacturing files separately. Preview visibility does not remove geometry from exports.
 
 ## Starter templates
