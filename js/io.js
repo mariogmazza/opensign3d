@@ -228,18 +228,25 @@ function geometryXml(geo, materialIndex) {
   return {verts:verts.join(''),tris:tris.join('')};
 }
 
-export function build3mf(parts, name) {
+export function build3mf(parts, name, { assembly = false } = {}) {
   // parts: [{ id, name, geometry, colorHex }]
   const zip = new JSZip();
   const mats = parts.map((p, i) =>
     `<base name="${xmlEscape(p.name)}" displaycolor="#${p.colorHex.replace('#', '').toUpperCase()}FF"/>`).join('');
   let objects = '', items = '';
+  const components = [];
   parts.forEach((p, i) => {
     const { verts, tris } = geometryXml(p.geometry, i);
     const oid = i + 2;
     objects += `<object id="${oid}" name="${xmlEscape(p.name)}" type="model" pid="1" pindex="${i}"><mesh><vertices>${verts}</vertices><triangles>${tris}</triangles></mesh></object>`;
     items += `<item objectid="${oid}"/>`;
+    components.push(`<component objectid="${oid}"/>`);
   });
+  if(assembly&&parts.length>1){
+    const id=parts.length+2;
+    objects += `<object id="${id}" name="${xmlEscape(name)} assembly" type="model"><components>${components.join('')}</components></object>`;
+    items = `<item objectid="${id}"/>`;
+  }
   const model = `<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02">
 <metadata name="Application">OpenSign3D</metadata>
@@ -480,9 +487,9 @@ export function buildStep(parts, name) {
 /* ZIP fabrication package                                             */
 /* ================================================================== */
 
-export async function buildPackage({ parts, contoursNested, svgW, svgH, bom, name, dxfText, svgText }) {
+export async function buildPackage({ parts, contoursNested, svgW, svgH, bom, name, dxfText, svgText, assembly = false }) {
   const zip = new JSZip();
-  const threeMf = await build3mf(parts, name);
+  const threeMf = await build3mf(parts, name, { assembly });
   zip.file(`${slug(name)}.3mf`, threeMf);
   const partsFolder = zip.folder('parts-stl');
   for (const p of parts) partsFolder.file(`${slug(p.name)}-${p.id}.stl`, buildStlBlob(p.geometry));

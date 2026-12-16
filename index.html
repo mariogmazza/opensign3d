@@ -246,6 +246,17 @@
           <label class="field"><span>Nudge X (mm)</span><input type="number" id="edNudgeX" value="0" step="1" title="Move this letter left or right"></label>
           <label class="field"><span>Nudge Y (mm)</span><input type="number" id="edNudgeY" value="0" step="1" title="Move this letter up or down"></label>
         </div>
+        <details class="letter-style letter-placement" data-letter-placement>
+        <summary>Move and tilt in 3D</summary>
+        <div class="letter-placement-fields">
+          <label>Front/back Z (mm)<input type="number" data-letter-axis="dz" min="-10000" max="10000" step="0.1" inputmode="decimal" value="0" disabled></label>
+          <label>Tilt X (°)<input type="number" data-letter-axis="rotationX" min="-180" max="180" step="1" inputmode="decimal" value="0" disabled></label>
+          <label>Tilt Y (°)<input type="number" data-letter-axis="rotationY" min="-180" max="180" step="1" inputmode="decimal" value="0" disabled></label>
+        </div>
+        <p class="hint" data-letter-placement-hint></p>
+        <button type="button" class="btn" data-letter-placement-ground disabled>Set on build plane</button>
+        <button type="button" class="btn" data-letter-placement-reset disabled>Reset depth and tilt</button>
+      </details>
         <div class="toggle-row" role="group" aria-label="Hollow or solid letter">
           <button type="button" id="edHollowBtn" class="target-btn small-btn active" title="Normal hollow channel letter with room for the LED strip">Hollow channel</button>
           <button type="button" id="edSolidBtn" class="target-btn small-btn" title="Filled solid letter — no channel and no LED cavity">Solid letter</button>
@@ -322,6 +333,9 @@
         <div id="epOutline" class="ep-outline"></div>
         <ul class="ep-parts" id="epParts"></ul>
         <p class="ep-note" id="epNote"></p>
+        <label class="assembly-option" id="assemblyOption" hidden><input id="groupPosed3mf" type="checkbox" checked>
+          <span>Keep positioned parts together in 3MF<small>Uncheck if you want the slicer to lay out parts separately.</small></span>
+        </label>
       </div>
       <button id="exportBtn" class="btn accent big" title="Download the file for the selected format">Download 3MF — 3D print</button>
       <div class="per-part expert-only" hidden>
@@ -412,6 +426,17 @@
       <button type="button" class="btn" id="quickSolid" aria-pressed="false" title="Switch between hollow and solid lettering">Hollow</button>
       <button type="button" class="btn" id="quickReset" title="Reset selected letter's edits">Reset</button>
       <button type="button" class="btn" id="letterToObjects" title="Make a separate 3D copy of this letter with its component colors">Copy as 3D</button>
+      <details class="letter-style letter-placement" data-letter-placement>
+        <summary>Move and tilt in 3D</summary>
+        <div class="letter-placement-fields">
+          <label>Front/back Z (mm)<input type="number" data-letter-axis="dz" min="-10000" max="10000" step="0.1" inputmode="decimal" value="0" disabled></label>
+          <label>Tilt X (°)<input type="number" data-letter-axis="rotationX" min="-180" max="180" step="1" inputmode="decimal" value="0" disabled></label>
+          <label>Tilt Y (°)<input type="number" data-letter-axis="rotationY" min="-180" max="180" step="1" inputmode="decimal" value="0" disabled></label>
+        </div>
+        <p class="hint" data-letter-placement-hint></p>
+        <button type="button" class="btn" data-letter-placement-ground disabled>Set on build plane</button>
+        <button type="button" class="btn" data-letter-placement-reset disabled>Reset depth and tilt</button>
+      </details>
       <details class="letter-style"><summary>Individual letter colours</summary><div class="letter-color-grid"><div class="letter-color-row"><label for="letterColor-shell">Shell</label><input id="letterColor-shell" type="color" aria-label="Selected letter shell colour"><label><input type="checkbox" id="letterInherit-shell" checked> Use sign colour</label></div><div class="letter-color-row"><label for="letterColor-base">Back</label><input id="letterColor-base" type="color" aria-label="Selected letter base colour"><label><input type="checkbox" id="letterInherit-base" checked> Use sign colour</label></div><div class="letter-color-row"><label for="letterColor-face">Diffuser</label><input id="letterColor-face" type="color" aria-label="Selected letter face colour"><label><input type="checkbox" id="letterInherit-face" checked> Use sign colour</label></div></div><p class="hint" id="letterStyleNote">Using the sign’s global colours.</p></details>
       <details class="letter-style letter-dimensions"><summary>Individual fabrication dimensions</summary>
         <p class="hint">Uncheck Use sign setting to change only this letter. Shell depth excludes the back; the diffuser sits inside the shell.</p>

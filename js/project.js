@@ -28,6 +28,11 @@ export function readProject(p) {
     if (!e || !finite(e.scale,50,200) || !finite(e.dx,-500,500) || !finite(e.dy,-500,500) || typeof e.solid!=='boolean') throw Error('Invalid letter edit.');
     if(e.rotation!==undefined&&!finite(e.rotation,-180,180))throw Error('Invalid letter rotation.');
     const out={scale:e.scale,dx:e.dx,dy:e.dy,solid:e.solid,...(e.rotation===undefined?{}:{rotation:e.rotation})};
+    for(const [key,min,max] of [['dz',-10000,10000],['rotationX',-180,180],['rotationY',-180,180]]){
+      if(e[key]===undefined)continue;
+      if(!finite(e[key],min,max))throw Error('Invalid letter placement: '+key);
+      out[key]=e[key];
+    }
     if(e.colors!==undefined){if(!e.colors||typeof e.colors!=='object'||Array.isArray(e.colors)||Object.entries(e.colors).some(([k,v])=>!['shell','base','face'].includes(k)||!hex(v)))throw Error('Invalid letter colour.');if(Object.keys(e.colors).length)out.colors={...e.colors};}
     if(e.dimensions!==undefined){const dimensions=readLetterDimensions(e.dimensions);if(Object.keys(dimensions).length)out.dimensions=dimensions;}
     return out;
