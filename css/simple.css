@@ -106,7 +106,7 @@ body:not(.s-custom-printer):not([data-level="pro"]) .s-custom{display:none!impor
 .s-sep{width:1px;height:34px;background:var(--s-line);margin:0 6px}
 .s-more{position:relative;display:none}
 .s-more-menu{position:fixed;right:10px;top:62px;z-index:1000;min-width:200px;padding:6px;border-radius:14px;background:var(--s-surface);border:1px solid var(--s-line);box-shadow:var(--s-shadow);display:flex;flex-direction:column}
-.s-more-menu[hidden]{display:none}
+.s-more-menu[hidden],.s-more-menu>[hidden]{display:none}
 .s-more-menu>*{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--s-ink);font:inherit;font-size:15px;text-decoration:none;text-align:left;cursor:pointer}
 .s-more-menu>*:hover,.s-more-menu>*:focus-visible{background:var(--s-hover,rgba(0,0,0,.06))}
 .s-more-menu>button:disabled{opacity:.45;cursor:default}
@@ -172,7 +172,7 @@ body[data-level="simple"] #selectionTools label:has(#quickX), body[data-level="s
 .s-choice-row>button.active span{color:var(--s-muted)}
 .s-page-foot .btn[hidden]{display:none}
 body[data-level="simple"] .s-page .color-hex{display:none}
-.s-page .color-grid{gap:10px}
+.s-page .color-grid{gap:10px;flex-wrap:wrap}
 .s-page .color-trigger{min-height:48px;border-radius:12px;gap:10px}
 .s-page .color-trigger .color-chip{width:28px;height:28px;border-radius:8px}
 /* the shell has its own steps, so the panel is never closed */
@@ -304,7 +304,7 @@ main.stage[data-busy] .s-pill,main.stage[data-busy] .s-status,main.stage[data-bu
 .s-start .s-start-bar{flex:0 0 64px;height:6px;border-radius:3px;background:var(--s-line);overflow:hidden}
 .s-start .s-start-bar i{display:block;height:100%;background:var(--s-ok);border-radius:3px}
 .s-start .s-link{font-size:13px;padding:6px}
-.s-start-x{border:0;background:none;color:var(--s-muted);font-size:20px;line-height:1;width:36px;height:36px;border-radius:10px;cursor:pointer;flex:none}
+.s-start-x{border:0;background:none;color:var(--s-muted);font-size:20px;line-height:1;width:44px;height:44px;border-radius:10px;cursor:pointer;flex:none}
 .s-start-x:hover{background:var(--s-hover)}
 body.s-sheet-folded .s-start{display:none}
 .s-stepper button.ticked .s-num .s-ico{display:block}
@@ -369,3 +369,33 @@ body.s-sheet-full .s-pill{display:none}
 .s-front-finish details { margin-top: 8px; }
 .s-cut-angle-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
 .s-cut-angle-actions .btn { flex: 1 1 8rem; width: auto; }
+
+/* Keep core actions and tools inside the viewport at narrow widths and zoom. */
+@media (max-width:1100px){
+  .simple-ui .topbar{overflow:visible;flex-wrap:nowrap}
+  .simple-ui .topbar-actions{flex:1;justify-content:flex-end;overflow:visible}
+  .simple-ui .topbar-actions #saveProject,.simple-ui .topbar-actions #openProject,
+  .simple-ui .topbar-actions #helpBtn,.simple-ui .topbar-actions #themeSelect,
+  .simple-ui .topbar-actions #installBtn{display:none!important}
+  .s-more{display:block}
+  .s-more #sMoreBtn{min-width:44px;min-height:44px;justify-content:center}
+  .s-more-menu{max-height:calc(100dvh - 74px);overflow:auto}
+}
+@media (max-width:760px){
+  .simple-ui #quickExport{min-width:44px;min-height:44px;padding:0;justify-content:center}
+  .simple-ui .topbar-actions{justify-content:flex-end}
+}
+.simple-ui main.stage[data-compact] .s-pill{
+  max-width:calc(100% - 12px);width:max-content;
+  flex-wrap:wrap;justify-content:center;
+}
+.simple-ui main.stage[data-compact] .s-pill .tool-btn{
+  flex:0 0 auto;
+}
+.simple-ui main.stage[data-compact] .s-pill .s-sep{display:none}
+
+@media (pointer:coarse){
+  .s-levels button,.s-page .range-num input[type=number]{min-height:44px}
+  .s-step{width:44px;height:44px}
+  .s-sheet-handle{min-height:44px}
+}

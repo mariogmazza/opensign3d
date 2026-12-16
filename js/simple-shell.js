@@ -139,7 +139,8 @@ function startSimpleShell() {
   iconBtn('undoProject', 'undo', 'Undo'); iconBtn('redoProject', 'redo', 'Redo'); iconBtn('saveProject', 'save', 'Save'); $('saveProject').setAttribute('aria-label', 'Save editable project');
   $('openProject').classList.add('s-standard');
   $('helpBtn').innerHTML = icon('help', 18) + '<span class="s-btn-label">Help</span>'; $('helpBtn').classList.add('s-iconbtn');
-  $('quickExport').innerHTML = icon('download', 18) + ' Export';
+  $('quickExport').innerHTML = icon('download', 18) + '<span class="s-btn-label">Export</span>';
+  $('quickExport').setAttribute('aria-label', 'Export');
   const levels = el('div', { class: 's-levels', role: 'radiogroup', 'aria-label': 'How many controls to show' }, `
     <button type="button" role="radio" data-level="simple">Simple</button>
     <button type="button" role="radio" data-level="standard">Standard</button>
@@ -153,6 +154,8 @@ function startSimpleShell() {
     <div class="s-more-menu" role="menu" hidden>
       <button type="button" role="menuitem" data-more="saveProject">${icon('save', 16)} Save editable project</button>
       <button type="button" role="menuitem" data-more="openProject">${icon('folder', 16)} Open project</button>
+      <button type="button" role="menuitem" data-more="installBtn" hidden>${icon('download', 16)} <span>How to install</span></button>
+      <button type="button" role="menuitem" class="s-pro" data-studio-theme="blueprint">CAD Blueprint theme</button>
       <button type="button" role="menuitem" data-more="helpBtn">${icon('help', 16)} Help</button>
       <button type="button" role="menuitem" data-tour>${icon('tour', 16)} Take the tour</button>
       <a role="menuitem" href="?ui=classic">${icon('tools', 16)} Classic layout</a>
@@ -160,26 +163,43 @@ function startSimpleShell() {
   actions.append(moreWrap);
   const moreBtn = qs('#sMoreBtn', moreWrap), moreMenu = qs('.s-more-menu', moreWrap);
   const closeMore = () => { moreMenu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); };
+  const menuItems = () => [...moreMenu.querySelectorAll('[role="menuitem"]')].filter(item => item.getClientRects().length && !item.disabled);
   moreBtn.addEventListener('click', e => {
     e.stopPropagation(); const open = moreMenu.hidden;
     moreMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open));
-    if (open) qs('[data-more="saveProject"]', moreMenu).disabled = $('saveProject').disabled;
+    if (open) {
+      qs('[data-more="saveProject"]', moreMenu).disabled = $('saveProject').disabled;
+      const install = qs('[data-more="installBtn"]', moreMenu), source = $('installBtn');
+      install.hidden = source.hidden; install.disabled = source.disabled;
+      qs('span', install).textContent = source.textContent;
+      if (e.detail === 0) menuItems()[0]?.focus();
+    }
   });
   moreMenu.addEventListener('click', e => {
     if (e.target.closest('[data-tour]')) { closeMore(); startTour(); return; }
-    const b = e.target.closest('[data-more]'); if (!b) return; closeMore(); $(b.dataset.more).click();
+    const theme = e.target.closest('[data-studio-theme]');
+    if (theme) { closeMore(); $('themeSelect').value = theme.dataset.studioTheme; fire($('themeSelect'), 'change'); moreBtn.focus(); return; }
+    const b = e.target.closest('[data-more]'); if (!b) return;
+    closeMore(); moreBtn.focus(); $(b.dataset.more).click();
   });
   document.addEventListener('click', e => { if (!moreWrap.contains(e.target)) closeMore(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMore(); });
+  moreWrap.addEventListener('keydown', e => {
+    if (moreMenu.hidden) return;
+    if (e.key === 'Escape') { e.stopPropagation(); closeMore(); moreBtn.focus(); return; }
+    const items = menuItems(), i = items.indexOf(document.activeElement);
+    const target = { ArrowDown: items[(i + 1) % items.length], ArrowUp: items[(i < 0 ? items.length - 1 : i + items.length - 1) % items.length], Home: items[0], End: items.at(-1) }[e.key];
+    if (target) { e.preventDefault(); target.focus(); }
+  });
+  moreWrap.addEventListener('focusout', e => { if (e.relatedTarget && !moreWrap.contains(e.relatedTarget)) closeMore(); });
 
   /* ---------- 3. Four steps in the side panel ---------- */
   const panel = $('designPanel');
   qs('.studio-nav', panel).classList.add('s-hide');
   const STEPS = [['words', 'Words', 'type'], ['look', 'Look', 'palette'], ['size', 'Size', 'ruler'], ['make', 'Make', 'box'], ['more', 'More tools', 'tools']];
   const stepper = el('nav', { class: 's-stepper', 'aria-label': 'Sign steps', role: 'tablist' });
-  STEPS.forEach(([k, label, ic], i) => stepper.append(el('button', { type: 'button', role: 'tab', 'data-step': k, class: k === 'more' ? 's-pro' : '' }, `<span class="s-num">${k === 'more' ? icon(ic, 16) : i + 1}</span><span>${label}</span>`)));
+  STEPS.forEach(([k, label, ic], i) => stepper.append(el('button', { type: 'button', role: 'tab', 'data-step': k, id: 's-tab-' + k, 'aria-controls': 's-page-' + k, class: k === 'more' ? 's-pro' : '' }, `<span class="s-num">${k === 'more' ? icon(ic, 16) : i + 1}</span><span>${label}</span>`)));
   const pages = {};
-  for (const [k] of STEPS) pages[k] = el('section', { class: 's-page', 'data-page': k, role: 'tabpanel' });
+  for (const [k] of STEPS) pages[k] = el('section', { class: 's-page', 'data-page': k, id: 's-page-' + k, 'aria-labelledby': 's-tab-' + k, role: 'tabpanel' });
   const head = (title, sub) => el('div', { class: 's-page-head' }, `<h2>${title}</h2><p>${sub}</p>`);
   const tag = (node, lvl) => { if (node) node.classList.add('s-' + lvl); return node; };
   const relabel = (node, text) => { const span = node && qs(':scope > span', node); if (span) { const out = qs('output', span); span.textContent = text + ' '; if (out) span.append(out); } return node; };
@@ -372,7 +392,11 @@ function startSimpleShell() {
     if (document.body.classList.contains('s-sheet-folded')) setSheetFolded(false);
     current = k; visited.add(k);
     for (const [key, page] of Object.entries(pages)) page.hidden = key !== k;
-    for (const b of stepper.children) b.setAttribute('aria-selected', String(b.dataset.step === k));
+    for (const b of stepper.children) {
+      const active = b.dataset.step === k;
+      b.setAttribute('aria-selected', String(active));
+      b.tabIndex = active ? 0 : -1;
+    }
     paintTicks();
     const o = order(), i = o.indexOf(k);
     $('sBack').disabled = i <= 0;
@@ -382,6 +406,12 @@ function startSimpleShell() {
     panel.scrollTop = 0;
   }
   stepper.addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) show(b.dataset.step); });
+  stepper.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const o=order(), i=o.indexOf(current);
+    const next=e.key==='Home'?0:e.key==='End'?o.length-1:(i+(e.key==='ArrowRight'?1:o.length-1))%o.length;
+    e.preventDefault(); show(o[next]); $('s-tab-'+o[next]).focus();
+  });
   $('sBack').addEventListener('click', () => { const o = order(); show(o[Math.max(0, o.indexOf(current) - 1)]); });
   $('sUndo').addEventListener('click', () => $('undoProject').click());
   new MutationObserver(() => { $('sUndo').disabled = $('undoProject').disabled; }).observe($('undoProject'), { attributes: true, attributeFilter: ['disabled'] });
@@ -641,12 +671,22 @@ function startSimpleShell() {
   /* ---------- 5. Levels ---------- */
   function setLevel(l) {
     document.body.dataset.level = l; try { localStorage.setItem(LEVEL_KEY, l); } catch {}
-    for (const b of levels.children) b.setAttribute('aria-checked', String(b.dataset.level === l));
+    for (const b of levels.children) {
+      const active=b.dataset.level === l;
+      b.setAttribute('aria-checked', String(active));
+      b.tabIndex=active?0:-1;
+    }
     const ex = $('expertToggle'); if (ex.checked !== (l === 'pro')) { ex.checked = l === 'pro'; fire(ex, 'change'); }
     if (l !== 'pro' && current === 'more') show('make'); else show(current);
     refreshGroups();
   }
   levels.addEventListener('click', e => { const b = e.target.closest('[data-level]'); if (b) setLevel(b.dataset.level); });
+  levels.addEventListener('keydown', e => {
+    if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)) return;
+    const options=[...levels.children], i=options.findIndex(b => b.dataset.level===document.body.dataset.level);
+    const next=e.key==='Home'?0:e.key==='End'?options.length-1:(i+(['ArrowRight','ArrowDown'].includes(e.key)?1:options.length-1))%options.length;
+    e.preventDefault(); setLevel(options[next].dataset.level); options[next].focus();
+  });
 
   /* ---------- 6. Where the LEDs go ---------- */
   let lightInfo = { mode: 'front', stroke: 0, wall: 2.4 };
