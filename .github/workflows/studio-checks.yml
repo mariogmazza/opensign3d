@@ -4,19 +4,98 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_preview:
+        description: Deploy the tested release candidate to GitHub Pages
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   test:
+    permissions:
+      contents: read
+      pages: read
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
-      - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: npm run release:prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opensign3d-pwa-${{ github.sha }}
+          path: exports/release/
+          if-no-files-found: error
+      - name: Configure Pages
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_preview
+        uses: actions/configure-pages@v5
+      - name: Upload tested app for Pages
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_preview
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy-preview:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_preview
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: opensign3d-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy tested PWA
+        id: deployment
+        uses: actions/deploy-pages@v4
+  # Mario requested public release of this candidate. Publish its static ZIP
+  # once after the exact main commit passes CI, independently of Pages setup.
+  publish-prerelease:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    concurrency:
+      group: opensign3d-rc-publication
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: opensign3d-pwa-${{ github.sha }}
+          path: release
+      - name: Publish versioned preview (not a stable or signed release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -er '.version' release/build.json)
+          sha=$(jq -er '.sha' release/build.json)
+          test "$sha" = "$GITHUB_SHA"
+          if [ "$version" != "0.13.0-rc.1" ]; then
+            echo "Only the explicitly authorized 0.13.0-rc.1 candidate can be automatically published."
+            exit 0
+          fi
+          tag="v$version"
+          (cd release && sha256sum -c ./*.sha256)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; keeping its exact original artifact."
+            exit 0
+          fi
+          gh release create "$tag" release/* --target "$sha" --prerelease \
+            --title "OpenSign3D $version (${sha:0:12})" \
+            --notes "Tested static PWA release candidate. When Pages hosting is configured, open the hosted app in Chrome, Edge or Safari to install without developer tools. This ZIP is the static-host deployment package, not a local executable. Physical Windows clean-machine installation, Apple Pencil and OrcaSlicer validation remain outside this automated test; this is not a signed MSIX or stable release."

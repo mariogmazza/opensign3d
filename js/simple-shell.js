@@ -125,7 +125,7 @@ function startSimpleShell() {
     </div>`);
   card.prepend(intro);
   card.append(themeButton('s-theme-welcome'));
-  for (const id of ['startFresh', 'resumeDraft', 'downloadDraft']) $(id).classList.add('s-hide');
+  for (const id of ['startFresh', 'resumeDraft']) $(id).classList.add('s-hide');
   qs('#safeLaunch .safe-card > h1')?.classList.add('s-hide');
   qs('#safeLaunch .safe-card > img')?.classList.add('s-hide');
   qs('#safeLaunch .safe-card > p')?.classList.add('s-hide');
@@ -777,23 +777,40 @@ function startSimpleShell() {
   // Wait for the app to report a finished rebuild (with a time limit, so a
   // change that builds nothing never hangs the shell).
   function built(ms = 4000) { return new Promise(res => { const t = setTimeout(done, ms); function done() { clearTimeout(t); window.removeEventListener('os3d:built', done); res(); } window.addEventListener('os3d:built', done); }); }
-  async function ready() { if ($('saveProject').disabled) await Promise.race([built(30000), (async () => { for (let i = 0; i < 300 && $('saveProject').disabled; i++) await wait(100); })()]); await wait(150); }
+  // The first geometry build can finish before the saved project and font
+  // restore. Wait for the editable project, not merely the first build event.
+  async function ready() {
+    for (let i = 0; i < 300 && $('saveProject').disabled; i++) await wait(100);
+    return !$('saveProject').disabled;
+  }
+  let beginning = false;
   async function begin(intent) {
+    if (beginning) return;
     if (intent === 'resume' && !hasDraft()) { intro.querySelector('[data-intent="resume"]').hidden = true; return; }
-    if (intent === 'open') { $('startFresh').click(); await ready(); $('helpClose').click(); $('openProject').click(); return; }
-    (intent === 'resume' ? $('resumeDraft') : $('startFresh')).click();
-    await ready();
-    if (!$('helpOverlay').hidden) $('helpClose').click();
-    setLevel(document.body.dataset.level);
-    const settled = built(2500);
-    if (intent === 'name') { const t = $('textInput'); t.value = 'NAME'; fire(t); show('words'); qs('[data-height="80"]').click(); qs('[data-light="none"]').click(); const d = $('depthRange'); d.value = 15; fire(d); window.dispatchEvent(new CustomEvent('os3d:join', { detail: { on: true } })); }
-    if (intent === 'led') { const h = $('heightRange'); h.value = 100; fire(h); const d = $('depthRange'); d.value = 35; fire(d); }
-    if (intent === 'laser') { qs('[data-target="laser"]').click(); show('make'); }
-    if (intent === 'template') $('browseTemplates').click();
-    fire($('sPrinter'), 'change');
-    await settled; await wait(80); $('fitView').click(); updateChip();
-    if (intent === 'laser') qs('[data-pov="front"]').click(); // flat cut pieces read best face-on
-    if (intent === 'name') { $('textInput').focus(); $('textInput').select(); }
+    beginning = true;
+    const planner = $('sPlanCuts');
+    // Resume still applies presentation and printer settings after draft restore.
+    // Don't let a fast tap plan against state that is about to be invalidated.
+    if (planner) planner.disabled = true;
+    try {
+      (intent === 'resume' ? $('resumeDraft') : $('startFresh')).click();
+      if (!await ready()) return;
+      if (!$('helpOverlay').hidden) $('helpClose').click();
+      if (intent === 'open') { $('openProject').click(); return; }
+      setLevel(document.body.dataset.level);
+      const settled = built(2500);
+      if (intent === 'name') { const t = $('textInput'); t.value = 'NAME'; fire(t); show('words'); qs('[data-height="80"]').click(); qs('[data-light="none"]').click(); const d = $('depthRange'); d.value = 15; fire(d); window.dispatchEvent(new CustomEvent('os3d:join', { detail: { on: true } })); }
+      if (intent === 'led') { const h = $('heightRange'); h.value = 100; fire(h); const d = $('depthRange'); d.value = 35; fire(d); }
+      if (intent === 'laser') { qs('[data-target="laser"]').click(); show('make'); }
+      if (intent === 'template') $('browseTemplates').click();
+      fire($('sPrinter'), 'change');
+      await settled; await wait(80); $('fitView').click(); updateChip();
+      if (intent === 'laser') qs('[data-pov="front"]').click();
+      if (intent === 'name') { $('textInput').focus(); $('textInput').select(); }
+    } finally {
+      beginning = false;
+      if (planner) planner.disabled = false;
+    }
   }
   intro.addEventListener('click', e => { const b = e.target.closest('[data-intent]'); if (b) begin(b.dataset.intent); });
   window.__simpleShell = { show, setLevel, begin, updateChip, setPanelHidden, setSheetFolded, setSheetSize, startTour, tour };

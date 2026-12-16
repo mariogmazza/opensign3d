@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const dist=resolve(root,'dist');
 const packages={
@@ -35,13 +36,29 @@ for(const file of ['index.html','js/app.js','js/io.js','js/solid-worker.js','js/
  const path=join(dist,file);let text=readFileSync(path,'utf8');
  for(const [version,name] of Object.entries(packages))text=text.replaceAll('https://unpkg.com/'+version+'/','./vendor/'+name+'/');
  if(file==='js/solid-worker.js'||file==='js/print-plan.js')text=text.replace('./vendor/manifold-3d/','../vendor/manifold-3d/');
- if(file==='sw.js'){
-  text=text.replace(/opensign3d-v\d+(?:-stability)?/,v=>v+'-offline');
-  text=text.replace('const CDN_ASSETS = [',"const CDN_ASSETS = [\n  './vendor/occt-import-js/dist/occt-import-js.js',\n  './vendor/occt-import-js/dist/occt-import-js.wasm',");
-  text=text.replace('await Promise.allSettled(CDN_ASSETS.map(url => cache.add(url)));','await cache.addAll(CDN_ASSETS);');
- }
  if(file==='js/app.js')text=text.replace('Loading STEP kernel (first time needs network)…','Loading local STEP kernel…').replace('Could not load the bundled font from CDN.','Could not load the bundled font.');
  if(file==='js/io.js')text=text.replace('Could not load occt-import-js from CDN.','Could not load the local STEP kernel.');
  writeFileSync(path,text);
 }
+// Precache every release asset, including licenses and lazy WASM libraries.
+// A content-derived revision avoids stale caches when a developer forgets to bump a version.
+const list = dir => readdirSync(dir,{withFileTypes:true}).flatMap(entry => {
+ const path=join(dir,entry.name);
+ return entry.isDirectory()?list(path):[path];
+});
+const relative = path => path.slice(dist.length+1).replaceAll('\\','/');
+const index=join(dist,'index.html');
+writeFileSync(index,readFileSync(index,'utf8').replace('<html lang="en"', '<html data-release-build="local" lang="en"'));
+const assets=list(dist).map(relative).filter(path=>path!=='sw.js').sort();
+const hash=createHash('sha256');
+for(const path of [...assets,'sw.js'])hash.update(path+'\0').update(readFileSync(join(dist,path))).update('\0');
+const revision=hash.digest('hex').slice(0,24);
+writeFileSync(index,readFileSync(index,'utf8').replace('data-release-build="local"', 'data-release-build="local" data-release="'+revision+'"'));
+const sw=join(dist,'sw.js');
+let worker=readFileSync(sw,'utf8');
+worker=worker.replace(/const RELEASE = '[^']+';/,"const RELEASE = '"+revision+"';")
+ .replace('const LOCAL_BUILD = false;', 'const LOCAL_BUILD = true;')
+ .replace(/const APP_SHELL = \[.*?\];/s,'const APP_SHELL = '+JSON.stringify(['./',...assets.map(path=>'./'+path)],null,2)+';')
+ .replace(/const CDN_ASSETS = \[.*?\];/s,'const CDN_ASSETS = [];');
+writeFileSync(sw,worker);
 console.log('Standalone PWA built in dist/ — serve this directory over HTTPS or localhost.');

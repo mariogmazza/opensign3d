@@ -7,6 +7,7 @@
 <meta name="description" content="Zero-install browser PWA for 3D printed channel letters, LED neon signs, and laser/CNC panel cutouts.">
 <meta name="theme-color" content="#0b0f17">
 <link rel="manifest" href="manifest.webmanifest">
+<script src="js/pwa.js"></script>
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/style.css">
@@ -23,7 +24,25 @@
 <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
 </head>
 <body>
-<section id="safeLaunch" class="safe-launch" aria-labelledby="launchTitle"><div class="safe-card"><img src="icons/icon.svg" width="64" height="64" alt=""><h1 id="launchTitle">OpenSign3D</h1><p>The editor uses a lightweight graphics preview. For stability, the 3D renderer starts only when you choose.</p><button type="button" id="startFresh" class="btn accent">Start fresh preview</button><button type="button" id="resumeDraft" class="btn" disabled>Resume saved design</button><button type="button" id="downloadDraft" class="btn" disabled>Download saved design (no 3D)</button><p class="hint" id="launchMessage" role="status">If your computer has frozen or restarted, do not start the preview until the cause is investigated.</p></div></section>
+<section id="safeLaunch" class="safe-launch" aria-labelledby="launchTitle"><div class="safe-card"><img src="icons/icon.svg" width="64" height="64" alt=""><h1 id="launchTitle">OpenSign3D</h1><p>The editor uses a lightweight graphics preview. For stability, the 3D renderer starts only when you choose.</p><button type="button" id="startFresh" class="btn accent">Start fresh preview</button><button type="button" id="resumeDraft" class="btn" disabled>Resume saved design</button><button type="button" id="downloadDraft" class="btn" disabled>Download saved design (no 3D)</button><p class="hint" id="launchMessage" role="status">If your computer has frozen or restarted, do not start the preview until the cause is investigated.</p>
+  <div class="pwa-launch">
+    <button type="button" id="launchInstall" class="btn">How to install</button>
+    <p id="installStatus" class="hint" role="status"></p>
+    <p id="offlineStatus" class="hint" role="status">Preparing offline app…</p>
+  </div>
+</div></section>
+<dialog id="installHelp" aria-labelledby="installTitle">
+  <h2 id="installTitle">Install OpenSign3D</h2>
+  <p>Open the HTTPS app in your browser. No separate download, account, terminal, or local server is needed.</p>
+  <ul>
+    <li><strong>Windows / Chrome or Edge:</strong> choose Install in the address bar or browser menu (Edge: Apps → Install this site as an app).</li>
+    <li><strong>Android / Chrome:</strong> browser menu → Install app or Add to Home screen.</li>
+    <li><strong>iPhone / iPad:</strong> Safari → Share → Add to Home Screen; enable Open as Web App if offered.</li>
+    <li><strong>Mac:</strong> Safari → File → Add to Dock (macOS Sonoma or later), or use Chrome’s install command.</li>
+  </ul>
+  <p>Keep the launcher open until offline setup finishes. Save important designs as editable .os3d files; browser storage can be cleared.</p>
+  <form method="dialog"><button class="btn accent">Done</button></form>
+</dialog>
 <header class="topbar">
   <div class="brand">
     <img src="icons/icon.svg" alt="" class="brand-icon">
@@ -54,7 +73,7 @@
     </div>
     <button type="button" id="quickExport" class="btn accent">Export…</button>
     <button id="helpBtn" class="btn" title="Open the quick-start guide">? Help</button>
-    <button id="installBtn" class="btn accent" hidden>⬇ Install App</button>
+    <button type="button" id="installBtn" class="btn" hidden>How to install</button>
   </div>
 </header>
 

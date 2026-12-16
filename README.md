@@ -2,33 +2,35 @@
 
 Browser-based studio for 3D-printed channel and solid letters, LED signs and laser/CNC cutouts. No account, server or build step required.
 
-## Run
+## Install and use (no development tools)
 
-**Online:** open your GitHub Pages deployment if enabled.
+Open the [OpenSign3D hosted app](https://mariogmazza.github.io/opensign3d/) when the deployment is available. The public distribution is the **built static HTTPS PWA**, not the unbuilt repository or a local server. The welcome screen runs without WebGL and offers **Install OpenSign3D** when the browser supplies an install prompt, or **How to install** with platform-specific steps.
 
-**Local (Windows, macOS or Linux):**
+- **Windows:** open the hosted app in Chrome or Edge, choose Install from the launcher or browser menu. It opens in a standalone window and can be launched from the Start menu. No separately installed Python, Node, Git, Docker or local server is needed.
+- **Mac:** use Safari → File → Add to Dock on macOS Sonoma or later, or Chrome’s Install command.
+- **iPhone/iPad:** open in Safari → Share → Add to Home Screen; enable Open as Web App if offered.
+- **Android:** Chrome → Install app / Add to Home screen.
+
+Keep the launcher open until it reports **Offline app ready**. The release includes the editor libraries, bundled fonts and the STEP/Boolean WASM kernels; catalog fonts not yet cached still need internet. First installation needs internet, and browser storage can be evicted. The app runs locally in your browser; save editable .os3d files for portable backups. If an update is waiting, save your work and close all OpenSign3D app windows/tabs before reopening. Failed updates leave the previous cache active.
+
+This is a release candidate until the [release checklist](docs/RELEASE.md) is completed on a clean Windows machine. No signed installer or Store submission is claimed. The browser installation is the no-cost Windows installation option.
+
+### Developer build and local QA only
+
+For maintainers (not app users):
 
 ```sh
 git clone https://github.com/mariogmazza/opensign3d.git
 cd opensign3d
-python -m http.server 8080
-```
-
-Open **http://localhost:8080** in a current browser with WebGL. Use `python3` or Windows `py` if needed. Do not open `index.html` directly from disk.
-
-**Install as a PWA:** use the app's Install button if available, or the browser's install / add-to-home-screen menu. On iPhone/iPad, use Safari → Share → Add to Home Screen. HTTPS or localhost is required. Internet is needed to load CDN dependencies and the first STEP import; offline use depends on successful caching. Keep the app open until the first design loads.
-
-### Fully local build (no CDN at runtime)
-
-With Node.js 22 and npm installed, run:
-
-```sh
-npm install
+npm ci --ignore-scripts --no-audit --no-fund
+npm test
 npm run build
-python -m http.server 8080 --directory dist
+npx playwright install chromium
+npm run test:browser
+npm run release:prepare
 ```
 
-This copies the pinned 3D, font, ZIP and STEP libraries into `dist/`. After building, serve that folder locally or on any HTTPS static host. The PWA caches its own libraries, including the STEP WASM kernel.
+The built dist directory is the deployable app. Serve it on any HTTPS static host (root or subdirectory), or run a development-only local server such as `python -m http.server 8080 --directory dist`. Do not open index.html directly from disk. GitHub Actions produces versioned static ZIPs with checksums after all tests pass and publishes the authorized 0.13.0-rc.1 GitHub prerelease once after main CI succeeds. The separate manual Pages preview workflow requires Pages configured to use GitHub Actions. See [release instructions](docs/RELEASE.md).
 
 ## Stability and recovery
 
@@ -108,10 +110,10 @@ Imported meshes can be re-exported as STL/3MF; imported mesh textures, original 
 
 ## Limitations
 
-The current contour-offset geometry engine can fall back to solid walls or reduced fit clearances; it is not a certified manifold boolean kernel. Slice previews are cross-sections, not G-code. Bed checks are bounding-box estimates per letter part, not automatic nesting. 3MF material assignments vary by slicer; verify before printing. Text is currently single-line. DXF curves and external 3MF component files are not supported. LED glow and BOM are estimates.
+The current contour-offset geometry engine can fall back to solid walls or reduced fit clearances; it is not a certified manifold boolean kernel. Slice previews are cross-sections, not G-code. Bed checks are bounding-box estimates per letter part, not automatic nesting. 3MF material assignments vary by slicer; verify before printing. Text supports up to four lines; curved lettering is single-line. DXF curves and external 3MF component files are not supported. LED glow and BOM are estimates.
 
 ## Development
 
-Static ES modules in `js/`, UI in `index.html` and `css/`, offline cache in `sw.js`. Run `npm test` for regression checks. After the local build, run `npx playwright install chromium` and `npm run test:browser` for a Chromium smoke test. Dependencies are pinned to avoid silent CDN breakage; update the service-worker cache version when changing cached files.
+Static ES modules in js/, UI in index.html and css/, offline cache in sw.js. Run npm test for regression checks and npm run test:browser after building. The distribution computes its cache revision from the asset contents and uses the lockfile for reproducible dependency resolution. For direct source hosting (development only), bump the source worker revision when changing cached assets.
 
-Enable GitHub Pages in repository Settings → Pages to host the static app. MIT license; bundled font licenses in [FONTS.md](FONTS.md).
+MIT license; bundled font licenses in [FONTS.md](FONTS.md). Use the tested built artifact, never publish the raw source tree as the production app.
