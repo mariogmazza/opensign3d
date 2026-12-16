@@ -1,3 +1,4 @@
+import { mountOversize } from './oversize-ui.js';
 // OpenSign3D "Simple start" shell.
 // Rearranges the existing editor (same element ids, so app.js keeps working) into:
 // an intent-first welcome -> 4 steps (Words, Look, Size, Make) -> levels Simple / Standard / Pro.
@@ -107,7 +108,7 @@ function startSimpleShell() {
 
   /* ---------- 1. Intent-first welcome (replaces the safety-only launcher) ---------- */
   const card = qs('#safeLaunch .safe-card');
-  const hasDraft = (() => { try { return !!(localStorage.getItem('opensign3d-text-draft-v1') || localStorage.getItem('opensign3d-text-draft-v1-recovery')); } catch { return false; } })();
+  const hasDraft = () => { try { return !!(localStorage.getItem('opensign3d-text-draft-v1') || localStorage.getItem('opensign3d-text-draft-v1-recovery')); } catch { return false; } };
   const intro = el('div', { class: 's-welcome' }, `
     <div class="s-brand">${'<img src="icons/icon.svg" width="44" height="44" alt="">'}<div><h1>OpenSign3D</h1><p>Make a sign you can 3D print or laser cut.</p></div></div>
     <h2>What would you like to make?</h2>
@@ -118,7 +119,7 @@ function startSimpleShell() {
       <button type="button" class="s-intent" data-intent="template">${icon('grid', 28)}<strong>Pick a ready-made design</strong><span>Six starter signs you can change.</span></button>
     </div>
     <div class="s-welcome-foot">
-      <button type="button" class="s-link" data-intent="resume" ${hasDraft ? '' : 'hidden'}>${icon('folder', 16)} Continue my last sign</button>
+      <button type="button" class="s-link" data-intent="resume" ${hasDraft() ? '' : 'hidden'}>${icon('folder', 16)} Continue my last sign</button>
       <button type="button" class="s-link" data-intent="open">${icon('folder', 16)} Open a saved project</button>
       <a class="s-link s-classic" href="?ui=classic">Use the classic layout</a>
     </div>`);
@@ -135,7 +136,7 @@ function startSimpleShell() {
   $('themeSelect').classList.add('s-pro');
   qs('.mode-toggle').classList.add('s-hide');
   const iconBtn = (id, name, label) => { const b = $(id); b.innerHTML = icon(name, 18) + `<span class="s-btn-label">${label}</span>`; b.classList.add('s-iconbtn'); b.setAttribute('aria-label', label); };
-  iconBtn('undoProject', 'undo', 'Undo'); iconBtn('redoProject', 'redo', 'Redo'); iconBtn('saveProject', 'save', 'Save');
+  iconBtn('undoProject', 'undo', 'Undo'); iconBtn('redoProject', 'redo', 'Redo'); iconBtn('saveProject', 'save', 'Save'); $('saveProject').setAttribute('aria-label', 'Save editable project');
   $('openProject').classList.add('s-standard');
   $('helpBtn').innerHTML = icon('help', 18) + '<span class="s-btn-label">Help</span>'; $('helpBtn').classList.add('s-iconbtn');
   $('quickExport').innerHTML = icon('download', 18) + ' Export';
@@ -150,7 +151,7 @@ function startSimpleShell() {
   const moreWrap = el('div', { class: 's-more' }, `
     <button type="button" id="sMoreBtn" class="btn small s-iconbtn" aria-haspopup="menu" aria-expanded="false" aria-label="More">${icon('more', 18)}</button>
     <div class="s-more-menu" role="menu" hidden>
-      <button type="button" role="menuitem" data-more="saveProject">${icon('save', 16)} Save project</button>
+      <button type="button" role="menuitem" data-more="saveProject">${icon('save', 16)} Save editable project</button>
       <button type="button" role="menuitem" data-more="openProject">${icon('folder', 16)} Open project</button>
       <button type="button" role="menuitem" data-more="helpBtn">${icon('help', 16)} Help</button>
       <button type="button" role="menuitem" data-tour>${icon('tour', 16)} Take the tour</button>
@@ -266,6 +267,10 @@ function startSimpleShell() {
   pages.make.append($('formatWarning'));
   const piecesBox = el('div', { class: 's-pieces', hidden: '' });
   pages.make.append(piecesBox);
+  const openSizePlan = mountOversize(pages.make, { targets: target, beds: bedInputs, openMake: () => {
+    if (!qs('[data-target="printer"]').classList.contains('active')) qs('[data-target="printer"]').click();
+    show('make');
+  }, markMade: () => markTask('make') });
   pages.make.append($('exportPreview'));
   const fit = $('printCheck'); fit.classList.add('s-hide');
   pages.make.append(tag($('exportBtn'), 'hide'));
@@ -382,7 +387,7 @@ function startSimpleShell() {
   new MutationObserver(() => { $('sUndo').disabled = $('undoProject').disabled; }).observe($('undoProject'), { attributes: true, attributeFilter: ['disabled'] });
   $('sUndo').disabled = true;
   $('sDownload').addEventListener('click', () => $('exportBtn').click());
-  const syncDownload = () => { const t = $('exportBtn').textContent, f = (t.match(/\b(3MF|STL|OBJ|SVG|DXF|STEP|ZIP)\b/) || [])[1]; $('sDownload').innerHTML = `${icon('download', 18)} ${/per colour/.test(t) ? 'Download STL files' : `Download ${f ? f + ' ' : ''}file`}`; };
+  const syncDownload = () => { const t = $('exportBtn').textContent, f = (t.match(/\b(3MF|STL|OBJ|SVG|DXF|STEP|ZIP)\b/) || [])[1]; $('sDownload').innerHTML = `${icon('download', 18)} ${/per colour/.test(t) ? 'Download STL files' : `Download ${f || 'file'}`}`; };
   new MutationObserver(syncDownload).observe($('exportBtn'), { childList: true, characterData: true, subtree: true }); syncDownload();
   $('sNext').addEventListener('click', () => { const o = order(); show(o[Math.min(o.length - 1, o.indexOf(current) + 1)]); });
   show('words');
@@ -586,7 +591,6 @@ function startSimpleShell() {
   viewport.addEventListener('os3d:dims', e => drawDims(e.detail));
   $('workplaneTip').closest('.stage-hint').classList.add('s-hide');
 
-  function printerName() { const s = $('sPrinter'); return s.options[s.selectedIndex].text.split(' — ')[0]; }
   function updateChip() {
     const laser = qs('[data-target="laser"]').classList.contains('active');
     const txt = fit.textContent || '';
@@ -595,19 +599,19 @@ function startSimpleShell() {
     if (laser) { chip.className = 's-status ok'; chip.title = ''; chip.innerHTML = `${icon('check', 16)} <span class="s-long">Cut outlines ready · ${size}</span><span class="s-short">Ready · ${size}</span>`; return; }
     if (!txt) { chip.className = 's-status'; chip.textContent = 'Checking your sign…'; return; }
     const m = txt.match(/(\d+) individual parts exceed/);
-    if (m) {
+    const [w, h, d] = (size.match(/[\d.]+/g) || []).map(Number);
+    const [bx, by, bz] = ['bedX', 'bedY', 'bedZ'].map(id => Number($(id).value) || 0);
+    const whole = w && bx && (((w <= bx && h <= by) || (w <= by && h <= bx)) && (!d || d <= bz));
+    if (m || (w && bx && !whole)) {
       chip.className = 's-status warn'; chip.title = '';
-      chip.innerHTML = `${icon('warn', 16)} <span class="s-long">${m[1]} parts are too big for your ${printerName()}</span><span class="s-short">Too big</span><button type="button" id="sShrink">Shrink to fit</button>`;
-      $('sShrink').onclick = shrinkToFit;
+      chip.innerHTML = `${icon('warn', 16)} <span class="s-long">${m ? 'Some parts exceed the bed' : 'Whole sign exceeds the bed'}</span><span class="s-short">Oversized</span><button type="button" id="sPlanFromFit">Plan pieces</button>${m ? '<button type="button" id="sShrink">Shrink to fit</button>' : ''}`;
+      $('sPlanFromFit').onclick = openSizePlan;
+      if (m) $('sShrink').onclick = shrinkToFit;
     } else {
-      // The fit check is per piece. When the whole sign is wider than the bed,
-      // say plainly that it prints one letter at a time.
-      const [w, h, d] = (size.match(/[\d.]+/g) || []).map(Number);
-      const [bx, by, bz] = ['bedX', 'bedY', 'bedZ'].map(id => Number($(id).value) || 0);
-      const whole = !w || !bx || (((w <= bx && h <= by) || (w <= by && h <= bx)) && (!d || d <= bz));
-      chip.className = 's-status ok';
-      chip.title = whole ? '' : 'The whole sign is bigger than the print bed, but every letter fits, so you print the letters one at a time and put them together.';
-      chip.innerHTML = `${icon('check', 16)} <span class="s-long">${whole ? `Fits your ${printerName()}` : `Fits your ${printerName()} one letter at a time`} · ${whole ? '' : 'sign is '}${size || ''}${fil && fil !== '–' ? ` · about ${fil} filament` : ''}</span><span class="s-short">${whole ? 'Fits' : 'Fits in pieces'} · ${size || ''}</span>`;
+      const checked = whole && /^Individual parts fit/.test(txt);
+      chip.className = checked ? 's-status ok' : 's-status';
+      chip.title = '';
+      chip.innerHTML = checked ? `${icon('check', 16)} <span class="s-long">Fits within the bed bounds · ${size}${fil && fil !== '–' ? ` · about ${fil} filament` : ''}</span><span class="s-short">Fits · ${size}</span>` : '<span>Choose a printer and add a design to check fit.</span>';
     }
   }
   // Work out the height that makes the biggest part fit, set it, and check
@@ -775,6 +779,7 @@ function startSimpleShell() {
   function built(ms = 4000) { return new Promise(res => { const t = setTimeout(done, ms); function done() { clearTimeout(t); window.removeEventListener('os3d:built', done); res(); } window.addEventListener('os3d:built', done); }); }
   async function ready() { if ($('saveProject').disabled) await Promise.race([built(30000), (async () => { for (let i = 0; i < 300 && $('saveProject').disabled; i++) await wait(100); })()]); await wait(150); }
   async function begin(intent) {
+    if (intent === 'resume' && !hasDraft()) { intro.querySelector('[data-intent="resume"]').hidden = true; return; }
     if (intent === 'open') { $('startFresh').click(); await ready(); $('helpClose').click(); $('openProject').click(); return; }
     (intent === 'resume' ? $('resumeDraft') : $('startFresh')).click();
     await ready();

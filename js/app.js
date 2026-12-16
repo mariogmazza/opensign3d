@@ -1495,6 +1495,55 @@ function exportParts() {
   }));
 }
 
+// Plan using the actual per-letter geometry even when all letters share a colour.
+window.addEventListener('os3d:split-plan', async ({ detail }) => {
+  const design = state.design;
+  const groups = [];
+  const owned = new Set();
+  try {
+    if (!design?.letters.length || state.source.kind !== 'text' || state.target !== 'printer')
+      throw Error('Open a 3D-printed text sign to plan print pieces.');
+    if (state.objects.length)
+      throw Error('Print pieces supports letters only. Save your project before removing separate 3D objects, or export them with Download 3MF.');
+    const [width, depth, height] = ['bedX', 'bedY', 'bedZ'].map(id => Number($(id).value));
+    const bed = { width, depth, height, margin: 3 };
+    if (![width, depth, height].every(n => Number.isFinite(n) && n > 6))
+      throw Error('Enter valid bed dimensions in Size.');
+    const [{ planPrintParts }, { buildPrintKit }] = await Promise.all([import('./print-plan.js'), import('./print-kit.js')]);
+    const name = state.text.trim().replace(/\s+/g, ' ') || 'sign';
+    for (const [i, letter] of design.letters.entries()) {
+      if (state.design !== design) throw Error('The sign changed. Plan the pieces again.');
+      const label = state.letterLabels[i] || `Letter ${i + 1}`;
+      const hasBack = Boolean(letter.geometries.base);
+      const parts = PARTS.filter(p => letter.geometries[p]).map(p => {
+        const geometry = letter.geometries[p].clone();
+        owned.add(geometry);
+        return { id: p, name: `${label} ${PART_LABEL[p]}`, geometry,
+          isBack: p === 'base' || (!hasBack && p === 'shell'), colorHex: letterColor(state.letterEdits[i], state.colors, p) };
+      });
+      if (!parts.length) throw Error(`Letter ${i + 1} (${label}) has no printable geometry.`);
+      let result;
+      try { result = await planPrintParts(parts, bed, { split: detail.split, bridge: detail.bridge && letter.lighting !== 'halo' }); }
+      catch (err) {
+        const hint = err.message.includes('needs to be cut') ? ' Select “Separate letters and cut oversized ones” or try a larger bed.'
+          : /closed|solid-volume|mesh budget/.test(err.message) ? ' To keep the print solid, try a larger bed, a smaller letter or a different lighting style.' : '';
+        throw Error(`Letter ${i + 1} (${label}): ${err.message}${hint}`);
+      }
+      for (const piece of result.parts) owned.add(piece.geometry);
+      if (detail.bridge && letter.lighting === 'halo' && result.cuts.length)
+        result.warnings.push('Back connectors skipped for halo lettering to avoid interfering with spacers.');
+      groups.push({ ...result, label, bounds: letter.bounds, outline: letter.outline });
+    }
+    const kit = await buildPrintKit(groups, bed, name, { ...detail, joined: Boolean(design.bars) });
+    detail.complete({ ...kit, download(valid) {
+      if (state.design !== design || state.objects.length || state.target !== 'printer')
+        throw Error('The design changed. Plan the pieces again.');
+      if (valid()) download(kit.blob, `${slug(name)}-print-pieces.zip`);
+    } });
+  } catch (err) { detail.complete(null, err.message); }
+  finally { for (const geometry of owned) geometry.dispose(); }
+});
+
 function cutContours() {
   // Nested face outlines for laser/hybrid; plain outlines for printer target.
   if (state.target === 'printer' || !state.design) {
@@ -1531,7 +1580,7 @@ function updateFormatWarning() {
 /* ------------------------------------------------------------------ */
 
 const EXPORT_BTN_LABEL = {
-  '3mf': 'Export 3MF — 3D print',
+  '3mf': 'Download 3MF — 3D print',
   stl: 'Export STL — 3D print',
   stlcolour: 'Export STL per colour — 3D print',
   dxf: 'Export DXF — Laser/CNC',
@@ -1637,6 +1686,7 @@ async function doExport() {
       } else if (format === '3mf') {
         const parts = state.importedGeos.map((g, i) => ({ id: 'm' + i, name: 'Imported_' + (i + 1), geometry: g, colorHex: state.colors.shell }));
         download(await build3mf([...parts,...objectParts], name), `${slug(name)}.3mf`);
+        toast('3MF downloaded. Open it in your slicer, check the parts and colours, then slice.', 7000);
       } else {
         toast('Imported meshes can be re-exported as .STL or .3MF only.');
       }
@@ -1674,7 +1724,8 @@ async function doExport() {
       });
       download(blob, `${slug(name)}-fabrication.zip`);
     }
-    toast(`Exported ${format.toUpperCase()} package for “${name}”.`);
+    if (format === '3mf') toast('3MF downloaded. Open it in your slicer, check the parts and colours, then slice.', 7000);
+    else toast(`Exported ${format.toUpperCase()} package for “${name}”.`);
   } catch (err) {
     console.error(err);
     toast('Export failed: ' + err.message);
@@ -2358,6 +2409,7 @@ $('templateApply').addEventListener('click',async()=>{
 $('saveProject').addEventListener('click',()=>{
   const p=currentProject(); if(!p)return;
   download(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}),slug(p.text)+'.os3d');
+  toast('Editable project saved. Reopen it in OpenSign3D to make changes. Use Download 3MF for your slicer.', 7000);
 });
 $('openProject').addEventListener('click',()=>$('projectFile').click());
 $('projectFile').addEventListener('change',async e=>{

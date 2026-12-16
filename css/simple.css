@@ -36,6 +36,7 @@ body:not(.s-custom-printer):not([data-level="pro"]) .s-custom{display:none!impor
 .s-intent strong{font-size:16px}
 .s-intent span{color:var(--s-muted);font-size:13.5px;line-height:1.35}
 .s-intent:hover,.s-intent:focus-visible{border-color:var(--s-accent);box-shadow:0 0 0 4px var(--s-accent-soft);outline:none;transform:translateY(-1px)}
+.s-welcome .s-link[hidden]{display:none}
 .s-welcome-foot{display:flex;gap:18px;margin-top:16px;flex-wrap:wrap}
 .s-link{background:none;border:0;color:var(--s-accent);font:inherit;font-weight:600;cursor:pointer;display:inline-flex;gap:6px;align-items:center;padding:8px 0;min-height:40px}
 .simple-ui #launchMessage{margin-top:14px;font-size:12px}
@@ -340,3 +341,15 @@ body.s-sheet-drag #designPanel{transition:none!important}
 .s-sheet-handle{touch-action:none}
 /* with the panel fully open the 3D view is only a strip: keep just the fit chip there */
 body.s-sheet-full .s-pill{display:none}
+
+/* Oversized signs: compact, readable controls on desktop and touch layouts. */
+.s-oversize { border: 1px solid var(--line, #9997); border-radius: 14px; padding: 12px; margin: 8px 0; }
+.s-oversize h3 { font-size: 1rem; margin: 0 0 6px; }
+.s-oversize p { margin: 6px 0 10px; }
+.s-oversize .field, .s-oversize .btn { width: 100%; min-height: 44px; }
+.s-split-bridge { display: flex; touch-action: manipulation; align-items: center; gap: 8px; min-height: 44px; margin: 3px 0; }
+.s-oversize ul { padding-left: 20px; margin: 5px 0 12px; }
+.s-oversize li { margin-block: 5px; }
+.s-oversize [hidden], .s-oversize[hidden] { display: none; }
+.s-oversize [role="status"]:empty { margin: 0; }
+.s-oversize .s-cut-map { display: block; width: 100%; max-height: 180px; object-fit: contain; margin-bottom: 8px; border-radius: 6px; }

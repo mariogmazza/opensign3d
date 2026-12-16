@@ -57,6 +57,7 @@ try{
  await page.locator('#exportFormat').selectOption('3mf');
  const out=page.waitForEvent('download');await page.locator('#exportBtn').click();
  const model=await out;assert.match(model.suggestedFilename(),/\.3mf$/);
+ await page.getByText('3MF downloaded. Open it in your slicer', {exact:false}).waitFor();
  const bytes=await readFile(await model.path());assert.equal(bytes.subarray(0,2).toString(),'PK');
  const JSZip=(await import('jszip')).default;const archive=await JSZip.loadAsync(bytes);const xml=await archive.file('3D/3dmodel.model').async('string');assert.ok(xml.includes('Box copy'));assert.ok(xml.includes('triangle.obj'));
  await page.evaluate(()=>navigator.serviceWorker.ready);
@@ -265,9 +266,14 @@ try{
  const sp=await simple.newPage();
  sp.on('pageerror',e=>errors.push(e.message));
  await sp.goto(base);
+ await sp.waitForFunction(()=>window.__simpleShell);
+ const resume=sp.locator('[data-intent="resume"]');
+ assert.equal(await resume.isVisible(),false);
+ await sp.evaluate(()=>window.__simpleShell.begin('resume'));
+ assert.equal(await sp.locator('.s-welcome').isVisible(),true);
  await sp.locator('[data-intent="name"]').click();
  await sp.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
- await sp.waitForFunction(()=>document.querySelector('#textInput').value==='NAME'&&document.querySelector('.s-status.ok'));
+ await sp.waitForFunction(()=>document.querySelector('#textInput').value==='NAME'&&document.querySelector('.s-status.ok,#sPlanFromFit'));
  assert.equal(await sp.locator('body.simple-ui').count(),1);
  assert.equal(await sp.locator('.stage-toolbar').isVisible(),false);
  await sp.locator('.s-stepper [data-step="size"]').click();
@@ -280,9 +286,11 @@ try{
  await sp.locator('#sPrinter').selectOption({label:'Bambu Lab A1 mini — 180 × 180 mm bed'});
  await sp.evaluate(()=>{const r=document.querySelector('#heightRange');r.value=250;r.dispatchEvent(new Event('input',{bubbles:true}));});
  await sp.locator('#sShrink').click();
- await sp.waitForFunction(()=>document.querySelector('.s-status.ok')&&Number(document.querySelector('#heightRange').value)<250,{},{timeout:60000});
+ await sp.waitForFunction(()=>!document.querySelector('#sShrink')&&Number(document.querySelector('#heightRange').value)<250,{},{timeout:60000});
  await sp.locator('.s-stepper [data-step="make"]').click();
  assert.equal(await sp.locator('#sDownload').isVisible(),true);
+ assert.equal(await sp.locator('#saveProject').getAttribute('aria-label'),'Save editable project');
+ assert.match(await sp.locator('[data-more=saveProject]').textContent(),/Save editable project/);
  // See-through view toggles on and off (view only)
  await sp.locator('#sXray').click();
  assert.equal(await sp.locator('#sXray').getAttribute('aria-pressed'),'true');
