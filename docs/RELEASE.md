@@ -8,7 +8,7 @@ On a public GitHub repository, configure Settings → Pages → Source: GitHub A
 
 ## Published candidate
 
-The [v0.13.0-rc.1 GitHub prerelease](https://github.com/mariogmazza/opensign3d/releases/tag/v0.13.0-rc.1) was published by the successful main run 49727599667. The release targets commit 33797065a0c9427b09157690f6b092ac7e8a9e72 and includes deployable ZIP, checksum and version/SHA metadata. Pages has not been configured or verified and the ZIP is not a local executable.
+The [v0.13.0-rc.1 GitHub prerelease](https://github.com/mariogmazza/opensign3d/releases/tag/v0.13.0-rc.1) was published by the successful main run 49727599667. The release targets commit 33797065a0c9427b09157690f6b092ac7e8a9e72 and includes deployable ZIP, checksum and version/SHA metadata. The published ZIP was downloaded again, passed its published SHA-256 checksum (6c8ec805d21420212eb49c514c0fe4126ad7b5476d4ce85421cdbf6dd3b77f98) and ZIP integrity check (94 files). The existing Pages URL returned HTTP 200, but served the unbuilt source with external CDN imports (legacy Pages build run 49727597774); it is **not** the released offline bundle. Change Pages source to GitHub Actions and run the opt-in deployment above before treating the hosted URL as the candidate. The ZIP is not a local executable.
 
 ## Windows install path (no terminal)
 
