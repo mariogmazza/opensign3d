@@ -236,6 +236,12 @@ test('LED placement choices: every option is complete, saved in projects and che
  assert.equal(captureProject({...sample,lighting:'neon',source:{kind:'text'}},'default').lighting,'neon');
 });
 
+test('joined script pieces are saved only when switched on and must be true or false',()=>{
+ assert.equal(captureProject({...sample,source:{kind:'text'}},'default').joinPieces,undefined);
+ const j=captureProject({...sample,joinPieces:true,source:{kind:'text'}},'default');
+ assert.equal(j.joinPieces,true);assert.equal(readProject(j).joinPieces,true);
+ assert.throws(()=>readProject({...sample,joinPieces:'yes'}));
+});
 test('Halo gap, neon strip width and the extra light checks',()=>{
  const {fitCheck,lightChecks,suggestLighting}=lighting;
  // Neon groove = strip + 0.4 mm, centred, with at least 1.2 mm of wall either side.

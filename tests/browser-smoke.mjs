@@ -336,6 +336,23 @@ try{
  assert.equal(await sp.locator('#sPanelBtn').getAttribute('aria-expanded'),'false');
  await sp.locator('#sPanelBtn').click();
  assert.equal(await sp.locator('#designPanel').isVisible(),true);
+ // Guided tour: opens from Help, steps forward, and Esc ends it
+ await sp.evaluate(()=>window.__simpleShell.startTour());
+ await sp.waitForSelector('.s-tour-card',{timeout:5000});
+ assert.match(await sp.locator('.s-tour-card').innerText(),/Step 1 of 5/);
+ await sp.locator('.s-tour-card button',{hasText:'Next'}).click();
+ assert.match(await sp.locator('.s-tour-card').innerText(),/Step 2 of 5/);
+ await sp.keyboard.press('Escape');
+ await sp.waitForFunction(()=>!document.querySelector('.s-tour-card')||document.querySelector('.s-tour').hidden,null,{timeout:5000});
+ // Loose script pieces: the Make step counts them and offers connector bars
+ await sp.locator('.s-stepper [data-step="words"]').click();
+ await sp.locator('#textInput').fill('io');
+ await sp.locator('#textInput').dispatchEvent('input');
+ await sp.locator('.s-stepper [data-step="make"]').click();
+ await sp.waitForSelector('#sJoin',{timeout:15000});
+ await sp.locator('#sJoin').check();
+ await sp.waitForFunction(()=>/bar/.test(document.querySelector('.s-pieces')?.textContent||''),null,{timeout:15000});
+ await sp.locator('#sJoin').uncheck();
  await simple.close();
  const narrow=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const np=await narrow.newPage();
@@ -353,7 +370,7 @@ try{
  assert.equal(await np.locator('#saveProject').isVisible(),false);
  await np.locator('#sMoreBtn').tap();
  assert.equal(await np.locator('.s-more-menu').isVisible(),true);
- assert.equal(await np.locator('.s-more-menu [role="menuitem"]').count(),4);
+ assert.equal(await np.locator('.s-more-menu [role="menuitem"]').count(),5);
  await np.keyboard.press('Escape');
  assert.equal(await np.locator('.s-more-menu').isVisible(),false);
  // the bottom panel can hide too, and comes back
@@ -372,6 +389,11 @@ try{
  assert.equal(await np.locator('.s-page:not([hidden])').isVisible(),false);
  await np.locator('.s-sheet-handle').tap();
  assert.equal(await np.locator('.s-page:not([hidden])').isVisible(),true);
+ // the bottom panel snaps to peek, half and full heights
+ await np.evaluate(()=>window.__simpleShell.setSheetSize('full'));
+ assert.equal(await np.evaluate(()=>document.body.dataset.sheet),'full');
+ await np.evaluate(()=>window.__simpleShell.setSheetSize('half'));
+ assert.equal(await np.evaluate(()=>document.body.dataset.sheet),'half');
  await narrow.close();
  // Tablet portrait: Fit keeps the whole sign inside the clear part of the 3D view
  const tab=await browser.newContext({viewport:{width:820,height:1180}});
