@@ -107,7 +107,7 @@ function readManualCut(c) {
   const [x,y]=c.start, d=[c.end[0]-x,c.end[1]-y], length=Math.hypot(...d);
   if (!Number.isFinite(length)||length<0.1) throw Error('The cut endpoints are too close together.');
   const along=d.map(n=>n/length), normal=[-along[1],along[0],0], at=normal[0]*x+normal[1]*y;
-  if (!['none','bridge','flush'].includes(c.connector??'none')) throw Error('Unknown connector type.');
+  if (!['none','bridge','flush','dowel','plug'].includes(c.connector??'none')) throw Error('Unknown connector type.');
   return {...c,connector:c.connector??'none',length,along,normal,at};
 }
 const cutTolerance=0.005;
@@ -122,9 +122,84 @@ function manualProjection(solid,c) {
   }
   return [lo,hi];
 }
+// The removable dowel bridges two blind seam bores, putting nothing on
+// either visible face. A slightly oversized witness cylinder verifies the
+// surrounding material before we subtract so we never drill into a cavity.
+function seamDowel(Manifold,row,c,l,track,release,occupied) {
+  const radius=2, boreRadius=2.3, pinLength=12, boreLength=12.6, wall=1.5;
+  const guardRadius=(boreRadius+wall)/Math.cos(Math.PI/24);
+  const guardLength=boreLength+2*wall;
+  const b=row.solid.boundingBox();
+  const z=b.min[2]+guardRadius, lo=Math.max(0,row.spans[0])+guardRadius;
+  const hi=Math.min(c.length,row.spans[1])-guardRadius;
+  if(hi<lo || z+guardRadius>b.max[2]+EPS) return null;
+  const angle=Math.atan2(c.normal[1],c.normal[0])*180/Math.PI;
+  function cylinder(length,r,center) {
+    const primitive=track(Manifold.cylinder(length,r,r,24,true));
+    const tipped=track(primitive.rotate([0,90,0]));
+    const turn=track(tipped.rotate([0,0,angle]));
+    const body=track(turn.translate(center));
+    for(const s of [primitive,tipped,turn]) release(s);
+    return body;
+  }
+  for(let i=0;i<33;i++) {
+    const t=lo+(hi-lo)*(i===0?0.5:(i-1)/31);
+    const center=[c.start[0]+c.along[0]*t,c.start[1]+c.along[1]*t,z];
+    const probe=cylinder(guardLength,guardRadius,center), bounds=probe.boundingBox();
+    if(occupied.some(b=>[0,1].every(k=>bounds.max[k]>b.min[k]&&bounds.min[k]<b.max[k]))) { release(probe); continue; }
+    const outside=track(Manifold.difference(probe,row.solid));
+    const inside=outside.isEmpty()||Math.abs(outside.volume())<0.00001;
+    release(probe);release(outside);
+    if(!inside) continue;
+    const key=cylinder(pinLength,radius,center);
+    if(fit(key.boundingBox(),l)===null) { release(key); continue; }
+    return {key,pocket:cylinder(boreLength,boreRadius,center),bounds};
+  }
+  return null;
+}
+// Integrated anti-rotation plug: 6 x 5 x 3.2 mm protrusion with a
+// 6.3 mm blind socket and 0.3 mm clearance at each lateral edge.
+function seamPlug(Manifold,row,c,track,release,occupied) {
+  const depth=6, width=5, height=3.2, clear=0.3, wall=1.5, root=2;
+  const b=row.solid.boundingBox(), guardWidth=width+2*(clear+wall);
+  const guardHeight=height+2*(clear+wall), z=b.min[2]+guardHeight/2;
+  const lo=Math.max(0,row.spans[0])+guardWidth/2, hi=Math.min(c.length,row.spans[1])-guardWidth/2;
+  if(hi<lo||z+guardHeight/2>b.max[2]+EPS) return null;
+  const angle=Math.atan2(c.normal[1],c.normal[0])*180/Math.PI;
+  function box(dim,center,shift){
+    const raw=track(Manifold.cube(dim,true)), angled=track(raw.rotate([0,0,angle]));
+    const object=track(angled.translate([center[0]+c.normal[0]*shift,center[1]+c.normal[1]*shift,z]));
+    release(raw);release(angled);
+    return object;
+  }
+  for(let i=0;i<33;i++) {
+    const t=lo+(hi-lo)*(i===0?0.5:(i-1)/31);
+    const xy=[c.start[0]+c.along[0]*t,c.start[1]+c.along[1]*t];
+    const guard=box([depth+clear+wall+root,guardWidth,guardHeight],xy,(depth+clear+wall-root)/2);
+    const bounds=guard.boundingBox();
+    if(occupied.some(b=>[0,1].every(k=>bounds.max[k]>b.min[k]&&bounds.min[k]<b.max[k]))) { release(guard); continue; }
+    const missing=track(Manifold.difference(guard,row.solid));
+    const supported=missing.isEmpty()||Math.abs(missing.volume())<0.00001;
+    release(guard);release(missing);
+    if(supported) return {
+      tenon:box([depth+root,width,height],xy,(depth-root)/2),
+      socket:box([depth+clear+0.1,width+2*clear,height+2*clear],xy,(depth+clear-0.1)/2),
+      center:xy,bounds
+    };
+  }
+  return null;
+}
+function overlapsCut(c,b) {
+  const xy=[b.min[0],b.max[0]].flatMap(x=>[b.min[1],b.max[1]].map(y=>[x,y]));
+  const signed=xy.map(([x,y])=>c.normal[0]*x+c.normal[1]*y-c.at);
+  if(Math.min(...signed)>cutTolerance||Math.max(...signed)<-cutTolerance) return false;
+  const along=xy.map(([x,y])=>linePosition(c,x,y));
+  return Math.min(...along)<=c.length&&Math.max(...along)>=0;
+}
 // The flush key uses a 1.5 mm deep pocket, a 1.3 mm key and 0.3 mm side
 // clearance. Probe an extra 1.2 mm of rear-floor material before cutting.
 function manualConnector(Manifold,row,c,l,track,release,occupied) {
+  if(c.connector==='dowel') return seamDowel(Manifold,row,c,l,track,release,occupied);
   const flush=c.connector==='flush';
   const b=row.solid.boundingBox(), z=b.min[2];
   const depth=flush?2.7:0.2, width=5, length=16, extra=flush?0.6:0, buffer=1;
@@ -177,6 +252,7 @@ export async function planPrintParts(parts, plate, {split=true,bridge=false,manu
   const track = s => (owned.add(s),s);
   const release = s => {owned.delete(s);s.delete();};
   let visited=0,segment=0;
+  const pinnedJointGuards=[];
   try {
     const recur=(rows,depth)=>{
       if(++visited>63 || depth>12) throw Error('Too many cuts. Scale down this letter or choose a larger plate.');
@@ -185,7 +261,9 @@ export async function planPrintParts(parts, plate, {split=true,bridge=false,manu
         segment++;
         rows.forEach(({solid,p},i)=>{
           const geometry=solidToGeometry(solid);
-          results.push({...p,id:p.id+'-s'+segment,name:p.name+' / piece '+segment,geometry,rotation:fits[i],size:size(solid.boundingBox()),segment});
+          const joints=p.joints?.map(({cutNumber,role})=>({cutNumber,role}));
+          const roleLabel=joints?.map(j=>' / cut '+j.cutNumber+' '+j.role).join('')||'';
+          results.push({...p,...(joints?{joints}:{}),id:p.id+'-s'+segment,name:p.name+' / piece '+segment+roleLabel,geometry,rotation:fits[i],size:size(solid.boundingBox()),segment});
           release(solid);
         });
         return;
@@ -230,6 +308,8 @@ export async function planPrintParts(parts, plate, {split=true,bridge=false,manu
       let leaves=[rows];
       for(const [index,c] of manual.entries()){
         const number=index+1, next=[], made=[];
+        if(pinnedJointGuards.some(b=>overlapsCut(c,b)))
+          throw Error('Cut '+number+' is too close to an earlier dowel or plug. Move the cut or change that connector.');
         for(const leaf of leaves){
           const divisions=leaf.map(row=>{
             const pair=row.solid.splitByPlane(c.normal,c.at).map(track);
@@ -245,8 +325,28 @@ export async function planPrintParts(parts, plate, {split=true,bridge=false,manu
           }
           if(divisions.some(d=>d.spans&&(d.spans[0]<-cutTolerance||d.spans[1]>c.length+cutTolerance)))
             throw Error('Cut '+number+' stops inside a printable piece. Extend both endpoints beyond this piece or make the intersecting cut first.');
-          const rear=divisions.find(d=>d.row.p.isBack&&d.spans);
-          if(rear&&c.connector!=='none') {
+          const rear=(['dowel','plug'].includes(c.connector)&&divisions.find(d=>d.row.p.isDowel&&d.spans))||
+            divisions.find(d=>d.row.p.isBack&&d.spans);
+          if(rear&&c.connector==='plug') {
+            const plug=seamPlug(Manifold,{...rear.row,spans:rear.spans},c,track,release,bridgeLocations);
+            if(plug) {
+              const [positive,negative]=rear.pair;
+              const socket=track(Manifold.difference(positive,plug.socket));
+              const tenon=track(Manifold.union(negative,plug.tenon));
+              const collision=track(Manifold.intersection(tenon,socket));
+              const valid=!socket.isEmpty()&&!tenon.isEmpty()&&
+                [tenon,socket,collision].every(s=>s.status()==='NoError')&&
+                positive.volume()-socket.volume()>1&&tenon.volume()-negative.volume()>1&&
+                (collision.isEmpty()||Math.abs(collision.volume())<0.00001);
+              release(plug.socket);release(plug.tenon);release(collision);
+              if(!valid) { release(socket);release(tenon);throw Error('Cut '+number+' could not form a verified plug and socket.'); }
+              release(positive); release(negative);
+              rear.pair=[socket,tenon];
+              rear.roles=['socket','plug'];rear.jointCenter=plug.center;
+              made.push({center:plug.center,plugSide:'negative',socketSide:'positive',socketDirection:c.normal.slice(0,2)});
+              bridgeLocations.push(plug.bounds);pinnedJointGuards.push(plug.bounds);
+            }
+          } else if(rear&&c.connector!=='none') {
             const connector=manualConnector(Manifold,{...rear.row,spans:rear.spans},c,l,track,release,bridgeLocations);
             if(connector) {
               const {key,pocket,bounds}=connector;
@@ -254,7 +354,7 @@ export async function planPrintParts(parts, plate, {split=true,bridge=false,manu
                 for (const [side,part] of rear.pair.entries()) {
                   const carved=track(Manifold.difference(part,pocket));
                   if(carved.isEmpty()||carved.status()!=='NoError'||part.volume()-carved.volume()<1)
-                    throw Error('Cut '+number+' could not reserve both sides of the flush key pocket.');
+                    throw Error('Cut '+number+' could not reserve both sides of the connector.');
                   rear.pair[side]=carved; release(part);
                 }
                 release(pocket);
@@ -262,16 +362,26 @@ export async function planPrintParts(parts, plate, {split=true,bridge=false,manu
               const keyBounds=key.boundingBox(), kind=c.connector;
               made.push({
                 id:rear.row.p.id+'-'+kind+'-'+number+'-'+made.length,
-                name:rear.row.p.name+' / '+(kind==='flush'?'flush glue key ':'rear glue-on bridge ')+number,
+                name:rear.row.p.name+' / '+({flush:'flush glue key ',bridge:'rear glue-on bridge ',dowel:'hidden seam dowel '}[kind])+number,
                 geometry:solidToGeometry(key),rotation:fit(keyBounds,l),size:size(keyBounds),
                 cutNumber:number,colorHex:rear.row.p.colorHex,connector:true,connectorType:kind
               });
-              results.push(made[made.length-1]); bridgeLocations.push(bounds); release(key);
+              results.push(made[made.length-1]); bridgeLocations.push(bounds);
+              if(kind==='dowel') pinnedJointGuards.push(bounds);
+              release(key);
             }
           }
           const split=[[],[]];
-          for(const {row,pair} of divisions) {
-            pair.forEach((solid,i)=>solid.isEmpty()?release(solid):split[i].push({solid,p:row.p}));
+          for(const {row,pair,roles,jointCenter} of divisions) {
+            pair.forEach((solid,i)=>{
+              if(solid.isEmpty()) { release(solid);return; }
+              const joints=(row.p.joints||[]).filter(j=>{
+                const positive=c.normal[0]*j.anchor[0]+c.normal[1]*j.anchor[1]>c.at;
+                return positive===(i===0);
+              });
+              if(roles) joints.push({cutNumber:number,role:roles[i],anchor:jointCenter});
+              split[i].push({solid,p:roles||row.p.joints?{...row.p,joints}:row.p});
+            });
             release(row.solid);
           }
           next.push(...split.filter(s=>s.length));
@@ -279,7 +389,7 @@ export async function planPrintParts(parts, plate, {split=true,bridge=false,manu
         if (next.length===leaves.length) throw Error('Cut '+number+' does not cross printable material. Move it or extend its endpoints.');
         if (next.length>32) throw Error('Too many printable tiles. Simplify the manual cuts.');
         if(c.connector!=='none'&&!made.length) warnings.push('Cut '+number+': the selected connector could not fit safely; no connector was added.');
-        cuts.push({axis:'custom',start:c.start,end:c.end,bridge:made.length>0,connector:made.length?c.connector:'none',cutNumber:number});
+        cuts.push({axis:'custom',start:c.start,end:c.end,bridge:made.length>0,connector:made.length?c.connector:'none',cutNumber:number,...(c.connector==='plug'&&made.length?{integratedJoints:made}:{} )});
         leaves=next;
       }
       if(leaves.some(leaf=>leaf.some(({solid})=>fit(solid.boundingBox(),l)===null)))

@@ -131,7 +131,7 @@ try {
   const oldEnd = await page.locator('#sCutEY').inputValue();
   await field('sCutAngle', 13);
   assert.notEqual(await page.locator('#sCutEY').inputValue(), oldEnd);
-  const view = (await page.locator('.s-cut-editor-map').getAttribute('viewBox')).split(' ').map(Number);
+  const view = (await page.locator('.s-cut-custom .s-cut-editor-map').getAttribute('viewBox')).split(' ').map(Number);
   const w = view[2] + 2 * view[0], h = view[3] + 2 * view[0];
   await field('sCutSX', w / 2 - 8); await field('sCutSY', -10);
   await field('sCutEX', w / 2 + 8); await field('sCutEY', h + 10);
@@ -162,6 +162,57 @@ try {
     const { writeFile } = await import('node:fs/promises');
     await writeFile(process.env.QA_CUSTOM_FIXTURE, await manual.generateAsync({ type:'nodebuffer' }));
   }
+  // Separate front editing, plate-side orientation, and signed-map distinction.
+  await page.locator('#sSplitMode').selectOption('auto');
+  await page.locator('#sFrontMode').selectOption('stagger');
+  let frontZip = await kit(/No front seam/);
+  assert.match(await frontZip.file('START-HERE.txt').async('string'), /Front cover fits whole/);
+  await page.locator('#sFrontMode').selectOption('manual');
+  await page.locator('#sFaceCutAdd').click();
+  await page.locator('#sFrontOrientation').selectOption('front');
+  frontZip = await kit(/1 front cut/);
+  assert.ok((await frontZip.file('assembly-map.svg').async('string')).includes('stroke="#124dd3"'));
+  assert.match(await frontZip.file('START-HERE.txt').async('string'), /visible face down/);
+  await inspectFiles(frontZip, [360, 380, 100]);
+
+  // Thick solid lettering receives native joints, but the visible front is untouched.
+  await text('I');
+  await step('look');
+  await page.locator('.s-lights [data-light="none"]').click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).lighting === 'none');
+  await step('make');
+  assert.equal(await page.locator('#sFrontFinish').isVisible(), false);
+  await page.locator('#sSplitMode').selectOption('custom');
+  await page.locator('#sCutAdd').click();
+  const cutStartX = await page.locator('#sCutSX').inputValue();
+  const cutEndX = await page.locator('#sCutEX').inputValue();
+  await page.locator('#sCutFlip').click();
+  assert.equal(await page.locator('#sCutSX').inputValue(), cutEndX);
+  assert.equal(await page.locator('#sCutEX').inputValue(), cutStartX);
+  await page.locator('#sCutConnector').selectOption('plug');
+  const plugZip = await kit(/1 integrated plug/);
+  assert.equal(plugZip.file(/-plug\.3mf$/).length, 1);
+  assert.equal(plugZip.file(/-socket\.3mf$/).length, 1);
+  assert.ok((await plugZip.file('assembly-map.svg').async('string')).includes('>J1</text>'));
+  await inspectFiles(plugZip, [360, 380, 100]);
+  await page.locator('#sCutConnector').selectOption('dowel');
+  const pinZip = await kit(/1 alignment pin/);
+  assert.equal(pinZip.file(/alignment-pin-1\.3mf$/).length, 1);
+  await inspectFiles(pinZip, [360, 380, 100]);
+
+  if (process.env.QA_FRONT_FIXTURE) {
+    const { writeFile } = await import('node:fs/promises');
+    const batch = new JSZip();
+    for (const [type, archive] of [['front', frontZip], ['plug', plugZip], ['pin', pinZip]]) {
+      for (const file of Object.values(archive.files).filter(f => f.name.endsWith('.3mf')))
+        batch.file(type + '/' + file.name, await file.async('nodebuffer'));
+    }
+    await writeFile(process.env.QA_FRONT_FIXTURE, await batch.generateAsync({ type: 'nodebuffer' }));
+  }
+  await text('O');
+  await step('look');
+  await page.locator('.s-lights [data-light="front"]').click();
+  await page.waitForFunction(() => (JSON.parse(localStorage.getItem('opensign3d-text-draft-v1')).lighting ?? 'front') === 'front');
   await step('size');
   await height(330);
   await page.evaluate(() => navigator.serviceWorker.ready);
