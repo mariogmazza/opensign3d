@@ -1495,6 +1495,16 @@ function exportParts() {
   }));
 }
 
+window.addEventListener('os3d:split-glyphs', ({ detail }) => {
+  const design = state.source.kind === 'text' && state.target === 'printer' ? state.design : null;
+  detail({ token: design, glyphs: (design?.letters ?? []).map((letter, index) => ({
+    index, label: state.letterLabels[index] || 'Letter',
+    origin: [letter.bounds.min.x, letter.bounds.min.y],
+    size: [letter.bounds.max.x - letter.bounds.min.x, letter.bounds.max.y - letter.bounds.min.y],
+    outline: letter.outline
+  })) });
+});
+
 // Plan using the actual per-letter geometry even when all letters share a colour.
 window.addEventListener('os3d:split-plan', async ({ detail }) => {
   const design = state.design;
@@ -1522,20 +1532,36 @@ window.addEventListener('os3d:split-plan', async ({ detail }) => {
           isBack: p === 'base' || (!hasBack && p === 'shell'), colorHex: letterColor(state.letterEdits[i], state.colors, p) };
       });
       if (!parts.length) throw Error(`Letter ${i + 1} (${label}) has no printable geometry.`);
+      const cuts = detail.manualCuts?.[i] ?? [];
+      const global = ([x, y]) => [x + letter.bounds.min.x, y + letter.bounds.min.y];
+      const manualCuts = cuts.map(c => ({
+        start: global(c.start), end: global(c.end),
+        connector: letter.lighting === 'halo' ? 'none' : c.connector
+      }));
       let result;
-      try { result = await planPrintParts(parts, bed, { split: detail.split, bridge: detail.bridge && letter.lighting !== 'halo' }); }
+      try { result = await planPrintParts(parts, bed, { split: detail.split, bridge: detail.bridge && letter.lighting !== 'halo', manualCuts }); }
       catch (err) {
         const hint = err.message.includes('needs to be cut') ? ' Select “Separate letters and cut oversized ones” or try a larger bed.'
           : /closed|solid-volume|mesh budget/.test(err.message) ? ' To keep the print solid, try a larger bed, a smaller letter or a different lighting style.' : '';
         throw Error(`Letter ${i + 1} (${label}): ${err.message}${hint}`);
       }
       for (const piece of result.parts) owned.add(piece.geometry);
-      if (detail.bridge && letter.lighting === 'halo' && result.cuts.length)
+      if ((detail.bridge || cuts.some(c => c.connector !== 'none')) && letter.lighting === 'halo' && result.cuts.length)
         result.warnings.push('Back connectors skipped for halo lettering to avoid interfering with spacers.');
       groups.push({ ...result, label, bounds: letter.bounds, outline: letter.outline });
     }
     const kit = await buildPrintKit(groups, bed, name, { ...detail, joined: Boolean(design.bars) });
-    detail.complete({ ...kit, download(valid) {
+    const suggestions = groups.map(g => g.cuts.filter(c => !c.start).map(c => {
+      const x = c.axis === 'X';
+      const pad = 1;
+      const local = ([a, b]) => [a - g.bounds.min.x, b - g.bounds.min.y];
+      return {
+        start: local(x ? [c.at, c.span[0] - pad] : [c.span[0] - pad, c.at]),
+        end: local(x ? [c.at, c.span[1] + pad] : [c.span[1] + pad, c.at]),
+        connector: c.bridge ? 'bridge' : 'none'
+      };
+    }));
+    detail.complete({ ...kit, suggestions, download(valid) {
       if (state.design !== design || state.objects.length || state.target !== 'printer')
         throw Error('The design changed. Plan the pieces again.');
       if (valid()) download(kit.blob, `${slug(name)}-print-pieces.zip`);
