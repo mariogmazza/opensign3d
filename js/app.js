@@ -1692,6 +1692,7 @@ function cutContours() {
 }
 
 const FORMAT_NOTES = {
+  '3mf-orca': 'Use the printer and filament profiles you already have in OrcaSlicer. Check or reassign each named part before slicing. Use Standard 3MF to keep raised or tilted parts together.',
   stl: '⚠ STL saves the shape only, with no colours or part names. Pick 3MF to keep your colours.',
   stlcolour: 'ℹ Use this when your slicer opens the 3MF as one grey shape. Load all the files together and give each one its filament.',
   dxf: 'ℹ DXF holds flat cut lines only, with no depth and no colours. Most CNC and laser programs open it.',
@@ -1711,6 +1712,7 @@ function updateFormatWarning() {
 
 const EXPORT_BTN_LABEL = {
   '3mf': 'Download 3MF — 3D print',
+  '3mf-orca': 'Download 3MF — OrcaSlicer colours',
   stl: 'Export STL — 3D print',
   stlcolour: 'Export STL per colour — 3D print',
   dxf: 'Export DXF — Laser/CNC',
@@ -1724,6 +1726,7 @@ function updateExportButton() {
 
 const FORMAT_WHAT = {
   '3mf': 'You get: one 3MF file with the letter walls, back plate and front cover as separate pieces, with your colours saved in the file.',
+  '3mf-orca': 'You get: separate named parts with colour groups. No printer, bed size, or filament type is embedded.',
   stl: 'You get: one STL file for each piece, shape only, with no colours.',
   stlcolour: 'You get: a ZIP with one STL file for each filament colour, lined up to load as one object, and a short how-to.',
   step: 'You get: one STEP file with the three pieces, for CAD programs (experimental).',
@@ -1796,6 +1799,8 @@ async function doExport() {
   if(!rebuild())return;
   const check=assess(guideSnapshot())[5];if(check.level==='error'){toast(check.message,5000);guideController?.showExport();goToSection('exportCard');return;}
   const format = els.exportFormat.value;
+  const orcaColors = format === '3mf-orca';
+  const threeMf = format === '3mf' || orcaColors;
   const name = state.text.trim().replace(/\s+/g,' ') || 'sign';
   let objectParts=[];
   try {
@@ -1818,9 +1823,9 @@ async function doExport() {
         download(buildStlBlob(merged), `${slug(name)}-imported.stl`);
         if(!triangles.includes(merged))merged.dispose();
         triangles.forEach(g=>g.dispose());
-      } else if (format === '3mf') {
+      } else if (threeMf) {
         const parts = state.importedGeos.map((g, i) => ({ id: 'm' + i, name: 'Imported_' + (i + 1), geometry: g, colorHex: state.colors.shell }));
-        download(await build3mf([...parts,...objectParts], name), `${slug(name)}.3mf`);
+        download(await build3mf([...parts,...objectParts], name, {orcaColors}), `${slug(name)}${orcaColors?'-orca-colours':''}.3mf`);
         toast('3MF downloaded. Open it in your slicer, check the parts and colours, then slice.', 7000);
       } else {
         toast('Imported meshes can be re-exported as .STL or .3MF only.');
@@ -1831,9 +1836,9 @@ async function doExport() {
     const parts = [...exportParts(),...objectParts];
     if (!parts.length) { toast('Design is empty — type some text or import artwork first.'); return; }
 
-      const assembly=!!state.design?.nonplanar&&$('groupPosed3mf').checked;
-    if (format === '3mf') {
-      download(await build3mf(parts, name, {assembly}), `${slug(name)}.3mf`);
+    const assembly=!orcaColors&&!!state.design?.nonplanar&&$('groupPosed3mf').checked;
+    if (threeMf) {
+      download(await build3mf(parts, name, {assembly,orcaColors}), `${slug(name)}${orcaColors?'-orca-colours':''}.3mf`);
     } else if (format === 'stl') {
       for (const p of parts) download(buildStlBlob(p.geometry), `${slug(name)}-${slug(p.name)}-${p.id}.stl`);
       toast('STL exported (geometry only — colours are not stored in STL).');
@@ -1860,7 +1865,7 @@ async function doExport() {
       });
       download(blob, `${slug(name)}-fabrication.zip`);
     }
-    if (format === '3mf') toast('3MF downloaded. Open it in your slicer, check the parts and colours, then slice.', 7000);
+    if (threeMf) toast('3MF downloaded. Open it in your slicer, check the parts and colours, then slice.', 7000);
     else toast(`Exported ${format.toUpperCase()} package for “${name}”.`);
   } catch (err) {
     console.error(err);

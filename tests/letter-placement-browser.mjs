@@ -61,6 +61,25 @@ try {
   await page.locator('#groupPosed3mf').check();
   if(process.env.QA_XYZ_FIXTURE)await writeFile(process.env.QA_XYZ_FIXTURE,bytes);
 
+  await page.locator('#exportFormat').selectOption('3mf-orca');
+  assert.equal(await page.locator('#assemblyOption').isVisible(),false);
+  const orca=await save('#exportBtn');
+  const orcaZip=await JSZip.loadAsync(orca);
+  const orcaXml=await orcaZip.file('3D/3dmodel.model').async('string');
+  const groups=[...orcaXml.matchAll(/<m:colorgroup id="(\d+)"><m:color color="(#[0-9A-F]{8})"\/><\/m:colorgroup>/g)];
+  assert.ok(groups.length>=2 && groups.length<6);
+  assert.equal(new Set(groups.map(g=>g[2])).size,groups.length);
+  assert.ok(groups.every(g=>Number(g[1])>7));
+  const objectRefs=[...orcaXml.matchAll(/<object [^>]* pid="(\d+)" pindex="0">/g)];
+  assert.equal(objectRefs.length,6);
+  assert.ok(objectRefs.every(o=>groups.some(g=>g[1]===o[1])));
+  assert.equal((orcaXml.match(/<item objectid=/g)||[]).length,6);
+  assert.deepEqual(ranges(orcaXml),v);
+  assert.deepEqual(Object.keys(orcaZip.files).filter(k=>k.startsWith('Metadata/')),[]);
+  if(process.env.QA_ORCA_COLOR_FIXTURE)await writeFile(process.env.QA_ORCA_COLOR_FIXTURE,orca);
+  await page.locator('#exportFormat').selectOption('3mf');
+
+
   const saved=await save('#saveProject');
   assert.equal(JSON.parse(saved).letterEdits[0].rotationX,20);
   assert.equal(JSON.parse(saved).letterEdits[0].rotationY,-8);
