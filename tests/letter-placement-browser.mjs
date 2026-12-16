@@ -30,8 +30,8 @@ try {
   }
   const ranges=xml=>Object.fromEntries([...xml.matchAll(/<object id="[^"]+" name="([^"]+)"[^>]*>([\s\S]*?)<\/object>/g)].map(([,name,body])=>{
     const z=[...body.matchAll(/<vertex x="[^"]+" y="[^"]+" z="([^"]+)"\/>/g)].map(m=>Number(m[1]));
-    return [name,[Math.min(...z),Math.max(...z)]];
-  }));
+    return z.length ? [name,[Math.min(...z),Math.max(...z)]] : null;
+  }).filter(Boolean));
   await page.goto(origin+'/?ui=classic');await page.locator('#startFresh').click();
   await page.locator('#helpStart').click();await page.locator('#guideClose').click();
   await page.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
@@ -52,6 +52,13 @@ try {
   assert.ok(Math.abs(v['Letter 1 Back_Base'][0])<.01);
   assert.ok(v['Letter 1 Back_Base'][1]>10);
   assert.deepEqual(v['Letter 2 Back_Base'],[0,3]);
+  assert.equal((xml.match(/<component objectid=/g)||[]).length,6);
+  assert.equal((xml.match(/<item objectid=/g)||[]).length,1);
+  await page.locator('#groupPosed3mf').uncheck();
+  const loose=(await model()).xml;
+  assert.equal((loose.match(/<item objectid=/g)||[]).length,6);
+  assert.deepEqual(ranges(loose),v);
+  await page.locator('#groupPosed3mf').check();
   if(process.env.QA_XYZ_FIXTURE)await writeFile(process.env.QA_XYZ_FIXTURE,bytes);
 
   const saved=await save('#saveProject');

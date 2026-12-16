@@ -1068,7 +1068,7 @@ const letterPlacementUI=mountLetterPlacementUI({
     if(!d||!edit||d.bounds.isEmpty())return;
     const dz=(edit.dz||0)-d.bounds.min.z;
     if(Math.abs(dz)>10000){toast('This letter is too far from the build plane. Reduce its Z offset first.');return;}
-    editSelected({dz:Math.round(dz*10000)/10000});
+    editSelected({dz:Math.ceil(dz*10000)/10000});
   }
 });
 for(const [id,key,min,max] of [['quickX','dx',-500,500],['quickY','dy',-500,500],['quickScale','scale',50,200],['quickRotation','rotation',-180,180]]){
@@ -1752,6 +1752,7 @@ function contourPathD(pts) {
   return pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${(-p.y).toFixed(1)}`).join(' ') + ' Z';
 }
 function updateExportPreview() {
+  $('assemblyOption').hidden=!(state.design?.nonplanar&&['3mf','zip'].includes(els.exportFormat.value));
   els.epNote.textContent = formatWhat()+(state.objects.length?(state.target==='laser'?' 3D objects are omitted in Laser mode.':' Includes '+state.objects.length+' 3D objects in 3MF/STL/STEP/ZIP; cut outlines and BOM exclude them. Hidden objects still export.'):'');
   if (state.source.kind === 'mesh') {
     els.epDims.textContent = '';
@@ -1830,8 +1831,9 @@ async function doExport() {
     const parts = [...exportParts(),...objectParts];
     if (!parts.length) { toast('Design is empty — type some text or import artwork first.'); return; }
 
+      const assembly=!!state.design?.nonplanar&&$('groupPosed3mf').checked;
     if (format === '3mf') {
-      download(await build3mf(parts, name), `${slug(name)}.3mf`);
+      download(await build3mf(parts, name, {assembly}), `${slug(name)}.3mf`);
     } else if (format === 'stl') {
       for (const p of parts) download(buildStlBlob(p.geometry), `${slug(name)}-${slug(p.name)}-${p.id}.stl`);
       toast('STL exported (geometry only — colours are not stored in STL).');
@@ -1851,7 +1853,7 @@ async function doExport() {
     } else if (format === 'zip') {
       const { list, w, h } = cutContours();
       const blob = await buildPackage({
-        parts, name,
+        parts, name, assembly,
         contoursNested: list, svgW: w, svgH: h,
         bom: estimateBom(state.design, currentParams()),
         dxfText: buildDxf(list), svgText: buildSvg(list, w, h)
