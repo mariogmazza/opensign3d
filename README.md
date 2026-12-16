@@ -4,7 +4,7 @@ Browser-based studio for 3D-printed channel and solid letters, LED signs and las
 
 ## Install and use (no development tools)
 
-The [published release candidate](https://github.com/mariogmazza/opensign3d/releases/tag/v0.13.0-rc.1) provides a static-host deployment ZIP with checksum. Open the [OpenSign3D hosted app](https://mariogmazza.github.io/opensign3d/) once the built Pages deployment is configured and available (the legacy Pages site currently serves the unbuilt source). The public distribution is the **built static HTTPS PWA**, not the unbuilt repository or a local server. The welcome screen runs without WebGL and offers **Install OpenSign3D** when the browser supplies an install prompt, or **How to install** with platform-specific steps.
+The [published release candidate](https://github.com/mariogmazza/opensign3d/releases/tag/v0.13.0-rc.1) provides a static-host deployment ZIP with checksum. Open the [live OpenSign3D release candidate](https://mariogmazza.github.io/opensign3d/) to use or install it. The built offline-capable PWA is now deployed via GitHub Actions; this is a public preview, not yet a stable release. The public distribution is the **built static HTTPS PWA**, not the unbuilt repository or a local server. The welcome screen runs without WebGL and offers **Install OpenSign3D** when the browser supplies an install prompt, or **How to install** with platform-specific steps.
 
 - **Windows:** open the hosted app in Chrome or Edge, choose Install from the launcher or browser menu. It opens in a standalone window and can be launched from the Start menu. No separately installed Python, Node, Git, Docker or local server is needed.
 - **Mac:** use Safari → File → Add to Dock on macOS Sonoma or later, or Chrome’s Install command.
