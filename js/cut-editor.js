@@ -7,12 +7,16 @@ const plotY = (p, origin) => origin[1] - p.y;
 const connectorNotes = {
   bridge: 'Glue a separate flat bridge across the back. It needs a little space between the sign and the wall.',
   flush: 'Glue a separate key into shallow pockets in the back. Best for flush mounting where the backing is thick enough.',
+  plug: 'A built-in rectangular plug and socket align thick solid pieces. The plug is on the right-hand side as you look from Start toward End. Swap the endpoints to flip it.',
+  dowel: 'Print a separate round pin that fits inside two blind holes. Needs thick solid material around the seam and room to bring the parts together.',
   none: 'No printed connector. Use a material-compatible adhesive or mount each piece separately.'
 };
 
-export function mountCutEditor(node, changed) {
-  node.innerHTML = `
-    <label class="field"><span>Letter to cut</span><select id="sCutLetter"></select></label>
+export function mountCutEditor(node, changed, { face = false } = {}) {
+  const prefix = face ? 'sFaceCut' : 'sCut';
+  const ids = str => str.replaceAll('sCut', prefix);
+  node.innerHTML = ids(`
+    <label class="field"><span>${face ? 'Front cover to cut' : 'Letter to cut'}</span><select id="sCutLetter"></select></label>
     <p id="sCutIntro">Add a cut, then drag its blue Start and End handles. Place each end beyond the material you want to cut.</p>
     <svg class="s-cut-editor-map" aria-label="Front view for placing a cut" role="img" hidden></svg>
     <label class="field" id="sCutSelectLabel" hidden><span>Cut to edit</span><select id="sCutSelect"></select></label>
@@ -24,10 +28,13 @@ export function mountCutEditor(node, changed) {
         <label>End Y (mm)<input type="number" step="0.1" id="sCutEY"></label>
       </div>
       <label class="field"><span>Cut angle (°)</span><input type="number" min="-180" max="180" step="0.1" id="sCutAngle"></label>
+      <div class="s-cut-angle-actions"><button class="btn" type="button" id="sCutHorizontal">0° horizontal</button><button class="btn" type="button" id="sCutVertical">90° vertical</button><button class="btn" type="button" id="sCutFlip">Swap start and end</button></div>
       <small>0° points right. Changing the angle keeps the start and pivots the end. X is measured from the left; Y from the bottom.</small>
-      <label class="field"><span>Which connector for this cut?</span><select id="sCutConnector">
+      <label class="field" ${face ? 'hidden' : ''}><span>Which connector for this cut?</span><select id="sCutConnector">
         <option value="bridge">Glue-on back bridge (recommended)</option>
         <option value="flush">Recessed glue key (flush back)</option>
+        <option value="plug">Integrated plug and socket (thick solid parts)</option>
+        <option value="dowel">Hidden alignment pin (thick solid parts)</option>
         <option value="none">No printed connector</option>
       </select></label>
       <p id="sCutConnectorHint"></p>
@@ -35,15 +42,15 @@ export function mountCutEditor(node, changed) {
     </div>
     <button class="btn" type="button" id="sCutAdd">Add a cut</button>
     <button class="btn" type="button" id="sCutUseSuggestions" hidden>Use suggested cuts for this letter</button>
-    <p id="sCutNote" role="status"></p>`;
-  const $ = selector => node.querySelector(selector);
+    <p id="sCutNote" role="status"></p>`);
+  const $ = selector => node.querySelector(ids(selector));
   const letter = $('#sCutLetter'), selector = $('#sCutSelect'), svg = $('.s-cut-editor-map');
   const add = $('#sCutAdd'), suggestionBtn = $('#sCutUseSuggestions'), note = $('#sCutNote');
   const coord = ['#sCutSX', '#sCutSY', '#sCutEX', '#sCutEY'].map($);
   const angle = $('#sCutAngle'), connector = $('#sCutConnector');
   let glyphs = [], token, cuts = new Map(), suggestions = [], selected = 0, pointer = null;
   const list = () => cuts.get(Number(letter.value)) ?? [];
-  const glyph = () => glyphs[Number(letter.value)];
+  const glyph = () => glyphs.find(g => g.index === Number(letter.value));
   const current = () => list()[selected];
   const option = (text, value) => new Option(text, value);
   const degrees = c => one(Math.atan2(c.end[1] - c.start[1], c.end[0] - c.start[0]) / rad);
@@ -67,7 +74,7 @@ export function mountCutEditor(node, changed) {
     [...c.start, ...c.end].forEach((v, i) => { coord[i].value = v; });
     angle.value = degrees(c);
     connector.value = c.connector;
-    $('#sCutConnectorHint').textContent = connectorNotes[c.connector];
+    $('#sCutConnectorHint').textContent = face ? 'Front covers do not get mechanical connectors. Dry-fit the face before gluing so front edges stay level.' : connectorNotes[c.connector];
   }
   function render() {
     const g = glyph(), rows = list();
@@ -78,7 +85,7 @@ export function mountCutEditor(node, changed) {
     $('#sCutSelectLabel').hidden = !rows.length;
     add.disabled = !g || rows.length >= 12;
     suggestionBtn.hidden = !g || !suggestions[g.index]?.length;
-    note.textContent = g ? rows.length ? 'Plan pieces to check the cuts and connector fit.' : 'No custom cuts on this letter. The planner can cut it automatically if needed.' : 'Open a text sign to choose a letter.';
+    note.textContent = g ? rows.length ? 'Plan pieces to check the cuts and connector fit.' : 'No custom cuts on this letter. The planner can cut it automatically if needed.' : face ? 'This sign has no separate printed front cover.' : 'Open a text sign to choose a letter.';
     values();
     paintMap();
   }
@@ -92,14 +99,18 @@ export function mountCutEditor(node, changed) {
     if (!Number.isFinite(input.valueAsNumber)) { values(); return; }
     modify(c => { c[i < 2 ? 'start' : 'end'][i % 2] = one(input.valueAsNumber); });
   }));
-  angle.addEventListener('change', () => {
-    if (!Number.isFinite(angle.valueAsNumber)) { values(); return; }
-    const a = angle.valueAsNumber * rad;
+  const rotate = degrees => {
+    if (!Number.isFinite(degrees)) { values(); return; }
+    const a = degrees * rad;
     modify(c => {
       const length = Math.hypot(c.end[0] - c.start[0], c.end[1] - c.start[1]) || (glyph()?.size[1] ?? 100);
       c.end = [one(c.start[0] + length * Math.cos(a)), one(c.start[1] + length * Math.sin(a))];
     });
-  });
+  };
+  angle.addEventListener('change', () => rotate(angle.valueAsNumber));
+  $('#sCutHorizontal').addEventListener('click', () => rotate(0));
+  $('#sCutVertical').addEventListener('click', () => rotate(90));
+  $('#sCutFlip').addEventListener('click', () => modify(c => { [c.start, c.end] = [c.end, c.start]; }));
   connector.addEventListener('change', () => {
     const val = connector.value;
     modify(c => { c.connector = val; });
@@ -114,7 +125,7 @@ export function mountCutEditor(node, changed) {
     const vertical = w >= h;
     const a = vertical ? [one(w * fraction), one(-pad)] : [one(-pad), one(h * fraction)];
     const b = vertical ? [a[0], one(h + pad)] : [one(w + pad), a[1]];
-    rows.push({ start: a, end: b, connector: 'bridge' });
+    rows.push({ start: a, end: b, connector: face ? 'none' : 'bridge' });
     cuts.set(g.index, rows); selected = rows.length - 1; render(); changed();
   });
   $('#sCutRemove').addEventListener('click', () => { list().splice(selected, 1); render(); changed(); });

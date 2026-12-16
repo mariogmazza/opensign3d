@@ -1497,12 +1497,18 @@ function exportParts() {
 
 window.addEventListener('os3d:split-glyphs', ({ detail }) => {
   const design = state.source.kind === 'text' && state.target === 'printer' ? state.design : null;
-  detail({ token: design, glyphs: (design?.letters ?? []).map((letter, index) => ({
-    index, label: state.letterLabels[index] || 'Letter',
-    origin: [letter.bounds.min.x, letter.bounds.min.y],
-    size: [letter.bounds.max.x - letter.bounds.min.x, letter.bounds.max.y - letter.bounds.min.y],
-    outline: letter.outline
-  })) });
+  const measure = bounds => ({
+    origin: [bounds.min.x, bounds.min.y],
+    size: [bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y]
+  });
+  detail({ token: design, glyphs: (design?.letters ?? []).map((letter, index) => {
+    const face = letter.geometries.face;
+    return {
+      index, label: state.letterLabels[index] || 'Letter', ...measure(letter.bounds),
+      outline: letter.outline, hasFace: Boolean(face),
+      face: face ? measure(face.boundingBox) : null
+    };
+  }) });
 });
 
 // Plan using the actual per-letter geometry even when all letters share a colour.
@@ -1519,7 +1525,9 @@ window.addEventListener('os3d:split-plan', async ({ detail }) => {
     const bed = { width, depth, height, margin: 3 };
     if (![width, depth, height].every(n => Number.isFinite(n) && n > 6))
       throw Error('Enter valid bed dimensions in Size.');
-    const [{ planPrintParts }, { buildPrintKit }] = await Promise.all([import('./print-plan.js'), import('./print-kit.js')]);
+    const [{ planPrintParts }, { buildPrintKit }, { planStaggeredFront }] = await Promise.all([
+      import('./print-plan.js'), import('./print-kit.js'), import('./front-plan.js')
+    ]);
     const name = state.text.trim().replace(/\s+/g, ' ') || 'sign';
     for (const [i, letter] of design.letters.entries()) {
       if (state.design !== design) throw Error('The sign changed. Plan the pieces again.');
@@ -1529,7 +1537,8 @@ window.addEventListener('os3d:split-plan', async ({ detail }) => {
         const geometry = letter.geometries[p].clone();
         owned.add(geometry);
         return { id: p, name: `${label} ${PART_LABEL[p]}`, geometry,
-          isBack: p === 'base' || (!hasBack && p === 'shell'), colorHex: letterColor(state.letterEdits[i], state.colors, p) };
+          isBack: p === 'base' || (!hasBack && p === 'shell'),
+          isDowel: p === 'shell' && Boolean(state.letterEdits[i]?.solid || LIGHTING[letter.lighting]?.solid), colorHex: letterColor(state.letterEdits[i], state.colors, p) };
       });
       if (!parts.length) throw Error(`Letter ${i + 1} (${label}) has no printable geometry.`);
       const cuts = detail.manualCuts?.[i] ?? [];
@@ -1538,8 +1547,11 @@ window.addEventListener('os3d:split-plan', async ({ detail }) => {
         start: global(c.start), end: global(c.end),
         connector: letter.lighting === 'halo' ? 'none' : c.connector
       }));
+      const front = parts.find(p => p.id === 'face');
+      const separate = front && ['stagger', 'manual'].includes(detail.frontMode);
+      const body = separate ? parts.filter(p => p !== front) : parts;
       let result;
-      try { result = await planPrintParts(parts, bed, { split: detail.split, bridge: detail.bridge && letter.lighting !== 'halo', manualCuts }); }
+      try { result = await planPrintParts(body, bed, { split: detail.split, bridge: detail.bridge && letter.lighting !== 'halo', manualCuts }); }
       catch (err) {
         const hint = err.message.includes('needs to be cut') ? ' Select “Separate letters and cut oversized ones” or try a larger bed.'
           : /closed|solid-volume|mesh budget/.test(err.message) ? ' To keep the print solid, try a larger bed, a smaller letter or a different lighting style.' : '';
@@ -1548,7 +1560,32 @@ window.addEventListener('os3d:split-plan', async ({ detail }) => {
       for (const piece of result.parts) owned.add(piece.geometry);
       if ((detail.bridge || cuts.some(c => c.connector !== 'none')) && letter.lighting === 'halo' && result.cuts.length)
         result.warnings.push('Back connectors skipped for halo lettering to avoid interfering with spacers.');
-      groups.push({ ...result, label, bounds: letter.bounds, outline: letter.outline });
+      let frontPlan = null, frontTip = '';
+      if (separate) {
+        try {
+          if (detail.frontMode === 'stagger') {
+            const suggestion = await planStaggeredFront([front], result.cuts, bed);
+            frontPlan = suggestion.plan;
+            if (suggestion.warning) {
+              frontPlan = await planPrintParts([front], bed);
+              result.warnings.push(`${suggestion.warning} Used checked automatic front cuts; they may line up with the shell cuts.`);
+            }
+            frontTip = !frontPlan.cuts.length ? 'Front cover fits whole. No front seam.'
+              : suggestion.warning ? 'Front cover uses its own automatic fit check.' : 'Front cuts are offset from the shell cuts where possible. Check seam crossings in the map.';
+          } else {
+            const requested = detail.frontCuts?.[i] ?? [];
+            const b = front.geometry.boundingBox;
+            const toModel = ([x, y]) => [x + b.min.x, y + b.min.y];
+            frontPlan = await planPrintParts([front], bed, { manualCuts: requested.map(c => ({
+              start: toModel(c.start), end: toModel(c.end), connector: 'none'
+            })) });
+            frontTip = requested.length ? 'Front cover follows the entered cuts.' :
+              !frontPlan.cuts.length ? 'Front cover fits whole. No front seam.' : 'Front cover had no manual cuts and uses automatic cuts.';
+          }
+        } catch (err) { throw Error(`Letter ${i + 1} (${label}), front cover: ${err.message}`); }
+        for (const piece of frontPlan.parts) owned.add(piece.geometry);
+      }
+      groups.push({ ...result, label, bounds: letter.bounds, outline: letter.outline, frontPlan, frontTip });
     }
     const kit = await buildPrintKit(groups, bed, name, { ...detail, joined: Boolean(design.bars) });
     const suggestions = groups.map(g => g.cuts.filter(c => !c.start).map(c => {

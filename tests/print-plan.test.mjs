@@ -96,3 +96,69 @@ test('flush key has 0.3 mm side clearance and both halves have a blind 1.5 mm po
  assert.equal(bad.cuts[0].connector,'none');
  assert.equal(bad.warnings.length,1);
 });
+
+test('hidden seam dowel preserves both outer faces and removes only two blind bores',async()=>{
+ const thick=new THREE.BoxGeometry(300,100,9).translate(150,50,4.5);
+ const c={start:[150,-1],end:[150,101],connector:'dowel'};
+ const result=await planPrintParts([part(thick)],mini,{manualCuts:[c]});
+ assert.equal(result.cuts[0].connector,'dowel');
+ const pin=result.parts.find(p=>p.connector);
+ assert.equal(pin.connectorType,'dowel');
+ assert.deepEqual(pin.size.map(n=>Math.round(n*100)/100),[12,4,4]);
+ const expectedBore=24*2.3**2*Math.sin(Math.PI/12)/2 * 6.3;
+ for(const piece of result.parts.filter(p=>!p.connector)) {
+   assert.ok(Math.abs(135000-geometryVolumeMm3(piece.geometry)-expectedBore)<0.15);
+   assert.equal(piece.geometry.boundingBox.min.z,0);
+   assert.equal(piece.geometry.boundingBox.max.z,9);
+ }
+ await assert.rejects(planPrintParts([part(thick)],mini,{manualCuts:[
+   c,{start:[-1,50],end:[150,50],connector:'none'}
+ ]}),/too close to an earlier dowel/);
+ const thin=new THREE.BoxGeometry(300,100,3).translate(150,50,1.5);
+ const omitted=await planPrintParts([part(thin)],mini,{manualCuts:[c]});
+ assert.equal(omitted.cuts[0].connector,'none');
+ assert.equal(omitted.warnings.length,1);
+ assert.ok(omitted.parts.every(p=>!p.connector));
+});
+
+test('hidden seam dowel chooses the filled shell of an actual solid letter',async()=>{
+ const {geometries}=buildParts(f.charShapes('I',140),{depth:22,wall:2.4,baseT:3,faceT:2,tolerance:0.3,solid:true});
+ geometries.shell.computeBoundingBox();
+ const {min,max}=geometries.shell.boundingBox;
+ const y=(min.y+max.y)/2, x=(min.x+max.x)/2;
+ const c={start:[x-200,y],end:[x+200,y],connector:'dowel'};
+ const rows=Object.entries(geometries).filter(([,g])=>g).map(([id,g])=>({...part(g,id),isDowel:id==='shell'}));
+ const result=await planPrintParts(rows,mini,{manualCuts:[c]});
+ assert.ok(result.parts.find(p=>p.connector&&p.id.startsWith('shell-dowel')));
+ for (const p of result.parts) assert.ok(weldTriangles(p.geometry.getAttribute('position').array).triVerts.length);
+});
+
+test('integrated plug fits its blind socket without extra loose parts',async()=>{
+ const solid=new THREE.BoxGeometry(300,100,8).translate(150,50,4);
+ const c={start:[150,-1],end:[150,101],connector:'plug'};
+ const plan=await planPrintParts([part(solid)],mini,{manualCuts:[c]});
+ assert.equal(plan.cuts[0].connector,'plug');
+ assert.deepEqual(plan.cuts[0].integratedJoints[0].socketDirection,[-1,0]);
+ assert.equal(plan.parts.length,2);
+ assert.ok(plan.parts.every(p=>!p.connector));
+ const tenon=plan.parts.find(p=>p.joints[0].role==='plug'), socket=plan.parts.find(p=>p.joints[0].role==='socket');
+ assert.ok(Math.abs(geometryVolumeMm3(tenon.geometry)-120000-6*5*3.2)<0.1);
+ assert.ok(Math.abs(120000-geometryVolumeMm3(socket.geometry)-6.3*5.6*3.8)<0.1);
+ assert.ok(Math.abs(tenon.geometry.boundingBox.min.x-144)<0.0001);
+ assert.ok(Math.abs(socket.geometry.boundingBox.max.x-150)<0.0001);
+ const thin=new THREE.BoxGeometry(300,100,4).translate(150,50,2);
+ const omit=await planPrintParts([part(thin)],mini,{manualCuts:[c]});
+ assert.equal(omit.cuts[0].connector,'none');assert.equal(omit.warnings.length,1);
+ await assert.rejects(planPrintParts([part(solid)],mini,{manualCuts:[c,{start:[-1,50],end:[150,50],connector:'none'}]}),/earlier dowel or plug/);
+});
+
+test('later cuts away from an integrated joint only label its actual two tiles',async()=>{
+ const solid=new THREE.BoxGeometry(300,100,8).translate(150,50,4);
+ const result=await planPrintParts([part(solid)],mini,{manualCuts:[
+   {start:[150,-1],end:[150,101],connector:'plug'},
+   {start:[-1,20],end:[150,20],connector:'none'}
+ ]});
+ assert.equal(result.parts.length,3);
+ assert.equal(result.parts.filter(p=>p.joints?.length).length,2);
+ assert.equal(result.parts.filter(p=>/cut 1/.test(p.name)).length,2);
+});
