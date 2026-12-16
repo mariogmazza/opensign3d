@@ -597,6 +597,10 @@ function startSimpleShell() {
     const fil = ($('bomFilament').textContent || '').trim();
     const size = ($('bomSize').textContent || '').trim();
     if (laser) { chip.className = 's-status ok'; chip.title = ''; chip.innerHTML = `${icon('check', 16)} <span class="s-long">Cut outlines ready · ${size}</span><span class="s-short">Ready · ${size}</span>`; return; }
+    if (txt.startsWith('Tilted letters need')){
+      chip.className='s-status warn'; chip.title='Review tilted parts and supports in the slicer.';
+      chip.textContent='Tilted letters: check in slicer'; return;
+    }
     if (!txt) { chip.className = 's-status'; chip.textContent = 'Checking your sign…'; return; }
     const m = txt.match(/(\d+) individual parts exceed/);
     const [w, h, d] = (size.match(/[\d.]+/g) || []).map(Number);
@@ -681,10 +685,11 @@ function startSimpleShell() {
   /* ---------- 6b. Loose pieces and colour files (Make step) ---------- */
   let pieceInfo = { pieces: 0, bars: 0, join: false, laser: false, colours: 0 };
   function paintPieces() {
-    const { pieces = 0, bars = 0, join = false, laser = false, colours = 0 } = pieceInfo;
+    const { pieces = 0, bars = 0, join = false, joinBlocked = false, laser = false, colours = 0 } = pieceInfo;
     const lit = lightInfo.mode !== 'none';
     let html = '';
-    if (!laser && pieces > 1) {
+    if (!laser && joinBlocked && pieces > 1) html += '<p class="hint">Back joining bars are paused while letters are raised or tilted.</p>';
+    if (!laser && !joinBlocked && pieces > 1) {
       const note = join
         ? `${bars} thin ${bars === 1 ? 'bar' : 'bars'} on the back hold all ${pieces} pieces together, so it prints and hangs as one piece.`
         : lit

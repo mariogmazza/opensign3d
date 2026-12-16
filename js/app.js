@@ -15,6 +15,8 @@ import { PROJECT_KEY, readProject, captureProject, createHistory } from './proje
 import { LIGHTING, readLighting, strokeWidth, suggestColors } from './lighting.js';
 
 import { clamp, dragEdit, transformPoint } from './workplane.js';
+import { applyLetterPlacement, letterPlacementFlags } from './letter-placement.js';
+import { mountLetterPlacementUI } from './letter-placement-ui.js';
 
 import { createObjectEditor } from './object-editor.js';
 
@@ -532,7 +534,7 @@ function scaleShapesX(shapes, k, originX) {
 /* Per-letter editing state                                            */
 /* ------------------------------------------------------------------ */
 
-const defaultLetterEdit = () => ({ scale: 100, dx: 0, dy: 0, rotation: 0, solid: false, colors:{}, dimensions:{} });
+const defaultLetterEdit = () => ({ scale: 100, dx: 0, dy: 0, dz: 0, rotation: 0, rotationX: 0, rotationY: 0, solid: false, colors:{}, dimensions:{} });
 const defaultLetterVis = () => ({ shell: true, base: true, face: true });
 
 function clearLetterEdits() {
@@ -639,13 +641,15 @@ function rebuildGeometry() {
   const merged = { shell: [], base: [], face: [] };
   const allContours = [];
   let perimeter = 0;
-  const bounds = new THREE.Box3();
+  const bounds = new THREE.Box3(), planarBounds = new THREE.Box3();
   const letterDesigns = edited.map((L, i) => {
     const d = buildParts(L.shapes, letterParams(params,state.letterEdits[i],state.target));
     const box=new THREE.Box2();
     for(const shape of letters[i].shapes) for(const pt of shape.extractPoints(6).shape) box.expandByPoint(pt);
     const pivot=box.getCenter(new THREE.Vector2()),edit=state.letterEdits[i];
     d.editPivot=new THREE.Vector2(pivot.x+edit.dx,pivot.y+edit.dy);
+    planarBounds.union(d.bounds);
+    applyLetterPlacement(d,edit,{target:state.target});
     for (const p of PARTS) if (d.geometries[p]) merged[p].push(d.geometries[p]);
     allContours.push(...d.contours);
     perimeter += d.perimeter;
@@ -655,9 +659,11 @@ function rebuildGeometry() {
   // Loose pieces (the dot on an i, script letters that do not touch):
   // count them, and when asked, join them with thin bars on the back.
   let bars=null,plan={pieces:allContours.length?1:0,bars:[]};
+  const nonplanar=letterDesigns.some(d=>d.placement.nonplanar);
+  const tilted=letterDesigns.some(d=>d.placement.tilted);
   if(state.target!=='laser'&&allContours.length>1){
     plan=connectorPlan(allContours);
-    if(state.joinPieces&&plan.bars.length){
+    if(state.joinPieces&&!nonplanar&&plan.bars.length){
       const sw=strokeWidth(allContours);
       bars=connectorBarGeometry(plan.bars,{width:Math.max(3,Math.min(8,(sw||8)*0.6)),baseT:Math.min(state.baseT,...letterDesigns.map(d=>d.dimensions.baseT))});
       if(bars){bars.computeBoundingBox();merged.base.push(bars);bounds.union(bars.boundingBox);}
@@ -671,7 +677,7 @@ function rebuildGeometry() {
     },
     contours: allContours,
     perimeter,
-    bounds,
+    bounds, planarBounds, nonplanar, tilted,
     letters: letterDesigns,
     bars, pieces: plan.pieces, barCount: bars ? plan.bars.length : 0
   };
@@ -774,7 +780,7 @@ function applyLed() {
 function emitLighting(design){
   const contours=design?design.contours:[];
   const count=k=>(design?.letters||[]).reduce((n,d)=>n+(d[k]||0),0);
-  window.dispatchEvent(new CustomEvent('os3d:pieces',{detail:{pieces:design?design.pieces||0:0,bars:design?design.barCount||0:0,join:!!state.joinPieces,laser:state.target==='laser',colours:design?new Set(exportParts().map(p=>String(p.colorHex).toLowerCase())).size:0}}));
+  window.dispatchEvent(new CustomEvent('os3d:pieces',{detail:{pieces:design?design.pieces||0:0,bars:design?design.barCount||0:0,join:!!state.joinPieces&&!design?.nonplanar,joinBlocked:!!design?.nonplanar,laser:state.target==='laser',colours:design?new Set(exportParts().map(p=>String(p.colorHex).toLowerCase())).size:0}}));
   // Use the most restrictive hollow letter for strip-width and depth advice.
   const hollow=(design?.letters||[]).filter(d=>!d.dimensions.solid).map(d=>({stroke:strokeWidth(d.contours),...d.dimensions}));
   const mode=readLighting(state.lighting);
@@ -797,7 +803,7 @@ function setLighting(mode, defaults){
   }
   scheduleRebuild();
 }
-window.addEventListener('os3d:join',e=>{state.joinPieces=!!(e.detail&&e.detail.on);scheduleRebuild();});
+window.addEventListener('os3d:join',e=>{if(state.design?.nonplanar)return;state.joinPieces=!!(e.detail&&e.detail.on);scheduleRebuild();});
 window.addEventListener('os3d:lighting',e=>setLighting(e.detail&&e.detail.mode,!!(e.detail&&e.detail.defaults)));
 window.addEventListener('os3d:lighting-opts',e=>{
   const d=e.detail||{};
@@ -939,6 +945,9 @@ function editableLetter(){
 }
 function syncQuickInspector(){
   const edit=editableLetter(),bar=$('selectionTools');
+  const d=state.design?.letters?.[state.selectedLetter];
+  const saved=state.letterEdits[state.selectedLetter];
+  letterPlacementUI.render({selected:!!d&&!!saved,laser:state.target==='laser',placement:saved,lowestZ:d?.bounds.min.z});
   bar.hidden=!edit;
   if(!edit)return;
   $('selectedName').textContent=state.letterLabels[state.selectedLetter]||'Shape';
@@ -949,7 +958,7 @@ function syncQuickInspector(){
   $('widthConstraint').hidden=state.targetWidth===null;
   for(const part of PARTS){const input=$('letterColor-'+part);input.value=letterColor(edit,state.colors,part);$('letterInherit-'+part).checked=!edit.colors?.[part];input.disabled=!edit.colors?.[part];}
   $('letterStyleNote').textContent=Object.keys(edit.colors||{}).length?'Individual colours are included in 3MF exports.':'Using the sign’s global colours.';
-  const d=state.design.letters[state.selectedLetter],params=letterParams(currentParams(),edit,state.target);
+  const params=letterParams(currentParams(),edit,state.target);
   const inactive={wall:d.dimensions.solid||d.lighting==='neon',faceT:!d.dimensions.hasFace};
   for(const key of DIMENSION_KEYS){
     const input=$('letterDim-'+key),inherit=$('letterDimInherit-'+key);
@@ -968,7 +977,7 @@ function positionHandles(){
   const host=$('workplaneHandles');
   if(!editableLetter()||drag||activeTool==='orbit'||state.targetWidth!==null||Number(els.explodeRange.value)>0||state.cut>0){host.hidden=true;return;}
   const d=state.design.letters[state.selectedLetter],b=d.bounds;
-  if(b.isEmpty()){host.hidden=true;return;}
+  if(d.placement.tilted||b.isEmpty()){host.hidden=true;return;}
   const rect=canvas.getBoundingClientRect(),center=b.getCenter(new THREE.Vector3());
   if(rect.width<96||rect.height<96){host.hidden=true;return;}
   const pts=[new THREE.Vector3(b.max.x,b.min.y,b.max.z),new THREE.Vector3(center.x,b.max.y,b.max.z)].map(v=>v.project(camera));
@@ -1020,6 +1029,7 @@ els.viewport.addEventListener('pointerdown',e=>{
   if(state.targetWidth!==null){toast('Choose Natural width before dragging; exact controls still work.');return;}
   if(Number(els.explodeRange.value)>0||state.cut>0){toast('Close exploded or cut view before dragging.');return;}
   const d=state.design.letters[i],edit=state.letterEdits[i];
+  if(d.placement.tilted&&tool!=='move'){toast('Use the exact Size or Angle controls while the letter is tilted.');return;}
   const plane=new THREE.Plane(new THREE.Vector3(0,0,1),-d.bounds.max.z);
   const start=dragPoint(e,plane),pivot=d.editPivot;
   if(!start||!pivot||(tool!=='move'&&Math.hypot(start.x-pivot.x,start.y-pivot.y)<1))return;
@@ -1050,6 +1060,17 @@ function editSelected(patch){
   const edit=editableLetter();if(!edit)return;
   Object.assign(edit,patch);clearTimeout(rebuildTimer);rebuildTimer=null;rebuild();
 }
+const letterPlacementUI=mountLetterPlacementUI({
+  onCommit:editSelected,
+  onReset:()=>editSelected({dz:0,rotationX:0,rotationY:0}),
+  onGround:()=>{
+    const d=state.design?.letters?.[state.selectedLetter],edit=editableLetter();
+    if(!d||!edit||d.bounds.isEmpty())return;
+    const dz=(edit.dz||0)-d.bounds.min.z;
+    if(Math.abs(dz)>10000){toast('This letter is too far from the build plane. Reduce its Z offset first.');return;}
+    editSelected({dz:Math.round(dz*10000)/10000});
+  }
+});
 for(const [id,key,min,max] of [['quickX','dx',-500,500],['quickY','dy',-500,500],['quickScale','scale',50,200],['quickRotation','rotation',-180,180]]){
   $(id).addEventListener('change',()=>{const v=Number($(id).value);if(Number.isFinite(v)){const n=clamp(v,min,max);$(id).value=n;editSelected({[key]:n});}});
 }
@@ -1110,7 +1131,7 @@ function renderLayers() {
   host.innerHTML = '';
   // Reset only makes sense once at least one letter actually differs.
   els.resetEditsBtn.disabled = !state.letterEdits.some(
-    e => e && (e.scale !== 100 || e.dx !== 0 || e.dy !== 0 || e.rotation || e.solid || Object.keys(e.colors||{}).length || Object.keys(e.dimensions||{}).length));
+    e => e && (e.scale !== 100 || e.dx !== 0 || e.dy !== 0 || e.rotation || letterPlacementFlags(e).nonplanar || e.solid || Object.keys(e.colors||{}).length || Object.keys(e.dimensions||{}).length));
 
   if (state.source.kind === 'mesh' && state.importedGeos) {
     state.importedGeos.forEach((g, i) => {
@@ -1324,7 +1345,10 @@ function drawSlice() {
   // Measured from the back of the back plate (z = 0); halo spacer pegs sit
   // behind it, at negative z, and are drawn as outlines only.
   state.design.letters.forEach((L, i) => {
-    const fillPart = sliceSlabPart(L.dimensions,z);
+    // Tilted meshes use their actual triangle-plane outline below; a flat
+    // polygon fill here would incorrectly paint material outside the layer.
+    if(L.placement.tilted)return;
+    const fillPart = sliceSlabPart(L.dimensions,z-(state.letterEdits[i]?.dz||0));
     if (!fillPart || !L.outline) return;
     ctx.beginPath();
     for (const sub of L.outline) {
@@ -1408,6 +1432,11 @@ function updatePrintCheck(){
   const output=$('printCheck');
   if(state.target==='laser'){output.textContent='Print checks are for 3D fabrication.';return;}
   if(!state.design&&!state.objects.length){output.textContent='No editable design to inspect.';return;}
+  if(state.design?.tilted){
+    output.dataset.shrink='';
+    output.textContent='Tilted letters need slicer review. Use a regular 3MF/STL export to keep the pose, or reset the tilt to use Print Pieces.';
+    return;
+  }
   const x=Number($('bedX').value),y=Number($('bedY').value),z=Number($('bedZ').value);
   if(![x,y,z].every(v=>Number.isFinite(v)&&v>0)){output.textContent='Enter positive printer dimensions.';return;}
   let oversize=0,need=0;
@@ -1421,7 +1450,7 @@ function updatePrintCheck(){
   output.dataset.shrink=need>1?need.toFixed(4):'';
   for(const b of objectEditor.bounds()){const s=b.getSize(new THREE.Vector3());if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;}
   const warnings=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
-  output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry warning(s): inspect hollowing, dimensions and fit.':'No geometry warning reported.')+' This is advisory, not a watertightness or slicer check.';
+  output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry warning(s): inspect hollowing, dimensions and fit.':'No geometry warning reported.')+' This is advisory, not a watertightness or slicer check.'+(state.design?.nonplanar?' Regular exports retain Z offsets. Check plate contact and supports.':'');
 }
 for(const id of ['bedX','bedY','bedZ'])$(id).addEventListener('input',()=>{updatePrintCheck();refreshGuide();});
 
@@ -1523,7 +1552,7 @@ function updateNesting() {
 
 function exportParts() {
   if (!state.design) return [];
-  if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length||(state.target!=='laser'&&Object.keys(e.dimensions||{}).length)))return [...state.design.letters.flatMap((d,i)=>PARTS.filter(p=>d.geometries[p]).map(p=>({id:'L'+(i+1)+'-'+p,name:'Letter '+(i+1)+' '+PART_LABEL[p],geometry:d.geometries[p],colorHex:letterColor(state.letterEdits[i],state.colors,p)}))),...(state.design.bars?[{id:'bars',name:'Connector_Bars',geometry:state.design.bars,colorHex:state.colors.base}]:[])];
+  if(state.design.nonplanar||state.letterEdits.some(e=>Object.keys(e.colors||{}).length||(state.target!=='laser'&&Object.keys(e.dimensions||{}).length)))return [...state.design.letters.flatMap((d,i)=>PARTS.filter(p=>d.geometries[p]).map(p=>({id:'L'+(i+1)+'-'+p,name:'Letter '+(i+1)+' '+PART_LABEL[p],geometry:d.geometries[p],colorHex:letterColor(state.letterEdits[i],state.colors,p)}))),...(state.design.bars?[{id:'bars',name:'Connector_Bars',geometry:state.design.bars,colorHex:state.colors.base}]:[])];
   return PARTS.filter(p => state.design.geometries[p]).map(p => ({
     id: p, name: PART_LABEL[p], geometry: state.design.geometries[p], colorHex: state.colors[p]
   }));
@@ -1553,6 +1582,8 @@ window.addEventListener('os3d:split-plan', async ({ detail }) => {
   try {
     if (!design?.letters.length || state.source.kind !== 'text' || state.target !== 'printer')
       throw Error('Open a 3D-printed text sign to plan print pieces.');
+    if (design.tilted)
+      throw Error('Print Pieces needs flat letters. Reset X and Y tilt or use Download 3MF to keep the 3D pose.');
     if (state.objects.length)
       throw Error('Print pieces supports letters only. Save your project before removing separate 3D objects, or export them with Download 3MF.');
     const [width, depth, height] = ['bedX', 'bedY', 'bedZ'].map(id => Number($(id).value));
@@ -1620,6 +1651,7 @@ window.addEventListener('os3d:split-plan', async ({ detail }) => {
         } catch (err) { throw Error(`Letter ${i + 1} (${label}), front cover: ${err.message}`); }
         for (const piece of frontPlan.parts) owned.add(piece.geometry);
       }
+      if(letter.placement.raised) result.warnings.push('Raised letter parts are placed on the bed individually in this kit. A regular 3MF keeps the sign’s Z layout.');
       groups.push({ ...result, label, bounds: letter.bounds, outline: letter.outline, frontPlan, frontTip });
     }
     const kit = await buildPrintKit(groups, bed, name, { ...detail, joined: Boolean(design.bars) });
@@ -1702,7 +1734,7 @@ function formatWhat() {
   if (f === 'dxf' || f === 'svg') {
     const kind = f.toUpperCase();
     return state.target === 'printer'
-      ? `You get: one ${kind} file with the flat outline of the sign front, ready to cut.`
+      ? `You get: one ${kind} file with the flat outline of the sign front, ready to cut. Z movement and tilt are not part of the flat outline.`
       : `You get: one ${kind} file with the letters laid out on your sheet, ready to cut.`;
   }
   return FORMAT_WHAT[f] || '';
@@ -1734,14 +1766,18 @@ function updateExportPreview() {
     return;
   }
   const b = state.design.bounds;
-  const w = Math.max(1, b.max.x - b.min.x), h = Math.max(1, b.max.y - b.min.y);
+  const flat = state.design.planarBounds;
+  const w = Math.max(1, flat.max.x - flat.min.x), h = Math.max(1, flat.max.y - flat.min.y);
   const paths = state.design.letters.flatMap((d,i)=>d.contours.map(c=>({c,color:letterColor(state.letterEdits[i],state.colors,'face')}))).map(({c,color}) =>
     `<path d="${contourPathD(c.outer)}${c.holes.map(contourPathD).join('')}" fill="${color}" fill-rule="evenodd" stroke="#39424f" stroke-width="${Math.max(w, h) / 220}"/>`
   ).join('');
   els.epOutline.innerHTML =
-    `<svg viewBox="${b.min.x.toFixed(1)} ${(-b.max.y).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="Top view outline of the current design">${paths}</svg>`;
+    `<svg viewBox="${flat.min.x.toFixed(1)} ${(-flat.max.y).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="Top view outline of the current design">${paths}</svg>`;
   const size = new THREE.Vector3(); new THREE.Box3().copy(b).union(new THREE.Box3().setFromObject(objectEditor.group)).getSize(size);
   els.epDims.textContent = state.target === 'laser' ? `${size.x.toFixed(0)} × ${size.y.toFixed(0)} mm overall` : `${size.x.toFixed(0)} × ${size.y.toFixed(0)} × ${size.z.toFixed(0)} mm overall`;
+  if(state.design.nonplanar){
+    els.epParts.innerHTML='<li>'+exportParts().length+' independently placed components. 3D exports keep the current pose. Check bed contact and supports in your slicer.</li>';return;
+  }
   if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length)){
     els.epParts.innerHTML='<li>'+exportParts().length+' independent letter components · individual colours in 3MF</li>';return;
   }
@@ -2119,7 +2155,7 @@ function applyGroupVisibility() {
   glowGroup.visible = signGroup.visible && state.ledVisible && state.ledIntensity > 0;
 }
 function setTarget(t) {
-  const dimensionalChange=(state.target==='laser')!==(t==='laser') && state.letterEdits.some(e=>Object.keys(e.dimensions||{}).length);
+  const dimensionalChange=(state.target==='laser')!==(t==='laser') && state.letterEdits.some(e=>Object.keys(e.dimensions||{}).length||letterPlacementFlags(e).nonplanar);
   state.target = t;
   objectEditor.sync();
   document.querySelectorAll('.target-selector .target-btn').forEach(b => b.classList.toggle('active', b.dataset.target === t));
