@@ -28,10 +28,10 @@ Mario authorized autonomous review, testing, fixes and squash-merging of develop
 
 Local validation: 21 studio and 15 geometry tests passed. Full headless Chromium 158 editor, print-kit (22 automatic and 10 manual 3MF files) and PWA subpath/installability/offline/safe-update checks passed. Standard Playwright browser download was blocked locally; an alternate Chromium binary ran these tests. Initial GitHub PR #19 CI (run 49726821527) found an offline-resume planner startup race; the editor startup now waits for the editable draft and disables planning until Simple-shell setup settles, with cancellation feedback if design changes. The updated head and the merged main independently passed the normal GitHub CI suite. See [release checklist](RELEASE.md) for recovery, Windows/iOS/macOS installation and deployment gates.
 
-## Other remaining development
+## Subsequent development (next: full XYZ parametric letter placement)
 
-- Independent letter depth and wall/base/diffuser thickness: inheritance, geometry constraints, per-letter fit/slice/BOM/export.
-- Full XYZ parametric letter placement with manufacturing transformations and clear laser restrictions.
+- [x] Independent letter depth and wall/base/diffuser thickness (0.13.0-rc.2 candidate): per-field inheritance, absolute millimetres, saved v1 overrides and undo, per-letter geometry and slice fill, fit/BOM and separately named 3MF/print-kit components. Incompatible cover thickness is limited with a warning; laser retains but ignores 3D overrides. Local 23 studio tests, 16 geometry tests, and a Chromium regression covering inheritance, reset/undo, project file, direct 3MF Z bounds, offline draft and six print-kit components passed. Actual OrcaSlicer 2.5.4 CLI imported, checked and strictly sliced all six exported components, with no warnings ([report](qa/orca-letter-dimensions.json)). Public v0.13.0-rc.1 remains unchanged; the new candidate is not stable-release-ready.
+- [ ] Full XYZ parametric letter placement with manufacturing transformations and clear laser restrictions.
 - Larger safely bounded editable meshes and worker/storage failure recovery.
 - Preview material finishes and multi-material 3MF workflow.
 - Touch and Apple Pencil polish (accessible alternatives, touch targets, responsive interactions).

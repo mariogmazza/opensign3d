@@ -26,6 +26,7 @@ import { assess } from './guide-checks.js';
 import {DEFAULT_TEXT_LAYOUT,readTextLayout,validText,letterColor} from './text-layout.js';
 
 import {TEMPLATES,templateProject} from './templates.js';
+import {DIMENSION_KEYS,DIMENSION_RANGES,letterParams,sliceSlabPart} from './letter-dimensions.js';
 
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
@@ -531,7 +532,7 @@ function scaleShapesX(shapes, k, originX) {
 /* Per-letter editing state                                            */
 /* ------------------------------------------------------------------ */
 
-const defaultLetterEdit = () => ({ scale: 100, dx: 0, dy: 0, rotation: 0, solid: false, colors:{} });
+const defaultLetterEdit = () => ({ scale: 100, dx: 0, dy: 0, rotation: 0, solid: false, colors:{}, dimensions:{} });
 const defaultLetterVis = () => ({ shell: true, base: true, face: true });
 
 function clearLetterEdits() {
@@ -640,7 +641,7 @@ function rebuildGeometry() {
   let perimeter = 0;
   const bounds = new THREE.Box3();
   const letterDesigns = edited.map((L, i) => {
-    const d = buildParts(L.shapes, { ...params, solid: !!state.letterEdits[i].solid });
+    const d = buildParts(L.shapes, letterParams(params,state.letterEdits[i],state.target));
     const box=new THREE.Box2();
     for(const shape of letters[i].shapes) for(const pt of shape.extractPoints(6).shape) box.expandByPoint(pt);
     const pivot=box.getCenter(new THREE.Vector2()),edit=state.letterEdits[i];
@@ -658,7 +659,7 @@ function rebuildGeometry() {
     plan=connectorPlan(allContours);
     if(state.joinPieces&&plan.bars.length){
       const sw=strokeWidth(allContours);
-      bars=connectorBarGeometry(plan.bars,{width:Math.max(3,Math.min(8,(sw||8)*0.6)),baseT:state.baseT});
+      bars=connectorBarGeometry(plan.bars,{width:Math.max(3,Math.min(8,(sw||8)*0.6)),baseT:Math.min(state.baseT,...letterDesigns.map(d=>d.dimensions.baseT))});
       if(bars){bars.computeBoundingBox();merged.base.push(bars);bounds.union(bars.boundingBox);}
     }
   }
@@ -753,11 +754,12 @@ function targetShowsPart(p) {
   return true;
 }
 function applyExplode() {
-  const e = parseFloat(els.explodeRange.value) * state.depth * 0.9;
+  const explode = parseFloat(els.explodeRange.value) * 0.9;
   for (const [key, mesh] of Object.entries(partMeshes)) {
     const sep = key.indexOf(':');
     const p = sep > 0 ? key.slice(sep + 1) : null;
-    mesh.position.z = p ? (PART_EXPLODE[p] || 0) * e : 0;
+    const depth=state.design?.letters?.[mesh.userData.letter]?.dimensions?.depth??state.depth;
+    mesh.position.z = p ? (PART_EXPLODE[p] || 0) * explode * depth : 0;
   }
 }
 function applyLed() {
@@ -773,7 +775,13 @@ function emitLighting(design){
   const contours=design?design.contours:[];
   const count=k=>(design?.letters||[]).reduce((n,d)=>n+(d[k]||0),0);
   window.dispatchEvent(new CustomEvent('os3d:pieces',{detail:{pieces:design?design.pieces||0:0,bars:design?design.barCount||0:0,join:!!state.joinPieces,laser:state.target==='laser',colours:design?new Set(exportParts().map(p=>String(p.colorHex).toLowerCase())).size:0}}));
-  window.dispatchEvent(new CustomEvent('os3d:lighting-info',{detail:{mode:readLighting(state.lighting),stroke:strokeWidth(contours),wall:state.wall,haloGap:state.haloGap,neonWidth:state.neonWidth,depth:state.depth,wireHoles:count('wireHoles'),spacers:count('spacers')}}));
+  // Use the most restrictive hollow letter for strip-width and depth advice.
+  const hollow=(design?.letters||[]).filter(d=>!d.dimensions.solid).map(d=>({stroke:strokeWidth(d.contours),...d.dimensions}));
+  const mode=readLighting(state.lighting);
+  const room=d=>mode==='neon'?d.stroke:d.stroke-2*d.wall;
+  const narrowest=hollow.reduce((min,d)=>!min||room(d)<room(min)?d:min,null);
+  const overrides=state.target!=='laser'&&state.letterEdits.some(e=>Object.keys(e.dimensions||{}).length);
+  window.dispatchEvent(new CustomEvent('os3d:lighting-info',{detail:{mode,stroke:narrowest?.stroke??(mode==='none'?strokeWidth(contours):0),wall:narrowest?.wall??state.wall,haloGap:state.haloGap,neonWidth:state.neonWidth,depth:hollow.length?Math.min(...hollow.map(d=>d.depth)):state.depth,overrides,wireHoles:count('wireHoles'),spacers:count('spacers')}}));
 }
 /* Pick where the LEDs go. With defaults, also set the depth, wall and
    filament colours that suit the choice (all still editable after). */
@@ -941,6 +949,20 @@ function syncQuickInspector(){
   $('widthConstraint').hidden=state.targetWidth===null;
   for(const part of PARTS){const input=$('letterColor-'+part);input.value=letterColor(edit,state.colors,part);$('letterInherit-'+part).checked=!edit.colors?.[part];input.disabled=!edit.colors?.[part];}
   $('letterStyleNote').textContent=Object.keys(edit.colors||{}).length?'Individual colours are included in 3MF exports.':'Using the sign’s global colours.';
+  const d=state.design.letters[state.selectedLetter],params=letterParams(currentParams(),edit,state.target);
+  const inactive={wall:d.dimensions.solid||d.lighting==='neon',faceT:!d.dimensions.hasFace};
+  for(const key of DIMENSION_KEYS){
+    const input=$('letterDim-'+key),inherit=$('letterDimInherit-'+key);
+    inherit.checked=!Object.hasOwn(edit.dimensions||{},key);
+    input.value=params[key];inherit.disabled=Boolean(inactive[key]);input.disabled=inherit.checked||Boolean(inactive[key]);
+  }
+  const notes=[
+    'Built: '+d.dimensions.depth+' mm shell + '+d.dimensions.baseT+' mm back'+(d.dimensions.hasFace?' (front cover '+d.dimensions.faceT+' mm, inside shell)':'')+'.',
+    ...(inactive.wall?[d.lighting==='neon'&&!d.dimensions.solid?'Neon groove sets the wall thickness.':'Wall thickness does not apply to solid letters.']:[]),
+    ...(!d.dimensions.hasFace?['This lighting style has no front cover.']:[]),
+    ...d.warnings
+  ];
+  $('letterDimensionNote').textContent=notes.join(' ');
 }
 function positionHandles(){
   const host=$('workplaneHandles');
@@ -1036,6 +1058,22 @@ for(const part of PARTS){
  inherit.addEventListener('change',()=>{const edit=editableLetter();if(!edit)return;const colors={...edit.colors};if(inherit.checked)delete colors[part];else colors[part]=input.value;editSelected({colors});});
  input.addEventListener('change',()=>{const edit=editableLetter();if(edit)editSelected({colors:{...edit.colors,[part]:input.value}});});
 }
+for(const key of DIMENSION_KEYS){
+  const input=$('letterDim-'+key),inherit=$('letterDimInherit-'+key),[min,max]=DIMENSION_RANGES[key];
+  inherit.addEventListener('change',()=>{
+    const edit=editableLetter();if(!edit||inherit.disabled)return;
+    const dimensions={...edit.dimensions};
+    if(inherit.checked)delete dimensions[key];else dimensions[key]=state[key];
+    editSelected({dimensions});
+  });
+  input.addEventListener('change',()=>{
+    const edit=editableLetter();if(!edit||input.disabled)return;
+    const v=input.valueAsNumber;
+    if(!Number.isFinite(v)||v<min||v>max){input.value=edit.dimensions?.[key]??state[key];toast(`Enter a value from ${min} to ${max} mm.`);return;}
+    editSelected({dimensions:{...edit.dimensions,[key]:v}});
+  });
+}
+$('letterDimReset').addEventListener('click',()=>editSelected({dimensions:{}}));
 $('quickSolid').addEventListener('click',()=>{const e=editableLetter();if(e)editSelected({solid:!e.solid});});
 $('quickReset').addEventListener('click',()=>editSelected(defaultLetterEdit()));
 $('quickNatural').addEventListener('click',()=>{state.targetWidth=null;rebuild();});
@@ -1072,7 +1110,7 @@ function renderLayers() {
   host.innerHTML = '';
   // Reset only makes sense once at least one letter actually differs.
   els.resetEditsBtn.disabled = !state.letterEdits.some(
-    e => e && (e.scale !== 100 || e.dx !== 0 || e.dy !== 0 || e.rotation || e.solid || Object.keys(e.colors||{}).length));
+    e => e && (e.scale !== 100 || e.dx !== 0 || e.dy !== 0 || e.rotation || e.solid || Object.keys(e.colors||{}).length || Object.keys(e.dimensions||{}).length));
 
   if (state.source.kind === 'mesh' && state.importedGeos) {
     state.importedGeos.forEach((g, i) => {
@@ -1208,7 +1246,7 @@ els.edSolidBtn.addEventListener('click', () => {
 els.resetEditsBtn.addEventListener('click', () => {
   state.letterEdits = state.letterEdits.map(() => defaultLetterEdit());
   scheduleRebuild();
-  toast('Letter edits reset — every letter is back to natural size, position and hollow.');
+  toast('Letter edits reset — letters use natural size, position and sign defaults.');
 });
 
 /* ------------------------------------------------------------------ */
@@ -1285,12 +1323,8 @@ function drawSlice() {
   // solid letter in between. Hollow channel layers stay outlines only.
   // Measured from the back of the back plate (z = 0); halo spacer pegs sit
   // behind it, at negative z, and are drawn as outlines only.
-  const zRel = z - Math.max(0, b.min.z);
-  const total = b.max.z - Math.max(0, b.min.z);
-  const faceTop = LIGHTING[readLighting(state.lighting)].face;
-  const slabPart = zRel < 0 ? null : zRel < state.baseT ? 'base' : (faceTop && zRel >= total - state.faceT ? 'face' : null);
   state.design.letters.forEach((L, i) => {
-    const fillPart = slabPart || (state.letterEdits[i] && state.letterEdits[i].solid ? 'shell' : null);
+    const fillPart = sliceSlabPart(L.dimensions,z);
     if (!fillPart || !L.outline) return;
     ctx.beginPath();
     for (const sub of L.outline) {
@@ -1387,7 +1421,7 @@ function updatePrintCheck(){
   output.dataset.shrink=need>1?need.toFixed(4):'';
   for(const b of objectEditor.bounds()){const s=b.getSize(new THREE.Vector3());if(!((s.x<=x&&s.y<=y)||(s.x<=y&&s.y<=x))||s.z>z)oversize++;}
   const warnings=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
-  output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry fallback(s): inspect hollowing and fit.':'No contour fallback reported.')+' This is advisory, not a watertightness or slicer check.';
+  output.textContent=(oversize?oversize+' individual parts exceed the selected bed dimensions.':'Individual parts fit the rectangular bed bounds in XY or rotated 90°.')+' '+(warnings?warnings+' geometry warning(s): inspect hollowing, dimensions and fit.':'No geometry warning reported.')+' This is advisory, not a watertightness or slicer check.';
 }
 for(const id of ['bedX','bedY','bedZ'])$(id).addEventListener('input',()=>{updatePrintCheck();refreshGuide();});
 
@@ -1489,7 +1523,7 @@ function updateNesting() {
 
 function exportParts() {
   if (!state.design) return [];
-  if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length))return [...state.design.letters.flatMap((d,i)=>PARTS.filter(p=>d.geometries[p]).map(p=>({id:'L'+(i+1)+'-'+p,name:'Letter '+(i+1)+' '+PART_LABEL[p],geometry:d.geometries[p],colorHex:letterColor(state.letterEdits[i],state.colors,p)}))),...(state.design.bars?[{id:'bars',name:'Connector_Bars',geometry:state.design.bars,colorHex:state.colors.base}]:[])];
+  if(state.letterEdits.some(e=>Object.keys(e.colors||{}).length||(state.target!=='laser'&&Object.keys(e.dimensions||{}).length)))return [...state.design.letters.flatMap((d,i)=>PARTS.filter(p=>d.geometries[p]).map(p=>({id:'L'+(i+1)+'-'+p,name:'Letter '+(i+1)+' '+PART_LABEL[p],geometry:d.geometries[p],colorHex:letterColor(state.letterEdits[i],state.colors,p)}))),...(state.design.bars?[{id:'bars',name:'Connector_Bars',geometry:state.design.bars,colorHex:state.colors.base}]:[])];
   return PARTS.filter(p => state.design.geometries[p]).map(p => ({
     id: p, name: PART_LABEL[p], geometry: state.design.geometries[p], colorHex: state.colors[p]
   }));
@@ -1558,6 +1592,7 @@ window.addEventListener('os3d:split-plan', async ({ detail }) => {
         throw Error(`Letter ${i + 1} (${label}): ${err.message}${hint}`);
       }
       for (const piece of result.parts) owned.add(piece.geometry);
+      result.warnings.push(...letter.warnings);
       if ((detail.bridge || cuts.some(c => c.connector !== 'none')) && letter.lighting === 'halo' && result.cuts.length)
         result.warnings.push('Back connectors skipped for halo lettering to avoid interfering with spacers.');
       let frontPlan = null, frontTip = '';
@@ -2084,6 +2119,7 @@ function applyGroupVisibility() {
   glowGroup.visible = signGroup.visible && state.ledVisible && state.ledIntensity > 0;
 }
 function setTarget(t) {
+  const dimensionalChange=(state.target==='laser')!==(t==='laser') && state.letterEdits.some(e=>Object.keys(e.dimensions||{}).length);
   state.target = t;
   objectEditor.sync();
   document.querySelectorAll('.target-selector .target-btn').forEach(b => b.classList.toggle('active', b.dataset.target === t));
@@ -2105,7 +2141,7 @@ function setTarget(t) {
   flashCard(els[TARGET_INFO[t].flash]);
   flashCard(els.exportCard);
   flashCard(els.targetBanner);
-  recordProject();
+  if(dimensionalChange&&!restoringProject&&state.source.kind!=='mesh')rebuild();else recordProject();
 }
 // Scoped to the Step 3 selector group: the letter editor's Hollow /
 // Solid buttons reuse the .target-btn styling but are NOT targets.
@@ -2506,7 +2542,7 @@ function guideSnapshot(){
   if(dimensions&&state.target==='laser')dimensions[2]=0;
   const fallbacks=(state.design?.letters||[]).reduce((n,d)=>n+(d.warnings?.length||0),0);
   return {outline,mesh,objects,dimensions,invalidBed,invalidSheet,oversize,overflow,fallbacks,target:state.target,format:els.exportFormat.value,pending:!projectReady||restoringProject||rebuildTimer!==null,failed:guideBuildFailed,
-   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.targetWidth,state.spacing,state.textLayout,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.lighting,state.haloGap,state.neonWidth,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
+   keys:[[state.source.kind,state.text,activeFont,els.sourceLabel.textContent,outline,mesh,state.objects.map(o=>[o.id,o.kind])],[state.height,state.depth,state.wall,state.baseT,state.faceT,state.tolerance,state.targetWidth,state.spacing,state.textLayout,state.letterEdits,state.objects.map(o=>[o.id,o.position,o.rotation,o.size])],state.target,[state.colors,state.ledColor,state.ledIntensity,state.lighting,state.haloGap,state.neonWidth,state.objects.map(o=>o.color)],[bed,state.sheet,oversize,overflow,fallbacks],els.exportFormat.value]};
 }
 function refreshGuide(){guideController?.refresh();}
 guideController=createGuide({snapshot:guideSnapshot,navigate:goToSection});

@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const dataUrl=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js')))).replace("'./font-library.js'",JSON.stringify(dataUrl(read('js/font-library.js')))).replace("'./construction-plane.js'",JSON.stringify(dataUrl(read('js/construction-plane.js')))).replace("'./text-layout.js'",JSON.stringify(dataUrl(read('js/text-layout.js')))).replace("'./lighting.js'",JSON.stringify(dataUrl(read('js/lighting.js'))))));
+const load=p=>import(dataUrl(read(p).replace("'./object-data.js'",JSON.stringify(dataUrl(read('js/object-data.js')))).replace("'./font-library.js'",JSON.stringify(dataUrl(read('js/font-library.js')))).replace("'./construction-plane.js'",JSON.stringify(dataUrl(read('js/construction-plane.js')))).replace("'./text-layout.js'",JSON.stringify(dataUrl(read('js/text-layout.js')))).replace("'./lighting.js'",JSON.stringify(dataUrl(read('js/lighting.js')))).replace("'./letter-dimensions.js'",JSON.stringify(dataUrl(read('js/letter-dimensions.js'))))));
 const {readProject,createHistory,captureProject}=await load('js/project.js');
 const {traceMask,rgbaMask}=await load('js/raster.js');
 const lighting=await load('js/lighting.js');
@@ -31,7 +31,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','js/guide-checks.js','js/guide-ui.js','js/text-layout.js','js/templates.js','js/simple-shell.js','js/lighting.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','js/guide-checks.js','js/guide-ui.js','js/text-layout.js','js/templates.js','js/simple-shell.js','js/lighting.js','js/letter-dimensions.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -259,4 +259,31 @@ test('Halo gap, neon strip width and the extra light checks',()=>{
  assert.equal(neon.neonWidth,8);assert.equal(neon.haloGap,undefined);assert.equal(readProject(neon).neonWidth,8);
  assert.throws(()=>readProject({...sample,lighting:'halo',haloGap:100}));
  assert.throws(()=>readProject({...sample,lighting:'neon',neonWidth:7}));
+});
+
+
+const {letterParams, fabricationDimensions, sliceSlabPart, readLetterDimensions}=await load('js/letter-dimensions.js');
+test('per-letter millimetre overrides are optional, independently inherited and portable',()=>{
+ const e={...sample.letterEdits[0],dimensions:{depth:24,wall:3.5,baseT:4.2,faceT:2}};
+ const p=readProject({...sample,letterEdits:[e]});assert.deepEqual(p.letterEdits[0],e);
+ assert.deepEqual(captureProject({...p,source:{kind:'text'}},'default'),p);
+ assert.equal(readProject(sample).letterEdits[0].dimensions,undefined);
+ assert.equal(readProject({...sample,letterEdits:[{...e,dimensions:{}}]}).letterEdits[0].dimensions,undefined);
+ for(const invalid of [null,[],{depth:501},{depth:NaN},{wall:1},{baseT:'4'},{faceT:0},{foo:1},JSON.parse('{"__proto__":2}')])
+   assert.throws(()=>readLetterDimensions(invalid),/Invalid letter dimension/);
+ const globals={depth:35,wall:2.4,baseT:3,faceT:3,tolerance:.3};
+ const mixed=letterParams(globals,{dimensions:{depth:20,baseT:6}});
+ assert.equal(mixed.depth,20);assert.equal(mixed.baseT,6);assert.equal(mixed.faceT,3);
+ assert.equal(letterParams({...globals,wall:4},{dimensions:{depth:20}}).wall,4);
+ assert.equal(letterParams(globals,e,'laser').depth,35);
+ const h=createHistory();h.push(sample);h.push(p);assert.deepEqual(h.undo(),sample);assert.deepEqual(h.redo(),p);
+});
+test('shallow letters keep diffuser inside their own shell and slice independently',()=>{
+ const a=fabricationDimensions({depth:5,wall:2.4,baseT:2,faceT:8},{face:true,solid:false});
+ assert.equal(a.faceT,4);assert.equal(a.requestedFaceT,8);assert.equal(sliceSlabPart(a,1),'base');
+ assert.equal(sliceSlabPart(a,2.5),null);assert.equal(sliceSlabPart(a,3.1),'face');assert.equal(sliceSlabPart(a,7.1),null);
+ const b=fabricationDimensions({depth:40,wall:3,baseT:4,faceT:2},{face:true,solid:true});
+ assert.equal(sliceSlabPart(b,10),'shell');assert.equal(sliceSlabPart(b,43),'face');assert.equal(sliceSlabPart(b,-1),null);
+ const c=fabricationDimensions({depth:5,wall:2,baseT:3,faceT:8},{face:false,solid:true});
+ assert.equal(sliceSlabPart(c,6),'shell');assert.equal(sliceSlabPart(c,8.1),null);
 });

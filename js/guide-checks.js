@@ -27,7 +27,7 @@ export function assess(s){
   const notes=[];
   if(s.oversize)notes.push(s.oversize+' part(s) exceed printer bounds');
   if(s.overflow)notes.push(s.overflow+' outline(s) exceed sheet bounds');
-  if(s.fallbacks)notes.push(s.fallbacks+' contour fallback(s)');
+  if(s.fallbacks)notes.push(s.fallbacks+' geometry warning(s)');
   if(mesh)notes.push('imported mesh topology is not verified');
   if(objects&&s.target!=='laser')notes.push('separate objects may overlap; inspect the assembly');
   if(notes.length)review=status('warning',notes.join('; ')+'. Inspect before fabrication.');

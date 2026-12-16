@@ -414,3 +414,13 @@ html[data-theme="light"]{--bg:#edf0f5;--panel:#f8f9fc;--card:#ffffff;--card-bord
 #installHelp h2{margin-top:0;}
 #installHelp li{margin-bottom:8px;}
 #installHelp .btn{min-height:44px;}
+
+/* Exact per-letter fabrication dimensions: independent inherited controls. */
+.letter-dim-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px}
+.letter-dim-row{display:grid;grid-template-columns:minmax(0,1fr) 84px;align-items:center;gap:4px 8px;border-bottom:1px solid var(--card-border);padding:4px 0}
+.selection-tools .letter-dim-row input[type=number]{width:100%;min-height:44px}
+.selection-tools .letter-dim-row .letter-dim-inherit{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.selection-tools .letter-dim-inherit input{width:22px;min-height:22px;height:22px}
+.letter-dimensions #letterDimensionNote{margin:8px 0}
+.simple-ui #selectionTools:not([hidden]){max-height:min(65vh,600px);overflow:auto}
+@media(max-width:760px){.simple-ui #selectionTools:not([hidden]){max-height:42vh}}

@@ -659,6 +659,7 @@ function startSimpleShell() {
         ? `<label class="s-light-opt"><span>Neon strip width</span><select id="sNeonWidth">${opt([6, 8, 10], lightInfo.neonWidth ?? 6, 'mm')}</select><small>Measure your strip. 6 mm is the most common.</small></label>`
         : '';
     lightNote.innerHTML = `<p><strong>Pick this when:</strong> ${m.when}</p>` + extra +
+      (lightInfo.overrides ? '<p class="hint">Individual dimensions: advice uses the narrowest and shallowest hollow letters. Select a letter to inspect its own settings.</p>' : '') +
       (fitc ? `<p class="s-fit ${fitc.level}">${icon(fitc.level === 'ok' ? 'check' : 'warn', 15)} <span>${fitc.text}</span></p>` : '') +
       lightChecks(mode, lightInfo).map(c => `<p class="s-fit ${c.level}">${c.level === 'info' ? icon('bulb', 15) : icon(c.level === 'ok' ? 'check' : 'warn', 15)} <span>${c.text}</span></p>`).join('') +
       `<details><summary>What you need to print and wire it</summary><ul>${m.needs.map(n => `<li>${n}</li>`).join('')}</ul><p class="s-built">${m.built}</p></details>`;

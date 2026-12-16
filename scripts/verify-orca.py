@@ -11,15 +11,20 @@ import xml.etree.ElementTree as ET
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--orca', type=Path, required=True, help='Installed or extracted official OrcaSlicer executable')
-    parser.add_argument('--automatic', type=Path, required=True, help='QA_SPLIT_FIXTURE ZIP (180 mm plate)')
-    parser.add_argument('--manual', type=Path, required=True, help='QA_CUSTOM_FIXTURE ZIP (360x380 mm plate)')
-    parser.add_argument('--front', type=Path, required=True, help='QA_FRONT_FIXTURE ZIP (360x380 mm plate)')
+    parser.add_argument('--automatic', type=Path, help='QA_SPLIT_FIXTURE ZIP (180 mm plate)')
+    parser.add_argument('--manual', type=Path, help='QA_CUSTOM_FIXTURE ZIP (360x380 mm plate)')
+    parser.add_argument('--front', type=Path, help='QA_FRONT_FIXTURE ZIP (360x380 mm plate)')
+    parser.add_argument('--dimensions', type=Path, help='QA_DIMENSIONS_FIXTURE ZIP (180 mm plate)')
     parser.add_argument('--report', type=Path, default=Path('exports/orca-qa.json'))
     args = parser.parse_args()
     orca = args.orca.resolve(strict=True)
     suites = [('automatic', args.automatic, (180, 180, 180)),
               ('manual', args.manual, (360, 380, 100)),
-              ('front-pin-plug', args.front, (360, 380, 100))]
+              ('front-pin-plug', args.front, (360, 380, 100)),
+              ('letter-dimensions', args.dimensions, (180, 180, 180))]
+    suites = [suite for suite in suites if suite[1] is not None]
+    if not suites:
+        parser.error('Provide at least one fixture ZIP.')
     report = {'note': 'Generic test profile, not production G-code or physical fit certification.', 'parts': []}
     env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
     with tempfile.TemporaryDirectory(prefix='os3d-orca-') as tmp:

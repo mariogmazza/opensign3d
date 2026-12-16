@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
-import {buildParts,typefaceAdapter,geometryVolumeMm3} from '../js/geometry.js';
+import {buildParts,typefaceAdapter,geometryVolumeMm3,estimateBom,mergeGeometryList} from '../js/geometry.js';
 import {planPrintParts,onBuildPlate} from '../js/print-plan.js';
 import {weldTriangles} from '../js/solid-mesh.js';
+import {letterParams} from '../js/letter-dimensions.js';
 
 const mini={width:180,depth:180,height:180};
 const f=typefaceAdapter(new FontLoader().parse(JSON.parse(readFileSync(new URL('../node_modules/three/examples/fonts/helvetiker_bold.typeface.json',import.meta.url)))));
@@ -161,4 +162,32 @@ test('later cuts away from an integrated joint only label its actual two tiles',
  assert.equal(result.parts.length,3);
  assert.equal(result.parts.filter(p=>p.joints?.length).length,2);
  assert.equal(result.parts.filter(p=>/cut 1/.test(p.name)).length,2);
+});
+
+test('independent fabrication dimensions regenerate the actual wall, back, face and print bounds',async()=>{
+ const rect=()=>new THREE.Shape([new THREE.Vector2(0,0),new THREE.Vector2(40,0),new THREE.Vector2(40,60),new THREE.Vector2(0,60)]);
+ const global={depth:100,wall:2.4,baseT:3,faceT:3,tolerance:0.3,lighting:'front'};
+ const a=buildParts([rect()],letterParams(global,{dimensions:{depth:24,wall:3.2,baseT:4,faceT:2}}));
+ const b=buildParts([rect()],letterParams(global,{dimensions:{depth:42}}));
+ const z=g=>[g.boundingBox.min.z,g.boundingBox.max.z].map(n=>Math.round(n*100)/100);
+ assert.deepEqual(z(a.geometries.shell),[4,28]);
+ assert.deepEqual(z(a.geometries.base),[0,4]);
+ assert.deepEqual(z(a.geometries.face),[26,28]);
+ assert.deepEqual(z(b.geometries.shell),[3,45]);
+ assert.deepEqual(z(b.geometries.face),[42,45]);
+ assert.ok(Math.abs(geometryVolumeMm3(a.geometries.shell)-(40*60-(40-6.4)*(60-6.4))*24)<.1);
+ assert.ok(Math.abs(geometryVolumeMm3(b.geometries.shell)-(40*60-(40-4.8)*(60-4.8))*42)<.1);
+ const bounds=a.bounds.clone().union(b.bounds);
+ const geometries=Object.fromEntries(['shell','base','face'].map(k=>[k,mergeGeometryList([a.geometries[k],b.geometries[k]])]));
+ const bom=estimateBom({bounds,geometries,letters:[a,b]},global);
+ assert.equal(bom.depthMm,45);
+ assert.ok(bom.filamentG>0 && bom.ledM>0);
+ const rows=d=>Object.entries(d.geometries).map(([id,g])=>part(g,id));
+ await planPrintParts(rows(a),{...mini,height:30});
+ await assert.rejects(planPrintParts(rows(b),{...mini,height:30}),/printer height/);
+ const c=buildParts([rect()],letterParams(global,{dimensions:{depth:5,faceT:8}}));
+ assert.deepEqual(z(c.geometries.face),[4,8]);
+ assert.match(c.warnings.join(' '),/Diffuser thickness limited/);
+ const laser=buildParts([rect()],letterParams(global,{dimensions:{depth:24}},'laser'));
+ assert.deepEqual(z(laser.geometries.shell),[3,103]);
 });
