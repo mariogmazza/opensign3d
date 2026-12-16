@@ -51,10 +51,11 @@ test('3MF XML writer escapes names and reuses shared vertices',()=>{
  assert.equal(api.xmlEscape('A&B <x>'),'A&amp;B &lt;x&gt;');
  const p=[[0,0,0],[1,0,0],[1,1,0],[0,0,0],[1,1,0],[0,1,0]];
  const geo={attributes:{position:{count:p.length,getX:i=>p[i][0],getY:i=>p[i][1],getZ:i=>p[i][2]}}};
- const result=api.geometryXml(geo,0);
+ const result=api.geometryXml(geo,1,0,false);
  assert.equal((result.verts.match(/<vertex /g)||[]).length,4);
  assert.equal((result.tris.match(/<triangle /g)||[]).length,2);
- assert.ok(src.includes('displaycolor="#'));
+ assert.match(result.tris,/pid="1" p1="0"/);
+ assert.doesNotMatch(api.geometryXml(geo,20,0,true).tris,/ pid=/);
 });
 
 const {dragEdit,transformPoint,wrapAngle}=await load('js/workplane.js');

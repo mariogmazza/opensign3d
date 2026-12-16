@@ -204,7 +204,7 @@ export async function importStep(arrayBuffer) {
 /* ================================================================== */
 
 const xmlEscape=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]));
-function geometryXml(geo, materialIndex) {
+function geometryXml(geo, propertyId, propertyIndex, useObjectColor) {
   const pos=geo.attributes.position, index=geo.index;
   const count=index?.count??pos.count;
   const vertices=new Map(), verts=[], tris=[];
@@ -222,23 +222,38 @@ function geometryXml(geo, materialIndex) {
   for(let i=0;i<count;i+=3){
     const ids=[0,1,2].map(k=>vertex(index?index.getX(i+k):i+k));
     if(new Set(ids).size!==3)continue;
-    tris.push('<triangle v1="'+ids[0]+'" v2="'+ids[1]+'" v3="'+ids[2]+'" pid="1" p1="'+materialIndex+'"/>');
+    const property=useObjectColor?'':' pid="'+propertyId+'" p1="'+propertyIndex+'"';
+    tris.push('<triangle v1="'+ids[0]+'" v2="'+ids[1]+'" v3="'+ids[2]+'"'+property+'/>');
   }
   if(!tris.length)throw Error('No non-degenerate triangles to export.');
   return {verts:verts.join(''),tris:tris.join('')};
 }
 
-export function build3mf(parts, name, { assembly = false } = {}) {
+export function build3mf(parts, name, { assembly = false, orcaColors = false } = {}) {
   // parts: [{ id, name, geometry, colorHex }]
   const zip = new JSZip();
-  const mats = parts.map((p, i) =>
-    `<base name="${xmlEscape(p.name)}" displaycolor="#${p.colorHex.replace('#', '').toUpperCase()}FF"/>`).join('');
+  if (assembly && orcaColors) throw Error('Use Standard 3MF to keep positioned parts together.');
+  const color = p => {
+    const rgb=String(p.colorHex).replace(/^#/, '').toUpperCase();
+    if (!/^[0-9A-F]{6}$/.test(rgb)) throw Error('Invalid export part colour.');
+    return '#' + rgb + 'FF';
+  };
+  const palette = new Map();
+  if (orcaColors) for (const part of parts) {
+    const rgba=color(part);
+    if (!palette.has(rgba)) palette.set(rgba, parts.length + 2 + palette.size);
+  }
+  const resources = orcaColors
+    ? [...palette].map(([rgba,id]) => `<m:colorgroup id="${id}"><m:color color="${rgba}"/></m:colorgroup>`).join('')
+    : `<basematerials id="1">${parts.map(p => `<base name="${xmlEscape(p.name)}" displaycolor="${color(p)}"/>`).join('')}</basematerials>`;
   let objects = '', items = '';
   const components = [];
   parts.forEach((p, i) => {
-    const { verts, tris } = geometryXml(p.geometry, i);
+    const pid=orcaColors ? palette.get(color(p)) : 1;
+    const pindex=orcaColors ? 0 : i;
+    const { verts, tris } = geometryXml(p.geometry, pid, pindex, orcaColors);
     const oid = i + 2;
-    objects += `<object id="${oid}" name="${xmlEscape(p.name)}" type="model" pid="1" pindex="${i}"><mesh><vertices>${verts}</vertices><triangles>${tris}</triangles></mesh></object>`;
+    objects += `<object id="${oid}" name="${xmlEscape(p.name)}" type="model" pid="${pid}" pindex="${pindex}"><mesh><vertices>${verts}</vertices><triangles>${tris}</triangles></mesh></object>`;
     items += `<item objectid="${oid}"/>`;
     components.push(`<component objectid="${oid}"/>`);
   });
@@ -251,7 +266,7 @@ export function build3mf(parts, name, { assembly = false } = {}) {
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02">
 <metadata name="Application">OpenSign3D</metadata>
 <metadata name="Title">${xmlEscape(name)}</metadata>
-<resources><basematerials id="1">${mats}</basematerials>${objects}</resources>
+<resources>${resources}${objects}</resources>
 <build>${items}</build></model>`;
   zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>`);

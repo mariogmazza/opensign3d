@@ -35,7 +35,7 @@ export function assess(s){
  let exp=status('ready','Selected format is available. Verify the downloaded file in your slicer or CAM software.');
  if(pending)exp=status('wait','Waiting for the design to update.');
  else if(s.failed||!usable)exp=status('error','Nothing suitable to export.');
- else if(mesh&&!['stl','stlcolour','3mf'].includes(s.format))exp=status('error','Imported meshes support STL or 3MF only.');
+ else if(mesh&&!['stl','stlcolour','3mf','3mf-orca'].includes(s.format))exp=status('error','Imported meshes support STL or 3MF only.');
  else if(['svg','dxf'].includes(s.format)&&(!hasOutline||objects&&s.target!=='laser'))exp=status('error','Cut files require outlines without added 3D objects. Choose STL/3MF or switch to laser mode.');
  else if(s.format==='zip'&&!hasOutline)exp=status('error','Use STL or 3MF for object-only designs.');
  else if(s.target==='laser'&&!['svg','dxf'].includes(s.format))exp=status('warning','SVG or DXF is the usual laser/CNC output; 3D objects are omitted.');
