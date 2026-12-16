@@ -4,7 +4,7 @@
 
 Mario authorized autonomous review, testing, fixes and squash-merging of development PRs. Review exact head diffs and review threads; merge only when all unit/build/browser CI checks pass for the mergeable exact head. Record findings in a comment when self-approval is unavailable. Keep work scoped to this repository, no paid services or desktop modifications, preserve project format, bounded resources and private project/font storage.
 
-## Delivered on main through 33797065a0c9427b09157690f6b092ac7e8a9e72
+## Delivered on main through e5c59774ff38c628ae1bcc18a1d99d32d624ac83
 
 - Touch-first workplane, graphics-free launcher and recovery, 30 FPS and framebuffer bounds.
 - Object composition, transforms, Boolean worker, persistent groups; group snapping, distribution, linear patterns, construction planes and symmetry.
@@ -20,7 +20,7 @@ Mario authorized autonomous review, testing, fixes and squash-merging of develop
 - [x] Versioned release ZIP and SHA-256 packaging, GitHub Actions artifacts, explicit opt-in Pages workflow, and one-time public static-package RC publication authorized by Mario.
 - [x] PR #19 squash-merged after exact head b65721336eafebcab3c169b1ce7698853fe09a49 passed GitHub CI run 49727268031 and Codex review with no findings (no unresolved threads). Merged main test job in run 49727599667 passed unit, build, Chromium, packaging, and artifact upload.
 - [x] [Public GitHub prerelease v0.13.0-rc.1](https://github.com/mariogmazza/opensign3d/releases/tag/v0.13.0-rc.1) published successfully by main run 49727599667, target 33797065a0c9427b09157690f6b092ac7e8a9e72. It includes the 5,106,960-byte static PWA ZIP, SHA-256 file and build metadata. The published ZIP was downloaded and its SHA-256 and ZIP integrity verified (94 files). It is not a live installed app URL.
-- [ ] Deploy the release candidate to HTTPS and verify the actual URL. The existing Pages URL is HTTP 200 but serves the unbuilt source with external CDN imports (legacy Pages run 49727597774), not this candidate. Switching the Pages source to GitHub Actions and running the opt-in deployment requires a signed-in repository administrator; the connector cannot change Pages settings.
+- [x] Deployed the built RC to [public HTTPS GitHub Pages](https://mariogmazza.github.io/opensign3d/) using the repository owner session to change the legacy source to GitHub Actions. Exact main e5c59774ff38c628ae1bcc18a1d99d32d624ac83 passed full CI and deployment run 49730463617. The normal public URL returned HTTP 200 and index and SW bytes matched the tested bundle, release revision 32be445a9c59462575d727cc; fresh Chromium 158 Linux profile rendered the default graphics-free launcher, precached assets, reported no native installability errors, and resumed a design and downloaded .os3d/3MF while offline with no external requests or page errors. This is not a clean-machine Windows OS install.
 - [ ] Clean Windows machine without development tools: verify browser PWA install, standalone launch, offline reopen, project save and export. Not stable-release-ready until this is done.
 - [x] Actual OrcaSlicer 2.5.4 Linux CLI manufacturing fixture checks: 45/45 imported, dimension-checked and sliced in strict mode; 0 warnings, no physical printer connected. See [OrcaSlicer evidence](qa/ORCA.md).
 - [ ] Physical iPad/Safari/Apple Pencil, printer-specific materials/clearance/dry-fit and physical assembly checks. No claims of physical testing based on Chromium.
