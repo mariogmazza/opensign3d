@@ -37,6 +37,10 @@ const ICON = {
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   minus: '<path d="M5 12h14"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  sidePanel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m15 10-2 2 2 2"/>',
+  sidePanelOpen: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m13 10 2 2-2 2"/>',
+  sheet: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="m10 17 2 1.5 2-1.5"/>',
+  sheetOpen: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="m10 18.5 2-1.5 2 1.5"/>',
   more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'
 };
 /* Small side-view pictures of a letter on a wall, one per LED choice:
@@ -330,6 +334,7 @@ function startSimpleShell() {
   const visited = new Set(['words']);
   const order = () => STEPS.map(s => s[0]).filter(k => k !== 'more' || document.body.dataset.level === 'pro');
   function show(k) {
+    if (document.body.classList.contains('s-panel-hidden')) setPanelHidden(false);
     current = k; visited.add(k);
     for (const [key, page] of Object.entries(pages)) page.hidden = key !== k;
     for (const b of stepper.children) { b.setAttribute('aria-selected', String(b.dataset.step === k)); b.classList.toggle('done', visited.has(b.dataset.step) && b.dataset.step !== k); }
@@ -383,13 +388,27 @@ function startSimpleShell() {
   stage.append(pill);
   const chip = el('div', { class: 's-status', role: 'status', 'aria-live': 'polite' });
   stage.append(chip);
+  // Hide or bring back the steps panel, so the 3D view can use the whole
+  // window. On phones it hides the bottom panel instead of the side one.
+  const panelBtn = el('button', { type: 'button', id: 'sPanelBtn', class: 's-panel-btn', 'aria-controls': 'designPanel' });
+  stage.append(panelBtn);
+  function setPanelHidden(hide, refit = true) {
+    document.body.classList.toggle('s-panel-hidden', hide);
+    panelBtn.setAttribute('aria-expanded', String(!hide));
+    const label = hide ? 'Show panel' : 'Hide panel';
+    panelBtn.setAttribute('aria-label', label); panelBtn.title = hide ? 'Show the steps panel' : 'Hide the steps panel to see the sign bigger';
+    panelBtn.innerHTML = `<span class="s-side-ico">${icon(hide ? 'sidePanelOpen' : 'sidePanel', 18)}</span><span class="s-sheet-ico">${icon(hide ? 'sheetOpen' : 'sheet', 18)}</span><span class="s-panel-label">${label}</span>`;
+    if (refit) requestAnimationFrame(() => requestAnimationFrame(() => $('fitView').click()));
+  }
+  panelBtn.addEventListener('click', () => setPanelHidden(!document.body.classList.contains('s-panel-hidden')));
+  setPanelHidden(false, false);
   // Tell the 3D view which edges the chip, the view buttons and the size
   // labels cover, so Fit frames the sign in the clear part of the view.
   window.__os3dSafeInsets = () => {
     const v = $('viewport').getBoundingClientRect(); if (!v.width) return null;
     const r = n => (n && n.offsetParent) ? n.getBoundingClientRect() : null;
-    const c = r(chip), p = r(pill), pad = showDims ? 44 : 16;
-    return { top: (c ? Math.max(0, c.bottom - v.top) : 0) + pad * .5, bottom: (p ? Math.max(0, v.bottom - p.top) : 0) + pad, left: pad, right: pad };
+    const c = r(chip), p = r(pill), pb = r(panelBtn), pad = showDims ? 44 : 16;
+    return { top: Math.max(c ? c.bottom - v.top : 0, pb ? pb.bottom - v.top : 0, 0) + pad * .5, bottom: (p ? Math.max(0, v.bottom - p.top) : 0) + pad, left: pad, right: pad };
   };
 
   /* Live size labels drawn on the 3D view (width, height, depth in mm) */
@@ -536,5 +555,5 @@ function startSimpleShell() {
     if (intent === 'name') { $('textInput').focus(); $('textInput').select(); }
   }
   intro.addEventListener('click', e => { const b = e.target.closest('[data-intent]'); if (b) begin(b.dataset.intent); });
-  window.__simpleShell = { show, setLevel, begin, updateChip };
+  window.__simpleShell = { show, setLevel, begin, updateChip, setPanelHidden };
 }

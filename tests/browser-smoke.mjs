@@ -327,6 +327,15 @@ try{
  await sp.locator('.s-levels [data-level="pro"]').click();
  assert.equal(await sp.locator('.s-stepper [data-step="more"]').isVisible(),true);
  await sp.locator('.s-levels [data-level="simple"]').click();
+ // The steps panel hides with one button and the 3D view takes the width
+ const vw=()=>sp.evaluate(()=>document.getElementById('viewport').getBoundingClientRect().width);
+ const w0=await vw();
+ await sp.locator('#sPanelBtn').click();
+ assert.equal(await sp.locator('#designPanel').isVisible(),false);
+ await sp.waitForFunction(w=>document.getElementById('viewport').getBoundingClientRect().width>w+100,w0,{timeout:5000});
+ assert.equal(await sp.locator('#sPanelBtn').getAttribute('aria-expanded'),'false');
+ await sp.locator('#sPanelBtn').click();
+ assert.equal(await sp.locator('#designPanel').isVisible(),true);
  await simple.close();
  const narrow=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const np=await narrow.newPage();
@@ -347,6 +356,11 @@ try{
  assert.equal(await np.locator('.s-more-menu [role="menuitem"]').count(),4);
  await np.keyboard.press('Escape');
  assert.equal(await np.locator('.s-more-menu').isVisible(),false);
+ // the bottom panel can hide too, and comes back
+ await np.locator('#sPanelBtn').tap();
+ assert.equal(await np.locator('#designPanel').isVisible(),false);
+ await np.locator('#sPanelBtn').tap();
+ assert.equal(await np.locator('#designPanel').isVisible(),true);
  await narrow.close();
  // Tablet portrait: Fit keeps the whole sign inside the clear part of the 3D view
  const tab=await browser.newContext({viewport:{width:820,height:1180}});
