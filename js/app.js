@@ -2310,21 +2310,6 @@ try {
   }
 } catch { /* storage unavailable (private mode): just skip the auto-show */ }
 
-/* Install prompt */
-let deferredInstall = null;
-window.addEventListener('beforeinstallprompt', e => {
-  e.preventDefault();
-  deferredInstall = e;
-  els.installBtn.hidden = false;
-});
-els.installBtn.addEventListener('click', async () => {
-  if (!deferredInstall) return;
-  deferredInstall.prompt();
-  await deferredInstall.userChoice;
-  deferredInstall = null;
-  els.installBtn.hidden = true;
-});
-
 /* Service worker */
 if ('serviceWorker' in navigator) {
   let existingController=!!navigator.serviceWorker.controller;

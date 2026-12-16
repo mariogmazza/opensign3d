@@ -5,6 +5,7 @@ function stored(){try{return localStorage.getItem(KEY)||localStorage.getItem(BAC
 const draft=stored();
 $('resumeDraft').disabled=!draft;
 $('downloadDraft').disabled=!draft;
+$('downloadDraft').hidden=!draft;
 $('downloadDraft').addEventListener('click',()=>{
  const raw=stored();if(!raw)return;
  const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
@@ -34,4 +35,3 @@ async function start(resume){
 }
 $('startFresh').addEventListener('click',()=>start(false));
 $('resumeDraft').addEventListener('click',()=>start(true));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(err=>console.warn('Offline setup unavailable',err));

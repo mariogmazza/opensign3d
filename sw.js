@@ -1,6 +1,6 @@
-/* OpenSign3D service worker — cache-first for the app shell and CDN
-   libraries, so the studio keeps working offline after the first visit. */
-const CACHE = 'opensign3d-v28-front-tools';
+/* OpenSign3D service worker — release assets are precached atomically. */
+const RELEASE = 'source-v29';
+const LOCAL_BUILD = false;
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const APP_SHELL = [
   './css/simple.css',
   './js/app.js',
   './js/launcher.js',
+  './js/pwa.js',
   './js/simple-shell.js',
   './js/oversize-ui.js',
   './js/cut-editor.js',
@@ -82,53 +83,73 @@ const CDN_ASSETS = [
   'https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'
 ];
 
+const SCOPE = self.registration.scope;
+const PREFIX = 'opensign3d-shell:' + SCOPE + ':';
+const CACHE = PREFIX + RELEASE;
+const FONTS = 'opensign3d-fonts:' + SCOPE;
+const shellUrls = new Set(APP_SHELL.map(path => new URL(path, SCOPE).href));
+const cdnUrls = new Set(CDN_ASSETS);
+
+// Do not activate an update while the previous version has open clients.
+// A failed precache leaves the active version and all local projects intact.
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    await cache.addAll(APP_SHELL);
-    // CDN assets are best-effort: a failed precache must not block install.
-    await Promise.allSettled(CDN_ASSETS.map(url => cache.add(url)));
-    await self.skipWaiting();
+    try {
+      const cache = await caches.open(CACHE);
+      await cache.addAll(APP_SHELL.map(path => new Request(new URL(path, SCOPE), {cache:'reload'})));
+      if (!LOCAL_BUILD) await Promise.allSettled(CDN_ASSETS.map(url => cache.add(url)));
+    } catch (err) {
+      await caches.delete(CACHE);
+      throw err;
+    }
   })());
 });
-
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k.startsWith('opensign3d-') && k !== CACHE).map(k => caches.delete(k)));
+    for (const key of await caches.keys()) {
+      if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);
+    }
     await self.clients.claim();
   })());
 });
-
+self.addEventListener('message', event => {
+  if (event.data?.type === 'os3d-release') event.ports[0]?.postMessage({type:'os3d-release',release:RELEASE,local:LOCAL_BUILD});
+});
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
-  const url=new URL(req.url);
-  if(url.hostname==='raw.githubusercontent.com'&&url.pathname.startsWith('/google/fonts/')&&url.pathname.endsWith('.ttf')){
-    event.respondWith((async()=>{
-      const cache=await caches.open('os3d-font-cache-v1'),hit=await cache.match(req);if(hit)return hit;
-      const res=await fetch(req);
-      if(res.ok){try{await cache.put(req,res.clone());const keys=await cache.keys();for(const key of keys.slice(0,Math.max(0,keys.length-24)))await cache.delete(key);}catch{}}
+  const url = new URL(req.url);
+  if (url.hostname === 'raw.githubusercontent.com' &&
+      url.pathname.startsWith('/google/fonts/') && url.pathname.endsWith('.ttf')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(FONTS);
+      const hit = await cache.match(req) || await (await caches.open('os3d-font-cache-v1')).match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) {
+        try {
+          await cache.put(req, res.clone());
+          const keys = await cache.keys();
+          for (const key of keys.slice(0, Math.max(0, keys.length - 24))) await cache.delete(key);
+        } catch {}
+      }
       return res;
-    })());return;
+    })());
+    return;
   }
+  // Only serve the explicitly versioned assets, not arbitrary host paths or
+  // API requests. Query strings are ignored solely for the app's entry pages.
+  const navigation = req.mode === 'navigate' &&
+    (url.origin + url.pathname === SCOPE || url.origin + url.pathname === new URL('index.html', SCOPE).href);
+  if (!navigation && !shellUrls.has(url.href) && !cdnUrls.has(url.href)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = await cache.match(req, { ignoreSearch: true });
+    const hit = await cache.match(navigation ? new URL('index.html', SCOPE).href : req);
     if (hit) return hit;
-    try {
-      const res = await fetch(req);
-      if (res && (res.status === 200 || res.type === 'opaque')) {
-        cache.put(req, res.clone());
-      }
-      return res;
-    } catch (err) {
-      // Offline and uncached: for navigations, fall back to the shell.
-      if (req.mode === 'navigate') {
-        const shell = await cache.match('./index.html');
-        if (shell) return shell;
-      }
-      throw err;
+    const res = await fetch(req);
+    if (!LOCAL_BUILD && res.ok && cdnUrls.has(url.href)) {
+      try { await cache.put(req, res.clone()); } catch {}
     }
+    return res;
   })());
 });

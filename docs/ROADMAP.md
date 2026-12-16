@@ -2,33 +2,36 @@
 
 ## Release policy
 
-Mario has authorized autonomous code review, testing, fixes and merging of OpenSign3D development pull requests without a separate approval request. Keep work scoped to this repository. Do not introduce paid services, destructive changes, or changes to the user's computer. Review the exact head diff, run unit/build/browser checks, inspect CI and merge only when the tested head is mergeable and checks pass. A GitHub review comment records findings when the author's account cannot approve its own PR. Do not bypass protection or report tests that were not executed. Keep main usable, preserve project formats and the bounded on-demand renderer.
+Mario authorized autonomous review, testing, fixes and squash-merging of development PRs. Review exact head diffs and review threads; merge only when all unit/build/browser CI checks pass for the mergeable exact head. Record findings in a comment when self-approval is unavailable. Keep work scoped to this repository, no paid services or desktop modifications, preserve project format, bounded resources and private project/font storage.
 
-## Delivered on main
+## Delivered on main (base a822a2c609ca88594af100b5f6d061b7f47b7fcb)
 
-- Touch-first workplane and contextual letter controls (0.3).
-- Graphics-free launcher, draft recovery, 30 FPS and framebuffer bounds.
-- Object composition, transforms, Boolean operations and persistent groups (0.4–0.5).
-- Group rotation/scaling, snapping, distribution, linear patterns (0.6).
-- Searchable open font library and private font imports (0.7).
-- Axis-aligned construction planes and symmetry (0.8).
-- Optional six-step guided workflow and UI standards (0.9).
-- Multiline layouts and per-letter color overrides with 3MF components (0.10).
+- Touch-first workplane, graphics-free launcher and recovery, 30 FPS and framebuffer bounds.
+- Object composition, transforms, Boolean worker, persistent groups; group snapping, distribution, linear patterns, construction planes and symmetry.
+- Searchable font catalog and private font imports, optional guided workflow, multiline layouts and per-letter colors.
+- PR #12: starter template gallery; PR #13: curved baseline lettering; PR #14: Simple/Standard/Pro shell, lighting and responsive improvements.
+- Oversize kit, manual cuts, hidden rear joins, front cover seam planning, plug/socket and pin joints (merged through PR #18).
+- Exact base commit push CI run 49711210468: completed successfully; the test job's unit, npm install, build, Chromium install and browser steps all passed. No open PRs returned at start of this work.
 
-## In progress
+## Mandatory distribution milestone — in review
 
-- [ ] 0.11 starter template gallery: six editable offline-font presets, responsive filterable visual cards, guided welcome entry, undoable loading and imported-artwork protection. Verify actual browser load and undo in CI before merge. Once merged, mark complete.
+- [x] Graphics-free launcher captures install event before editor startup and provides platform fallback instructions and direct draft download.
+- [x] Static offline build with locked dependencies, complete local asset caching, existing app icons, scoped manifest and service worker, safe waiting updates and failure isolation.
+- [x] Versioned release ZIP and SHA-256 packaging, GitHub Actions artifacts and explicit opt-in Pages/prerelease workflow.
+- [ ] Merge only after exact-head CI success. Deploy a release candidate to HTTPS and verify actual hosted URL and install eligibility.
+- [ ] Clean Windows machine without development tools: verify browser PWA install, standalone launch, offline reopen, project save and export. Not stable-release-ready until this is done.
+- [ ] Physical iPad/Safari/Apple Pencil and actual OrcaSlicer import/slice/assembly checks. No claims of physical testing based on Chromium.
+- [ ] Signed MSIX/Store-ready package or bundled native wrapper if a separate installer/first-launch offline is required. Browser PWA installation is the zero-terminal Windows path; public HTTPS hosting, identity/signing/account and real Windows validation remain prerequisites. Do not buy a certificate/domain or submit to a store without authorization.
 
-## Remaining milestones (in order)
+Local validation: 21 studio and 15 geometry tests passed. Full headless Chromium 158 editor, print-kit (22 automatic and 10 manual 3MF files) and PWA subpath/installability/offline/safe-update checks passed. Standard Playwright browser download was blocked locally; an alternate Chromium binary ran these tests. CI must separately use the normal Playwright browser. See [release checklist](RELEASE.md) for recovery, Windows/iOS/macOS installation and deployment gates.
 
-- [ ] 0.12 curved baseline lettering (implementation committed; CI pending): intuitive arc controls, readable preview, bounded geometry, project persistence, undo, regression tests and compatibility with multiline layouts (explicit restrictions where needed).
-- [ ] Independent letter depth and wall/base/diffuser thickness: inherited defaults, positive geometry constraints, correct part bounds, per-letter slice/BOM accuracy and export tests.
-- [ ] Full XYZ parametric letter placement: maintain editable source glyphs; correctly transform fabrication meshes; distinguish planar laser outputs from 3D-only transforms; update fit checks and slice preview.
-- [ ] Larger editable mesh imports: bounded memory/triangle limits, responsive worker processing where practical, preservation of multipart placement, reliable project storage and failure recovery. No unlimited imports.
-- [ ] Visual material finishes and multi-material sign workflow: clear distinction between preview appearance and export properties, 3MF part identity and geometry; no photorealistic GPU-heavy default.
-- [ ] Touch and Apple Pencil polish: keyboard-accessible alternatives, touch targets, gesture handling, responsive layout and context-sensitive guide; test simulated touch and actual Safari/Pencil only if equipment is accessible.
-- [ ] OrcaSlicer and manufacturing validation: inspect actual exported STL/3MF geometry and package structure, confirm slicer import and dimensions with actual available tools, document any remaining manual tests and known format limits.
+## Other remaining development
 
-## Acceptance and safety
+- Independent letter depth and wall/base/diffuser thickness: inheritance, geometry constraints, per-letter fit/slice/BOM/export.
+- Full XYZ parametric letter placement with manufacturing transformations and clear laser restrictions.
+- Larger safely bounded editable meshes and worker/storage failure recovery.
+- Preview material finishes and multi-material 3MF workflow.
+- Touch and Apple Pencil polish (accessible alternatives, touch targets, responsive interactions).
+- OrcaSlicer and manufacturing geometry/scale/fit validation with available actual tools. Physical print and electrical checks remain separate.
 
-Every milestone needs a working implementation, relevant unit and browser regression tests, a practical README update, PWA cache update when needed, review notes and successful checks for the exact merged commit head. Preserve the graphics-free startup, 30 FPS cap, bounded framebuffer and isolated Boolean worker. No continuous rendering loops or unchecked resource growth. Actual Windows crash root cause, physical iPad/Pencil behavior and physical slicer/print validation are not established by Chromium or static checks. If a physical tool is unavailable, record the blocker and continue independent work. Update this roadmap after each milestone with verified merge and test evidence.
+Maintain the graphics-free startup, on-demand 30 FPS rendering, bounded framebuffer, CPU worker timeout and memory limits. Protect compatibility and private storage. Document actual local and CI results in PR reviews; do not bypass failed checks or mark stable release ready based only on automated browser simulation.

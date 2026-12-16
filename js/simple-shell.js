@@ -125,7 +125,7 @@ function startSimpleShell() {
     </div>`);
   card.prepend(intro);
   card.append(themeButton('s-theme-welcome'));
-  for (const id of ['startFresh', 'resumeDraft', 'downloadDraft']) $(id).classList.add('s-hide');
+  for (const id of ['startFresh', 'resumeDraft']) $(id).classList.add('s-hide');
   qs('#safeLaunch .safe-card > h1')?.classList.add('s-hide');
   qs('#safeLaunch .safe-card > img')?.classList.add('s-hide');
   qs('#safeLaunch .safe-card > p')?.classList.add('s-hide');

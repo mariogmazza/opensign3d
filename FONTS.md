@@ -8,17 +8,19 @@ source for each license text.
 
 | Font file | Family | Designer / foundry | License |
 |---|---|---|---|
-| Anton-Regular.ttf | Anton | Vernon Adams | SIL Open Font License 1.1 |
-| ArchivoBlack-Regular.ttf | Archivo Black | Omnibus-Type | SIL Open Font License 1.1 |
-| Bungee-Regular.ttf | Bungee | David Jonathan Ross | SIL Open Font License 1.1 |
-| AlfaSlabOne-Regular.ttf | Alfa Slab One | JM Solé | SIL Open Font License 1.1 |
-| LilitaOne-Regular.ttf | Lilita One | Juan Pablo del Peral | SIL Open Font License 1.1 |
-| LuckiestGuy-Regular.ttf | Luckiest Guy | Astigmatic | Apache License 2.0 |
-| PassionOne-Black.ttf | Passion One | Fontstage | SIL Open Font License 1.1 |
-| Righteous-Regular.ttf | Righteous | Astigmatic | SIL Open Font License 1.1 |
+| Anton-Regular.ttf | Anton | Vernon Adams | [SIL Open Font License 1.1](fonts/licenses/anton-OFL.txt) |
+| ArchivoBlack-Regular.ttf | Archivo Black | Omnibus-Type | [SIL Open Font License 1.1](fonts/licenses/archivoblack-OFL.txt) |
+| Bungee-Regular.ttf | Bungee | David Jonathan Ross | [SIL Open Font License 1.1](fonts/licenses/bungee-OFL.txt) |
+| AlfaSlabOne-Regular.ttf | Alfa Slab One | JM Solé | [SIL Open Font License 1.1](fonts/licenses/alfaslabone-OFL.txt) |
+| LilitaOne-Regular.ttf | Lilita One | Juan Pablo del Peral | [SIL Open Font License 1.1](fonts/licenses/lilitaone-OFL.txt) |
+| LuckiestGuy-Regular.ttf | Luckiest Guy | Astigmatic | [Apache License 2.0](fonts/licenses/luckiestguy-LICENSE.txt) |
+| PassionOne-Black.ttf | Passion One | Fontstage | [SIL Open Font License 1.1](fonts/licenses/passionone-OFL.txt) |
+| Righteous-Regular.ttf | Righteous | Astigmatic | [SIL Open Font License 1.1](fonts/licenses/righteous-OFL.txt) |
 
 The bundled Helvetiker Bold (typeface.json) is loaded from the three.js
 examples at runtime and is covered by the three.js MIT license.
+
+The eight original font families now include their copyright/license files from the pinned Google Fonts catalog revision below. The original bundled binaries were not altered.
 
 License texts:
 - SIL Open Font License 1.1 — https://openfontlicense.org/open-font-license-official-text/
