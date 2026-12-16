@@ -4,7 +4,7 @@ Browser-based studio for 3D-printed channel and solid letters, LED signs and las
 
 ## Install and use (no development tools)
 
-Open the [OpenSign3D hosted app](https://mariogmazza.github.io/opensign3d/) when the deployment is available. The public distribution is the **built static HTTPS PWA**, not the unbuilt repository or a local server. The welcome screen runs without WebGL and offers **Install OpenSign3D** when the browser supplies an install prompt, or **How to install** with platform-specific steps.
+The [published release candidate](https://github.com/mariogmazza/opensign3d/releases/tag/v0.13.0-rc.1) provides a static-host deployment ZIP with checksum. Open the [OpenSign3D hosted app](https://mariogmazza.github.io/opensign3d/) once Pages deployment is configured and available. The public distribution is the **built static HTTPS PWA**, not the unbuilt repository or a local server. The welcome screen runs without WebGL and offers **Install OpenSign3D** when the browser supplies an install prompt, or **How to install** with platform-specific steps.
 
 - **Windows:** open the hosted app in Chrome or Edge, choose Install from the launcher or browser menu. It opens in a standalone window and can be launched from the Start menu. No separately installed Python, Node, Git, Docker or local server is needed.
 - **Mac:** use Safari → File → Add to Dock on macOS Sonoma or later, or Chrome’s Install command.
@@ -110,7 +110,7 @@ Imported meshes can be re-exported as STL/3MF; imported mesh textures, original 
 
 ## Limitations
 
-The current contour-offset geometry engine can fall back to solid walls or reduced fit clearances; it is not a certified manifold boolean kernel. Slice previews are cross-sections, not G-code. Bed checks are bounding-box estimates per letter part, not automatic nesting. 3MF material assignments vary by slicer; verify before printing. Text supports up to four lines; curved lettering is single-line. DXF curves and external 3MF component files are not supported. LED glow and BOM are estimates.
+The current contour-offset geometry engine can fall back to solid walls or reduced fit clearances; it is not a certified manifold boolean kernel. Slice previews are cross-sections, not G-code. Bed checks are bounding-box estimates per letter part, not automatic nesting. 3MF material assignments vary by slicer; verify before printing. The 0.13.0 RC was tested with actual OrcaSlicer 2.5.4 Linux CLI: 45 representative print-kit pieces imported and sliced in strict mode using generic test profiles. See [manufacturing QA](docs/qa/ORCA.md); this does not certify physical fits or printer settings. Text supports up to four lines; curved lettering is single-line. DXF curves and external 3MF component files are not supported. LED glow and BOM are estimates.
 
 ## Development
 

@@ -1,0 +1,549 @@
+{
+  "note": "Generic test profile, not production G-code or physical fit certification.",
+  "parts": [
+    {
+      "suite": "automatic",
+      "file": "01-o/01-back-connector-1.3mf",
+      "dimensions_mm": [
+        5.0,
+        16.0,
+        2.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 47398,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/02-back-connector-2.3mf",
+      "dimensions_mm": [
+        16.0,
+        5.0,
+        2.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 47410,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/03-shell-s1-1.3mf",
+      "dimensions_mm": [
+        153.951,
+        116.081,
+        35.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 1957082,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/04-base-s1-1.3mf",
+      "dimensions_mm": [
+        153.951,
+        116.081,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 366945,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/05-face-s1-1.3mf",
+      "dimensions_mm": [
+        153.639,
+        115.78,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 365912,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/06-shell-s2-2.3mf",
+      "dimensions_mm": [
+        153.951,
+        116.079,
+        35.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 1835746,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/07-base-s2-2.3mf",
+      "dimensions_mm": [
+        153.951,
+        116.079,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 333676,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/08-face-s2-2.3mf",
+      "dimensions_mm": [
+        153.639,
+        115.779,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 331555,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/09-back-connector-3.3mf",
+      "dimensions_mm": [
+        5.0,
+        16.0,
+        2.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 47398,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/10-shell-s3-3.3mf",
+      "dimensions_mm": [
+        80.815,
+        116.081,
+        35.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 1519253,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/11-base-s3-3.3mf",
+      "dimensions_mm": [
+        80.815,
+        116.081,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 350093,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/12-face-s3-3.3mf",
+      "dimensions_mm": [
+        80.183,
+        116.081,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 306415,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/13-shell-s4-4.3mf",
+      "dimensions_mm": [
+        81.306,
+        116.081,
+        35.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 1514811,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/14-base-s4-4.3mf",
+      "dimensions_mm": [
+        81.306,
+        116.081,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 310331,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/15-face-s4-4.3mf",
+      "dimensions_mm": [
+        80.673,
+        116.081,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 307844,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/16-back-connector-5.3mf",
+      "dimensions_mm": [
+        16.0,
+        5.0,
+        2.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 47410,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/17-shell-s5-5.3mf",
+      "dimensions_mm": [
+        153.859,
+        116.076,
+        35.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 1839296,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/18-base-s5-5.3mf",
+      "dimensions_mm": [
+        153.859,
+        116.076,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 333746,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/19-face-s5-5.3mf",
+      "dimensions_mm": [
+        153.547,
+        115.775,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 331116,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/20-shell-s6-6.3mf",
+      "dimensions_mm": [
+        153.859,
+        116.081,
+        35.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 1929897,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/21-base-s6-6.3mf",
+      "dimensions_mm": [
+        153.859,
+        116.081,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 365694,
+      "warnings": []
+    },
+    {
+      "suite": "automatic",
+      "file": "01-o/22-face-s6-6.3mf",
+      "dimensions_mm": [
+        153.547,
+        115.78,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 364679,
+      "warnings": []
+    },
+    {
+      "suite": "manual",
+      "file": "01-o/01-recessed-key-1.3mf",
+      "dimensions_mm": [
+        16.436,
+        6.649,
+        1.3
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 39669,
+      "warnings": []
+    },
+    {
+      "suite": "manual",
+      "file": "01-o/02-shell-s1-1.3mf",
+      "dimensions_mm": [
+        68.204,
+        131.497,
+        35.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 2829517,
+      "warnings": []
+    },
+    {
+      "suite": "manual",
+      "file": "01-o/03-base-s1-1.3mf",
+      "dimensions_mm": [
+        68.204,
+        131.497,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 310700,
+      "warnings": []
+    },
+    {
+      "suite": "manual",
+      "file": "01-o/04-face-s1-1.3mf",
+      "dimensions_mm": [
+        67.872,
+        130.897,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 293067,
+      "warnings": []
+    },
+    {
+      "suite": "manual",
+      "file": "01-o/05-shell-s2-2.3mf",
+      "dimensions_mm": [
+        56.121,
+        54.995,
+        35.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 1274018,
+      "warnings": []
+    },
+    {
+      "suite": "manual",
+      "file": "01-o/06-base-s2-2.3mf",
+      "dimensions_mm": [
+        56.121,
+        54.995,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 161236,
+      "warnings": []
+    },
+    {
+      "suite": "manual",
+      "file": "01-o/07-face-s2-2.3mf",
+      "dimensions_mm": [
+        55.786,
+        54.697,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 155948,
+      "warnings": []
+    },
+    {
+      "suite": "manual",
+      "file": "01-o/08-shell-s3-3.3mf",
+      "dimensions_mm": [
+        68.259,
+        76.5,
+        35.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 1712613,
+      "warnings": []
+    },
+    {
+      "suite": "manual",
+      "file": "01-o/09-base-s3-3.3mf",
+      "dimensions_mm": [
+        68.259,
+        76.5,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 263206,
+      "warnings": []
+    },
+    {
+      "suite": "manual",
+      "file": "01-o/10-face-s3-3.3mf",
+      "dimensions_mm": [
+        67.927,
+        76.199,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 193177,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "front/01-o/01-shell-1.3mf",
+      "dimensions_mm": [
+        122.655,
+        131.91,
+        35.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 5227011,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "front/01-o/02-base-1.3mf",
+      "dimensions_mm": [
+        122.655,
+        131.91,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 561818,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "front/01-o/03-face-s1-1.3mf",
+      "dimensions_mm": [
+        122.044,
+        65.609,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 294386,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "front/01-o/04-face-s2-2.3mf",
+      "dimensions_mm": [
+        122.055,
+        65.7,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 295409,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "plug/01-i/01-shell-s1-1-cut1-socket.3mf",
+      "dimensions_mm": [
+        25.666,
+        62.5,
+        15.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 733288,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "plug/01-i/02-base-s1-1.3mf",
+      "dimensions_mm": [
+        25.666,
+        62.5,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 131935,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "plug/01-i/03-shell-s2-2-cut1-plug.3mf",
+      "dimensions_mm": [
+        25.666,
+        68.5,
+        15.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 727676,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "plug/01-i/04-base-s2-2.3mf",
+      "dimensions_mm": [
+        25.666,
+        62.5,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 131935,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "pin/01-i/01-alignment-pin-1.3mf",
+      "dimensions_mm": [
+        4.0,
+        12.0,
+        4.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 44907,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "pin/01-i/02-shell-s1-1.3mf",
+      "dimensions_mm": [
+        25.666,
+        62.5,
+        15.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 735699,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "pin/01-i/03-base-s1-1.3mf",
+      "dimensions_mm": [
+        25.666,
+        62.5,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 131935,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "pin/01-i/04-shell-s2-2.3mf",
+      "dimensions_mm": [
+        25.666,
+        62.5,
+        15.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 735609,
+      "warnings": []
+    },
+    {
+      "suite": "front-pin-plug",
+      "file": "pin/01-i/05-base-s2-2.3mf",
+      "dimensions_mm": [
+        25.666,
+        62.5,
+        3.0
+      ],
+      "exit_code": 0,
+      "gcode_bytes": 131935,
+      "warnings": []
+    }
+  ],
+  "orca": "OrcaSlicer-2.5.4:",
+  "source_commit": "33797065a0c9427b09157690f6b092ac7e8a9e72",
+  "source_tree": "fb5066a4049ce4b4f74e7fe09938c9ba20d82f41",
+  "orca_appimage_sha256": "aea86c5739040cec064a9e39b60ed3ac2eaa9e8955d2f5a72a2dc021cb91f594"
+}
