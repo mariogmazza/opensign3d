@@ -101,20 +101,78 @@ function findRearBridge(Manifold, backing, axis, at, track, own, occupied) {
   return null;
 }
 
+function readManualCut(c) {
+  if (![c?.start,c?.end].every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))
+    throw Error('Enter two valid cut endpoints.');
+  const [x,y]=c.start, d=[c.end[0]-x,c.end[1]-y], length=Math.hypot(...d);
+  if (!Number.isFinite(length)||length<0.1) throw Error('The cut endpoints are too close together.');
+  const along=d.map(n=>n/length), normal=[-along[1],along[0],0], at=normal[0]*x+normal[1]*y;
+  if (!['none','bridge','flush'].includes(c.connector??'none')) throw Error('Unknown connector type.');
+  return {...c,connector:c.connector??'none',length,along,normal,at};
+}
+const cutTolerance=0.005;
+const linePosition=(cut,x,y)=>(x-cut.start[0])*cut.along[0]+(y-cut.start[1])*cut.along[1];
+function manualProjection(solid,c) {
+  const {vertProperties:v,numProp:n}=solid.getMesh();
+  let lo=Infinity,hi=-Infinity;
+  for(let i=0;i<v.length;i+=n){
+    if(Math.abs(v[i]*c.normal[0]+v[i+1]*c.normal[1]-c.at)>cutTolerance) continue;
+    const t=linePosition(c,v[i],v[i+1]);
+    lo=Math.min(lo,t); hi=Math.max(hi,t);
+  }
+  return [lo,hi];
+}
+// The flush key uses a 1.5 mm deep pocket, a 1.3 mm key and 0.3 mm side
+// clearance. Probe an extra 1.2 mm of rear-floor material before cutting.
+function manualConnector(Manifold,row,c,l,track,release,occupied) {
+  const flush=c.connector==='flush';
+  const b=row.solid.boundingBox(), z=b.min[2];
+  const depth=flush?2.7:0.2, width=5, length=16, extra=flush?0.6:0, buffer=1;
+  const [first,last]=row.spans;
+  const lo=Math.max(0,first)+width/2+buffer, hi=Math.min(c.length,last)-width/2-buffer;
+  if (b.max[2]-z<depth || hi<lo) return null;
+  const angle=Math.atan2(c.normal[1],c.normal[0])*180/Math.PI;
+  function box(dim,center){
+    const cube=track(Manifold.cube(dim,true)), rot=track(cube.rotate([0,0,angle]));
+    const result=track(rot.translate(center)); release(cube);release(rot);
+    return result;
+  }
+  for(let i=0;i<33;i++){
+    const t=lo+(hi-lo)*(i===0?0.5:(i-1)/31);
+    const x=c.start[0]+c.along[0]*t, y=c.start[1]+c.along[1]*t;
+    if(x<b.min[0]||x>b.max[0]||y<b.min[1]||y>b.max[1]) continue;
+    const probe=box([length+extra+2*buffer,width+extra+2*buffer,depth],[x,y,z+depth/2+(flush?0:0.15)]);
+    const bounds=probe.boundingBox();
+    if(occupied.some(b=>[0,1].every(k=>bounds.max[k]>b.min[k]&&bounds.min[k]<b.max[k]))) { release(probe); continue; }
+    const outside=track(Manifold.difference(probe,row.solid));
+    const inside=outside.isEmpty()||Math.abs(outside.volume())<0.00001;
+    release(probe);release(outside);
+    if(!inside) continue;
+    const key=box([length,width,flush?1.3:2],[x,y,flush?z+0.725:z-1]);
+    if(fit(key.boundingBox(),l)===null){ release(key);continue; }
+    let pocket=null;
+    if(flush) pocket=box([length+extra,width+extra,1.6],[x,y,z+0.7]);
+    return {key,pocket,bounds};
+  }
+  return null;
+}
+
 /** parts is the shell/base/front of ONE glyph, in shared design coordinates.
  * Returned geometries remain in design coordinates. Source meshes are never disposed.
  * New meshes are caller-owned. With bridge enabled, isBack marks the rear plate. */
-export async function planPrintParts(parts, plate, {split=true,bridge=false}={}) {
+export async function planPrintParts(parts, plate, {split=true,bridge=false,manualCuts=[]}={}) {
   const l=limits(plate), cuts=[], warnings=[];
+  if(!Array.isArray(manualCuts)||manualCuts.length>12) throw Error('Use at most twelve manual cuts per letter.');
+  const manual=manualCuts.map(readManualCut);
   if(!parts.length) return {parts:[],cuts,warnings};
   for(const p of parts) p.geometry.computeBoundingBox();
   const inputBoxes=parts.map(p=>fromBox3(p.geometry.boundingBox));
   const good=inputBoxes.map(b=>fit(b,l));
-  if(good.every(r=>r!==null))
+  if(!manual.length&&good.every(r=>r!==null))
     return {parts:parts.map((p,i)=>({...p,rotation:good[i],size:size(inputBoxes[i]),segment:1})),cuts,warnings};
   if(inputBoxes.some(b=>size(b)[2]>l[2]+EPS))
     throw Error('This letter is too thick for the printer height. Reduce the depth or use a taller printer.');
-  if(!split) throw Error('This letter needs to be cut to fit the selected build plate.');
+  if(!split&&!manual.length) throw Error('This letter needs to be cut to fit the selected build plate.');
   const Manifold=await loadKernel(), owned=new Set(), results=[], bridgeLocations=[];
   const track = s => (owned.add(s),s);
   const release = s => {owned.delete(s);s.delete();};
@@ -167,7 +225,67 @@ export async function planPrintParts(parts, plate, {split=true,bridge=false}={})
       if(solid.status()!=='NoError'||!(solid.volume()>0)) throw Error(p.name+' is not a closed positive-volume mesh, so it cannot be split.');
       return {p,solid};
     });
-    recur(rows,0);
+    if (!manual.length) recur(rows,0);
+    else {
+      let leaves=[rows];
+      for(const [index,c] of manual.entries()){
+        const number=index+1, next=[], made=[];
+        for(const leaf of leaves){
+          const divisions=leaf.map(row=>{
+            const pair=row.solid.splitByPlane(c.normal,c.at).map(track);
+            if(pair.some(m=>m.status()!=='NoError')||Math.abs(pair[0].volume()+pair[1].volume()-row.solid.volume())>Math.max(1e-3,row.solid.volume()*1e-5))
+              throw Error('Cut '+number+' failed the solid-volume check.');
+            return {row,pair, spans:pair.every(m=>!m.isEmpty())?manualProjection(pair[0],c):null};
+          });
+          const crossed=divisions.filter(d=>d.spans&&Math.min(d.spans[1],c.length)-Math.max(d.spans[0],0)>cutTolerance);
+          const hasMaterial=divisions.every(({pair})=>!pair[0].isEmpty()||!pair[1].isEmpty());
+          if(!crossed.length||!hasMaterial){
+            for(const {pair} of divisions) pair.forEach(release);
+            next.push(leaf); continue;
+          }
+          if(divisions.some(d=>d.spans&&(d.spans[0]<-cutTolerance||d.spans[1]>c.length+cutTolerance)))
+            throw Error('Cut '+number+' stops inside a printable piece. Extend both endpoints beyond this piece or make the intersecting cut first.');
+          const rear=divisions.find(d=>d.row.p.isBack&&d.spans);
+          if(rear&&c.connector!=='none') {
+            const connector=manualConnector(Manifold,{...rear.row,spans:rear.spans},c,l,track,release,bridgeLocations);
+            if(connector) {
+              const {key,pocket,bounds}=connector;
+              if(pocket) {
+                for (const [side,part] of rear.pair.entries()) {
+                  const carved=track(Manifold.difference(part,pocket));
+                  if(carved.isEmpty()||carved.status()!=='NoError'||part.volume()-carved.volume()<1)
+                    throw Error('Cut '+number+' could not reserve both sides of the flush key pocket.');
+                  rear.pair[side]=carved; release(part);
+                }
+                release(pocket);
+              }
+              const keyBounds=key.boundingBox(), kind=c.connector;
+              made.push({
+                id:rear.row.p.id+'-'+kind+'-'+number+'-'+made.length,
+                name:rear.row.p.name+' / '+(kind==='flush'?'flush glue key ':'rear glue-on bridge ')+number,
+                geometry:solidToGeometry(key),rotation:fit(keyBounds,l),size:size(keyBounds),
+                cutNumber:number,colorHex:rear.row.p.colorHex,connector:true,connectorType:kind
+              });
+              results.push(made[made.length-1]); bridgeLocations.push(bounds); release(key);
+            }
+          }
+          const split=[[],[]];
+          for(const {row,pair} of divisions) {
+            pair.forEach((solid,i)=>solid.isEmpty()?release(solid):split[i].push({solid,p:row.p}));
+            release(row.solid);
+          }
+          next.push(...split.filter(s=>s.length));
+        }
+        if (next.length===leaves.length) throw Error('Cut '+number+' does not cross printable material. Move it or extend its endpoints.');
+        if (next.length>32) throw Error('Too many printable tiles. Simplify the manual cuts.');
+        if(c.connector!=='none'&&!made.length) warnings.push('Cut '+number+': the selected connector could not fit safely; no connector was added.');
+        cuts.push({axis:'custom',start:c.start,end:c.end,bridge:made.length>0,connector:made.length?c.connector:'none',cutNumber:number});
+        leaves=next;
+      }
+      if(leaves.some(leaf=>leaf.some(({solid})=>fit(solid.boundingBox(),l)===null)))
+        throw Error('A piece still exceeds the print bed. Add another cut or choose a larger plate.');
+      leaves.forEach(leaf=>recur(leaf,0));
+    }
     return {parts:results,cuts,warnings};
   } catch(error) {
     for(const p of results) p.geometry.dispose();

@@ -353,3 +353,13 @@ body.s-sheet-full .s-pill{display:none}
 .s-oversize [hidden], .s-oversize[hidden] { display: none; }
 .s-oversize [role="status"]:empty { margin: 0; }
 .s-oversize .s-cut-map { display: block; width: 100%; max-height: 180px; object-fit: contain; margin-bottom: 8px; border-radius: 6px; }
+
+.s-cut-custom { border-top: 1px solid var(--line, #9997); padding-top: 10px; }
+.s-cut-editor-map { display: block; width: 100%; height: min(28vh, 225px); min-height: 140px; background: #f5f7fb; border-radius: 8px; touch-action: none; margin: 8px 0; }
+.s-cut-editor-map [data-endpoint] { cursor: grab; }
+.s-cut-editor-map [data-endpoint]:active { cursor: grabbing; }
+.s-cut-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 10px; }
+.s-cut-grid label { display: grid; gap: 3px; }
+.s-cut-grid input { width: 100%; min-width: 0; min-height: 44px; }
+.s-cut-custom button, .s-cut-controls .field { margin-top: 8px; }
+.s-cut-controls small { display: block; }

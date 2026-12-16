@@ -67,29 +67,38 @@ try {
   zip = await kit(/[1-9]\d* cuts?.*back connectors?/);
   const map = await zip.file('assembly-map.svg').async('string');
   assert.ok(map.includes('stroke-dasharray=') && /B[1-9]/.test(map));
-  let count = 0;
-  for (const file of Object.values(zip.files).filter(f => f.name.endsWith('.3mf'))) {
-    const model = await JSZip.loadAsync(await file.async('nodebuffer'));
-    const source = await model.file('3D/3dmodel.model').async('string');
-    const vertices = [...source.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"\/>/g)].map(m => m.slice(1).map(Number));
-    assert.ok(vertices.length >= 4, file.name);
-    for (let axis = 0; axis < 3; axis++) {
-      const coords = vertices.map(v => v[axis]);
-      assert.ok(Math.min(...coords) >= (axis < 2 ? 2.999 : 0), file.name);
-      assert.ok(Math.max(...coords) <= (axis < 2 ? 177.001 : 180), file.name);
-    }
-    const edges = new Map();
-    for (const tri of source.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)) {
-      const [a, b, c] = tri.slice(1).map(Number);
-      for (const [u, v] of [[a,b],[b,c],[c,a]]) {
-        const pair = u < v ? `${u},${v}` : `${v},${u}`;
-        const edge = edges.get(pair) || [0, 0]; edge[0]++; edge[1] += u < v ? 1 : -1; edges.set(pair, edge);
+  async function inspectFiles(archive, bed) {
+    let count = 0;
+    for (const file of Object.values(archive.files).filter(f => f.name.endsWith('.3mf'))) {
+      const model = await JSZip.loadAsync(await file.async('nodebuffer'));
+      const source = await model.file('3D/3dmodel.model').async('string');
+      const vertices = [...source.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"\/>/g)].map(m => m.slice(1).map(Number));
+      assert.ok(vertices.length >= 4, file.name);
+      for (let axis = 0; axis < 3; axis++) {
+        const coords = vertices.map(v => v[axis]);
+        assert.ok(Math.min(...coords) >= (axis < 2 ? 2.999 : 0), file.name);
+        assert.ok(Math.max(...coords) <= (axis < 2 ? bed[axis] - 2.999 : bed[2]), file.name);
       }
+      const edges = new Map();
+      for (const tri of source.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)) {
+        const [a, b, c] = tri.slice(1).map(Number);
+        for (const [u, v] of [[a,b],[b,c],[c,a]]) {
+          const pair = u < v ? `${u},${v}` : `${v},${u}`;
+          const edge = edges.get(pair) || [0, 0]; edge[0]++; edge[1] += u < v ? 1 : -1; edges.set(pair, edge);
+        }
+      }
+      assert.ok(edges.size && [...edges.values()].every(([n, d]) => n === 2 && d === 0), `not a closed oriented 3MF mesh: ${file.name}`);
+      count++;
     }
-    assert.ok(edges.size && [...edges.values()].every(([n, d]) => n === 2 && d === 0), `not a closed oriented 3MF mesh: ${file.name}`);
-    count++;
+    return count;
   }
+  const count = await inspectFiles(zip, [180, 180, 180]);
   assert.ok(count > 3);
+  // Start from automatic suggestions, then return to the simple export flow.
+  await page.getByRole('button', { name: 'Adjust these cuts' }).click();
+  await page.locator('#sCutUseSuggestions').click();
+  assert.ok(await page.locator('#sCutSelect option').count() > 1);
+  await page.locator('#sSplitMode').selectOption('auto');
   if (process.env.QA_SPLIT_FIXTURE) {
     const { writeFile } = await import('node:fs/promises');
     await writeFile(process.env.QA_SPLIT_FIXTURE, await zip.generateAsync({type:'nodebuffer'}));
@@ -100,6 +109,61 @@ try {
   await step('make');
   assert.equal(await page.locator('#sSplitDownload').isVisible(), false);
   await kit(/1 letter · 0 cuts/);
+  await step('size');
+  await height(125);
+  await step('make');
+  await page.locator('#sSplitMode').selectOption('custom');
+  await page.locator('#sCutAdd').click();
+  const field = async (id, value) => {
+    const input = page.locator('#' + id);
+    await input.fill(String(value)); await input.press('Tab');
+  };
+  const end = page.locator('.s-cut-editor-map [data-endpoint="end"]');
+  await end.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  const handle = await end.boundingBox();
+  assert.ok(handle, 'cut-end handle should be visible');
+  const beforeDrag = await page.locator('#sCutEX').inputValue();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 12, handle.y + handle.height / 2 + 3);
+  await page.mouse.up();
+  assert.notEqual(await page.locator('#sCutEX').inputValue(), beforeDrag);
+  const oldEnd = await page.locator('#sCutEY').inputValue();
+  await field('sCutAngle', 13);
+  assert.notEqual(await page.locator('#sCutEY').inputValue(), oldEnd);
+  const view = (await page.locator('.s-cut-editor-map').getAttribute('viewBox')).split(' ').map(Number);
+  const w = view[2] + 2 * view[0], h = view[3] + 2 * view[0];
+  await field('sCutSX', w / 2 - 8); await field('sCutSY', -10);
+  await field('sCutEX', w / 2 + 8); await field('sCutEY', h + 10);
+  await page.locator('#sCutConnector').selectOption('flush');
+  // Stopping inside solid material must not silently extend the cut.
+  await field('sCutEY', 5);
+  await page.locator('#sPlanCuts').click();
+  await page.waitForFunction(() => document.querySelector('#sSplitStatus').textContent.includes('stops inside'));
+  assert.equal(await page.locator('#sSplitDownload').isVisible(), false);
+  await field('sCutEY', h + 10);
+  await page.locator('#sCutAdd').click();
+  const y = h * 0.58, x = w / 2 - 8 + 16 * ((y + 10) / (h + 20));
+  await field('sCutSX', x + 0.02); await field('sCutSY', y);
+  await field('sCutEX', w + 10); await field('sCutEY', y);
+  await page.locator('#sCutConnector').selectOption('none');
+  await page.locator('#sCutSelect').selectOption('0');
+  assert.equal(await page.locator('#sCutConnector').inputValue(), 'flush');
+  const manual = await kit(/2 cuts.*recessed key/);
+  const manualMap = await manual.file('assembly-map.svg').async('string');
+  assert.ok(/K1/.test(manualMap));
+  const manualGuide = await manual.file('START-HERE.txt').async('string');
+  assert.ok(/recessed glue key/.test(manualGuide) && /0.3 mm side clearance/.test(manualGuide));
+  assert.ok(manual.file(/recessed-key-1\.3mf/).length);
+  assert.equal(manual.file(/back-connector-2\.3mf/).length, 0);
+  const customCount = await inspectFiles(manual, [360, 380, 100]);
+  assert.ok(customCount > 3);
+  if (process.env.QA_CUSTOM_FIXTURE) {
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(process.env.QA_CUSTOM_FIXTURE, await manual.generateAsync({ type:'nodebuffer' }));
+  }
+  await step('size');
+  await height(330);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
   await context.setOffline(true);
@@ -111,7 +175,7 @@ try {
   await page.locator('#sPlanFromFit').click();
   await kit(/[1-9]\d* cuts?/);
   assert.deepEqual(errors, []);
-  console.log(`Print pieces browser smoke passed (${count} oversized-part 3MF files checked, mobile and offline).`);
+  console.log(`Print pieces browser smoke passed (${count} automatic and ${customCount} manual 3MF files checked, mobile and offline).`);
 } finally {
   await browser?.close();
   server.kill();

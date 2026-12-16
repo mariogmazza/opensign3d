@@ -5,9 +5,16 @@ import { onBuildPlate } from './print-plan.js';
 const fmt = n => (Math.round(n * 10) / 10).toFixed(1);
 const xml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;'}[char]));
 const letterName = (group, i) => `${i + 1}. ${group.label}`;
+const jointDescription = cut => cut.connector === 'flush' ? ' (recessed glue key)' : cut.bridge ? ' (back bridge)' : '';
 const description = (cut, bounds) => {
-  const x = String(cut.axis).toUpperCase() === 'X';
-  return `${x ? 'Vertical' : 'Horizontal'} cut ${fmt(cut.at - bounds.min[x ? 'x' : 'y'])} mm from the ${x ? 'left' : 'bottom'}${cut.bridge ? ' (back connector included)' : ''}`;
+  const joint = jointDescription(cut);
+  if (cut.start) {
+    const coords = p => `(${fmt(p[0] - bounds.min.x)}, ${fmt(p[1] - bounds.min.y)})`;
+    const angle = Math.atan2(cut.end[1] - cut.start[1], cut.end[0] - cut.start[0]) * 180 / Math.PI;
+    return `${fmt(angle)}° from ${coords(cut.start)} to ${coords(cut.end)} mm${joint}`;
+  }
+  const x = cut.axis === 'X';
+  return `${x ? 'Vertical' : 'Horizontal'} cut ${fmt(cut.at - bounds.min[x ? 'x' : 'y'])} mm from the ${x ? 'left' : 'bottom'}${joint}`;
 };
 
 export function assemblyMap(groups) {
@@ -25,15 +32,16 @@ export function assemblyMap(groups) {
   ${groups.map((g, index) => {
     const { min, max } = g.bounds;
     const shape = g.outline.map(p => ring(p.outer) + p.holes.map(ring).join('')).join('');
-    const lines = g.cuts.map(c => {
-      const x = String(c.axis).toUpperCase() === 'X';
-      const x1 = nx(x ? c.at : c.span[0]), x2 = nx(x ? c.at : c.span[1]);
-      const y1 = ny(x ? c.span[0] : c.at), y2 = ny(x ? c.span[1] : c.at);
-      return `<line x1="${x1}" x2="${x2}" y1="${y1}" y2="${y2}" stroke="#b42318" stroke-width="1.5" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/>`;
+    const lines = g.cuts.map((c, i) => {
+      const x = c.axis === 'X';
+      const a = c.start ?? (x ? [c.at, c.span[0]] : [c.span[0], c.at]);
+      const b = c.end ?? (x ? [c.at, c.span[1]] : [c.span[1], c.at]);
+      const x1 = nx(a[0]), x2 = nx(b[0]), y1 = ny(a[1]), y2 = ny(b[1]);
+      return `<line x1="${x1}" x2="${x2}" y1="${y1}" y2="${y2}" stroke="#b42318" stroke-width="1.5" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"><title>Cut ${i + 1}${jointDescription(c)}</title></line>`;
     }).join('');
     const markers = g.parts.filter(p => p.connector).map(p => {
       const b = p.geometry.boundingBox, x = nx((b.min.x + b.max.x) / 2), y = ny((b.min.y + b.max.y) / 2);
-      return `<text x="${x}" y="${y}" text-anchor="middle" font-family="sans-serif" font-weight="bold" fill="#143b27" font-size="${labelHeight}">B${p.cutNumber}</text>`;
+      return `<text x="${x}" y="${y}" text-anchor="middle" font-family="sans-serif" font-weight="bold" fill="#143b27" font-size="${labelHeight}">${p.connectorType === 'flush' ? 'K' : 'B'}${p.cutNumber}</text>`;
     }).join('');
     return `<g><title>${xml(letterName(g, index))}</title><path d="${shape}" fill="#9ab3d5" fill-rule="evenodd"/>${lines}<text x="${nx((max.x + min.x) / 2)}" y="${ny(max.y - labelHeight)}" text-anchor="middle" font-family="sans-serif" font-weight="bold" fill="#142741" font-size="${labelHeight}">${index + 1}</text>${markers}</g>`;
   }).join('')}</svg>`;
@@ -42,19 +50,19 @@ export function assemblyMap(groups) {
 export async function buildPrintKit(groups, bed, name, options) {
   const zip = new JSZip();
   const lines = [], warnings = options.joined ? ['Whole-sign joining bars aren’t included in this separate-letter export. Arrange and mount the letters individually.'] : [];
-  let count = 0, bridges = 0, cuts = 0;
+  let count = 0, bridges = 0, keys = 0, cuts = 0;
   const limits = [bed.width - 2 * bed.margin, bed.depth - 2 * bed.margin, bed.height];
   const files = [];
   const map = assemblyMap(groups);
   for (const [index, group] of groups.entries()) {
     const label = letterName(group, index), prefix = `${String(index + 1).padStart(2, '0')}-${slug(group.label)}`;
     cuts += group.cuts.length;
-    let glue = 0;
     for (const [i, piece] of group.parts.entries()) {
       if (++count > 200) throw Error('This plan has over 200 files. Try a larger bed or export fewer letters at a time.');
-      const pieceType = piece.connector ? 'back-connector' : slug(piece.id);
+      const pieceType = piece.connector ? piece.connectorType === 'flush' ? 'recessed-key' : 'back-connector' : slug(piece.id);
       const segment = piece.connector ? piece.cutNumber : piece.segment;
-      if (piece.connector) glue++;
+      if (piece.connectorType === 'flush') keys++;
+      else if (piece.connector) bridges++;
       const file = `${prefix}/${String(i + 1).padStart(2, '0')}-${pieceType}-${segment}.3mf`;
       const fitted = onBuildPlate(piece.geometry, piece.rotation);
       fitted.translate(bed.width / 2, bed.depth / 2, 0);
@@ -69,19 +77,20 @@ export async function buildPrintKit(groups, bed, name, options) {
         files.push(`- ${file} — ${size.map(fmt).join(' × ')} mm${piece.rotation ? ' (rotated on bed)' : ''}`);
       } finally { fitted.dispose(); }
     }
-    bridges += glue;
     if (group.cuts.length) lines.push(`${label}: ${group.cuts.map((cut, i) => `Cut ${i + 1}: ${description(cut, group.bounds)}`).join('; ')}.`);
     warnings.push(...group.warnings.map(w => `${label}: ${w}`));
   }
-  const summary = `${groups.length} letter${groups.length === 1 ? '' : 's'} · ${cuts} cut${cuts === 1 ? '' : 's'} · ${count} printable file${count === 1 ? '' : 's'}${bridges ? ` · ${bridges} back connector${bridges === 1 ? '' : 's'}` : ''}`;
+  const summary = `${groups.length} letter${groups.length === 1 ? '' : 's'} · ${cuts} cut${cuts === 1 ? '' : 's'} · ${count} printable file${count === 1 ? '' : 's'}${bridges ? ` · ${bridges} back connector${bridges === 1 ? '' : 's'}` : ''}${keys ? ` · ${keys} recessed key${keys === 1 ? '' : 's'}` : ''}`;
   zip.file('START-HERE.txt', [
     name, summary,
     `Bed: ${bed.width} × ${bed.depth} × ${bed.height} mm. The plan leaves ${bed.margin} mm around each XY edge. Your slicer's brim, purge tower and blocked areas may need more space.`,
-    '', '1. Unzip and open assembly-map.svg in a browser. It shows the front, numbered letters, dashed red cut lines and B-number labels for connectors behind the sign.',
+    '', '1. Unzip and open assembly-map.svg in a browser. It shows the front, numbered letters, dashed red cut lines, B labels for glue-on bridges, and K labels for recessed keys.',
     '2. Open one 3MF at a time in your slicer. Confirm the plate and material before slicing. Set the filament yourself if the slicer ignores the saved color. Some files contain multiple loose pieces. Keep them together and dry-fit them on the matching base.',
     '3. Match parts to their letter folders. Dry-fit the faces and sides with the matching rear pieces. Every 3MF is laid flat separately, so its export position is not its assembly position.',
-    ...(options.bridge && cuts ? ['4. Where a back connector is included, glue it across the indicated cut from behind. Use an adhesive compatible with your print material; leave space behind the sign for the connector. Protect wiring and keep this clear of mounting holes. The joint is hidden from the front, but cut edges may still show a seam. Test fit and strength before hanging.'] : []),
-    '', 'Cut suggestions:', ...(lines.length ? lines.map(line => `- ${line}`) : ['- No cuts needed. Print the letters separately.']),
+    ...(bridges ? ['4. B bridges: glue the bridge across the indicated cut from behind. Leave at least 2 mm behind the sign, plus any adhesive.'] : []),
+    ...(keys ? ['K keys: dry-fit the key into the two recessed pockets, then glue it from the back. The design has 0.3 mm side clearance per edge; the key is 0.2 mm shallower than the pocket. Actual fit depends on your printer and material. Use only enough adhesive to avoid leaving a bump.'] : []),
+    ...(cuts ? ['To hide a seam, match the face edges before gluing. Use a material-compatible adhesive; test on scrap first. These connectors are not structural mounts. Clear wiring and mounting holes before installation. Illuminated fronts can reveal even a fine seam.'] : []),
+    '', 'Cut plan:', ...(lines.length ? lines.map(line => `- ${line}`) : ['- No cuts needed. Print the letters separately.']),
     ...(warnings.length ? ['', 'Check before printing:', ...warnings.map(w => `- ${w}`)] : []),
     '', 'Print files:', ...files, ''
   ].join('\n'));

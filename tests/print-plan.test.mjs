@@ -54,3 +54,45 @@ test('reject unsafe split inputs and unprintable height',async()=>{
  const tall=new THREE.BoxGeometry(45,20,181);
  await assert.rejects(planPrintParts([part(tall)],mini),/printer height/);
 });
+
+test('manual oblique cut caps the actual finite crossing',async()=>{
+ const geo=new THREE.BoxGeometry(300,100,3).translate(150,50,1.5);
+ const c={start:[120,-1],end:[178,101],connector:'none'};
+ const plan=await planPrintParts([part(geo)],{width:180,depth:180,margin:0},{manualCuts:[c]});
+ assert.equal(plan.parts.length,2);
+ assert.deepEqual(plan.cuts[0].start,c.start);
+ assert.equal(plan.cuts[0].axis,'custom');
+ assert.equal(plan.cuts[0].connector,'none');
+ assert.ok(Math.abs(plan.parts.reduce((v,p)=>v+geometryVolumeMm3(p.geometry),0)-90000)<0.1);
+ await assert.rejects(planPrintParts([part(geo)],mini,{manualCuts:[{...c,end:[150,50]}]}),/stops inside/);
+ await assert.rejects(planPrintParts([part(geo)],mini,{manualCuts:[{...c,start:[400,0],end:[400,100]}]}),/does not cross/);
+ await assert.rejects(planPrintParts([part(geo)],mini,{manualCuts:[{...c,start:[100,0],end:[100,100]}]}),/still exceeds/);
+});
+test('manual cuts stop at existing cuts and can target an already fitting glyph',async()=>{
+ const geo=new THREE.BoxGeometry(120,120,3).translate(60,60,1.5);
+ const plan=await planPrintParts([part(geo)],mini,{manualCuts:[
+  {start:[60,-1],end:[60,121],connector:'none'},
+  {start:[-1,65],end:[60,65],connector:'bridge'}
+ ]});
+ assert.equal(plan.parts.filter(p=>!p.connector).length,3);
+ assert.equal(plan.parts.filter(p=>p.connector).length,1);
+ assert.equal(plan.parts.find(p=>p.connector).cutNumber,2);
+});
+test('flush key has 0.3 mm side clearance and both halves have a blind 1.5 mm pocket',async()=>{
+ const backing=new THREE.BoxGeometry(300,100,3).translate(150,50,1.5);
+ const c={start:[150,-1],end:[150,101],connector:'flush'};
+ const plan=await planPrintParts([part(backing)],mini,{manualCuts:[c]});
+ const key=plan.parts.find(p=>p.connector);
+ assert.equal(plan.cuts[0].connector,'flush');
+ assert.equal(key.connectorType,'flush');
+ assert.ok(Math.abs(key.size[2]-1.3)<1e-5);
+ for(const leaf of plan.parts.filter(p=>!p.connector)) {
+   const actual=geometryVolumeMm3(leaf.geometry);
+   const target=45000-16.6*5.6*1.5/2;
+   assert.ok(Math.abs(actual-target)<0.1,actual+' != '+target);
+ }
+ const thin=new THREE.BoxGeometry(300,100,2).translate(150,50,1);
+ const bad=await planPrintParts([part(thin)],mini,{manualCuts:[c]});
+ assert.equal(bad.cuts[0].connector,'none');
+ assert.equal(bad.warnings.length,1);
+});
