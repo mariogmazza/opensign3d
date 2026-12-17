@@ -108,7 +108,8 @@ try{
   const phone=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:theme});
   const p=await phone.newPage(),perr=[];p.on('pageerror',e=>perr.push(e.message));p.setDefaultTimeout(15000);
   await p.goto(origin+'/');
-  await p.locator('[data-intent=name]').tap();
+  // Light-up sign: hollow letters with a front cover, so every face row shows.
+  await p.locator('[data-intent=led]').tap();
   await p.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
   await p.locator('#textInput').fill('HI');
   await p.waitForFunction(()=>JSON.parse(localStorage.getItem('opensign3d-text-draft-v1'))?.text==='HI');

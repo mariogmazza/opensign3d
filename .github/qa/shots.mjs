@@ -28,7 +28,7 @@ for(const [name,width,height,touch,theme] of cases){
  const ctx=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch,colorScheme:theme,deviceScaleFactor:touch?2:1});
  const p=await ctx.newPage();p.setDefaultTimeout(20000);
  await p.goto(origin+'/');
- await p.locator('[data-intent=name]').click();
+ await p.locator('[data-intent=led]').click();
  await p.waitForFunction(()=>!document.querySelector('#saveProject').disabled);
  await p.locator('#textInput').fill('OPEN');
  if(await p.locator('[data-start=skip]').isVisible())await p.locator('[data-start=skip]').click();
@@ -40,7 +40,7 @@ for(const [name,width,height,touch,theme] of cases){
  await wait(400);
  const tag=`${mode}-${name}-${theme}`;
  await p.screenshot({path:`${out}/${tag}-1-letter.png`});
- if(mode==='after'&&ok){
+ if(mode==='after'&&ok)try{
   await p.locator('#letterMenu [data-lm="faces"]').click();
   await p.locator('#letterFaces').waitFor();
   await p.locator('[data-lf-group="face"][data-mode="glass"]').click();
@@ -55,7 +55,7 @@ for(const [name,width,height,touch,theme] of cases){
   await p.locator('#letterMenu [data-lm-tool="scale"]').click();
   await wait(600);
   await p.screenshot({path:`${out}/${tag}-4-resize-tool.png`});
- }
+ }catch(e){console.log('SHOTFAIL',tag,e.message.split('\n')[0]);process.exitCode=1;}
  await ctx.close();
 }
 await browser.close();server.kill();
