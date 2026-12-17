@@ -228,11 +228,17 @@ export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCo
     if (panel.hidden) return;
     // Keep the panel clear of both the letter and its bar, so the letter
     // stays in view while you change its faces.
+    const barRect = { left: p.left, top: p.top, right: p.left + size.width, bottom: p.top + size.height };
     const both = {
       left: Math.min(anchor.left, p.left), top: Math.min(anchor.top, p.top),
       right: Math.max(anchor.right, p.left + size.width), bottom: Math.max(anchor.bottom, p.top + size.height)
     };
-    const q = placeFloating(both, { width: panel.offsetWidth, height: panel.offsetHeight }, view, obstacles, 8);
+    const psize = { width: panel.offsetWidth, height: panel.offsetHeight };
+    let q = placeFloating(both, psize, view, obstacles, 8);
+    // No clear spot (small screen, big letter): never cover the bar, cover
+    // as little of the letter as possible.
+    if (overlap({ left: q.left, top: q.top, right: q.left + psize.width, bottom: q.top + psize.height }, barRect) > 0)
+      q = placeFloating(barRect, psize, view, [anchor, ...obstacles], 8);
     panel.style.left = q.left + 'px'; panel.style.top = q.top + 'px';
   }
 
