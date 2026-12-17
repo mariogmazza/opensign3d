@@ -137,10 +137,19 @@ try{
   const pf=p.locator('#letterFaces');await pf.waitFor();
   assert.ok(inside(await box(pf),vb),'faces panel on screen ('+theme+')');
   assert.ok(apart(await box(pf),await box(pm)),'faces panel leaves the bar clear ('+theme+')');
+  assert.equal(await pf.getAttribute('data-docked'),'','phone panel docks at the bottom ('+theme+')');
+  for(const sel of ['.s-status','#sPanelBtn','.s-pill']){
+   const o=p.locator(sel).first();
+   if(await o.isVisible())assert.ok(apart(await box(pf),await box(o)),'faces panel leaves '+sel+' clear ('+theme+')');
+  }
+  assert.equal(await p.locator('#selectionTools').isVisible(),false,'letter card steps aside while Faces is open ('+theme+')');
   await pf.locator('[data-lf-group="face"][data-mode="glass"]').tap();
   await pf.locator('[data-lf-group="shell"][data-mode="glass"]').tap();
   await shot(p,`phone-${theme}-2-faces-see-through`);
   assert.equal(await pm.isVisible(),true,'tapping inside the panel keeps the letter picked');
+  await pf.locator('[data-lf-close]').tap();
+  await p.waitForFunction(()=>document.querySelector('#letterFaces').hidden);
+  assert.equal(await p.locator('#selectionTools').isVisible(),true,'letter card comes back when Faces closes ('+theme+')');
   assert.deepEqual(perr,[]);
   await phone.close();
  }

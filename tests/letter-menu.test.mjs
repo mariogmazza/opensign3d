@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FACE_MODES,faceMode,withFaceMode,letterMode,anyChanged,letterFaces,placeFloating} from '../js/letter-menu.js';
+import {FACE_MODES,faceMode,withFaceMode,letterMode,anyChanged,letterFaces,placeFloating,isNarrow} from '../js/letter-menu.js';
 import {captureProject} from '../js/project.js';
 
 test('face modes read and write the per-letter visibility record',()=>{
@@ -82,4 +82,11 @@ test('face view modes are never saved into the project file',()=>{
  const p=captureProject(state,'default');
  assert.ok(p);
  assert.equal(JSON.stringify(p).includes('glass'),false);
+});
+
+test('the Faces panel docks at the bottom only on narrow views', () => {
+ assert.equal(isNarrow({left:0,right:390}),true,'phone');
+ assert.equal(isNarrow({left:0,right:560}),true,'small window');
+ assert.equal(isNarrow({left:0,right:768}),false,'iPad portrait keeps the floating panel');
+ assert.equal(isNarrow({left:0,right:1060}),false,'desktop');
 });

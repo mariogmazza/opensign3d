@@ -467,3 +467,5 @@ html[data-theme="light"]{--bg:#edf0f5;--panel:#f8f9fc;--card:#ffffff;--card-bord
 .lf-modes{padding:2px}
 .lf-modes button{font-size:12px;line-height:1.1}
 }
+/* Phones: the Faces panel is a strip just above the bottom toolbar, clear of the top buttons. */
+.letter-faces[data-docked]{width:calc(100% - 16px);border-radius:18px}

@@ -30,7 +30,7 @@ import {DEFAULT_TEXT_LAYOUT,readTextLayout,validText,letterColor} from './text-l
 import {TEMPLATES,templateProject} from './templates.js';
 import {readDeepLink} from './deep-link.js';
 import {DIMENSION_KEYS,DIMENSION_RANGES,letterParams,sliceSlabPart} from './letter-dimensions.js';
-import {mountLetterMenu,faceMode,withFaceMode,letterMode,letterFaces,anyChanged} from './letter-menu.js';
+import {mountLetterMenu,isNarrow,faceMode,withFaceMode,letterMode,letterFaces,anyChanged} from './letter-menu.js';
 
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
@@ -967,7 +967,7 @@ function syncQuickInspector(){
   const d=state.design?.letters?.[state.selectedLetter];
   const saved=state.letterEdits[state.selectedLetter];
   letterPlacementUI.render({selected:!!d&&!!saved,laser:state.target==='laser',placement:saved,lowestZ:d?.bounds.min.z});
-  bar.hidden=!edit||letterPanelFolded;
+  bar.hidden=!edit||letterPanelFolded||facesTakeCard();
   syncLetterMenu();
   if(!edit)return;
   $('selectedName').textContent=state.letterLabels[state.selectedLetter]||'Shape';
@@ -1106,9 +1106,14 @@ const letterMenu=mountLetterMenu({
   onShowAll:()=>{state.letterVis=state.letterVis.map(()=>defaultLetterVis());applyVisibility();renderLayers();},
   onCopy:()=>$('letterToObjects').click(),
   onMore:()=>{letterPanelFolded=!letterPanelFolded;syncQuickInspector();if(!letterPanelFolded)$('selectionTools').querySelector('input,button,summary')?.focus();},
-  onClose:()=>{selectLetter(-1);canvas.focus?.();}
+  onClose:()=>{selectLetter(-1);canvas.focus?.();},
+  // On a narrow view the docked Faces strip takes the letter card's place until it closes.
+  onFacesToggle:()=>{syncQuickInspector();requestRender();}
 });
 letterMenuReady=true;
+function facesTakeCard(){
+  return letterMenuReady&&letterMenu.isFacesOpen()&&isNarrow({left:0,right:els.viewport.clientWidth});
+}
 function syncLetterMenu(){
   if(!letterMenuReady)return;
   const i=state.selectedLetter,d=state.design?.letters?.[i];
@@ -1117,7 +1122,7 @@ function syncLetterMenu(){
   const faces=letterFaces(d).filter(f=>targetShowsPart(f.part)).map(f=>({...f,mode:faceMode(state.letterVis[i],f.part)}));
   const edit=!!editableLetter();
   letterMenu.render({open:true,label:state.letterLabels[i]||String(i+1),tool:activeTool,editable:edit,
-    canCopy:edit&&!$('letterToObjects').disabled,moreOpen:edit&&!letterPanelFolded,
+    canCopy:edit&&!$('letterToObjects').disabled,moreOpen:edit&&!letterPanelFolded&&!facesTakeCard(),
     faces,whole:letterMode(state.letterVis[i],faces.map(f=>f.part)),anyChanged:anyChanged(state.letterVis)});
   requestRender();
 }
@@ -1139,7 +1144,9 @@ function positionLetterMenu(){
   const obstacles=[...document.querySelectorAll(MENU_OBSTACLES)].filter(el=>el.offsetParent&&!el.closest('[hidden]')).map(el=>{
     const q=el.getBoundingClientRect();return{left:q.left-r.left,top:q.top-r.top,right:q.right-r.left,bottom:q.bottom-r.top};
   }).filter(o=>o.right>0&&o.bottom>0&&o.left<r.width&&o.top<r.height);
-  letterMenu.position(anchor,{left:0,top:0,right:r.width,bottom:r.height},obstacles);
+  // Bottom toolbar (Simple layout): the docked Faces strip sits just above it.
+  const dock=[...document.querySelectorAll('.s-pill')].map(el=>el.getBoundingClientRect()).filter(q=>q.height&&q.top-r.top>r.height/2).map(q=>q.top-r.top);
+  letterMenu.position(anchor,{left:0,top:0,right:r.width,bottom:r.height},obstacles,dock.length?Math.min(...dock):undefined);
 }
 for(const [id,key,min,max] of [['quickX','dx',-500,500],['quickY','dy',-500,500],['quickScale','scale',50,200],['quickRotation','rotation',-180,180]]){
   $(id).addEventListener('change',()=>{const v=Number($(id).value);if(Number.isFinite(v)){const n=clamp(v,min,max);$(id).value=n;editSelected({[key]:n});}});

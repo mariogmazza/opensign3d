@@ -56,6 +56,10 @@ export function letterFaces(letter) {
   return out;
 }
 
+/** Phones and narrow windows: the Faces panel docks at the bottom. */
+export const NARROW_VIEW = 560;
+export const isNarrow = view => view.right - view.left <= NARROW_VIEW;
+
 const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
   Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -104,7 +108,7 @@ const icon = name => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none
  * Build the toolbar and Faces panel inside `host` (the 3D viewport).
  * Callbacks wire to the editor's existing functions.
  */
-export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCopy, onMore, onClose }) {
+export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCopy, onMore, onClose, onFacesToggle }) {
   const bar = document.createElement('div');
   bar.id = 'letterMenu';
   bar.className = 'letter-menu';
@@ -175,8 +179,10 @@ export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCo
   });
 
   function setFaces(open, focus = true) {
+    const was = facesOpen;
     facesOpen = !!open && model.open;
     render(model);
+    if (was !== facesOpen) onFacesToggle?.(facesOpen);
     // Place the panel now, not on the next 3D frame, so it never shows at a stale spot.
     if (facesOpen && lastPlace) position(...lastPlace);
     if (focus) (facesOpen ? panel.querySelector('[aria-checked="true"]') : bar.querySelector('[data-lm="faces"]'))?.focus();
@@ -219,17 +225,31 @@ export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCo
     if (keep && keep[0]) panel.querySelector(`[data-lf-group="${keep[0]}"][data-mode="${keep[1]}"]`)?.focus();
   }
 
-  /** Place the toolbar (and open panel) next to the letter. Rects are in host pixels. */
-  function position(anchor, view, obstacles = []) {
-    lastPlace = anchor ? [anchor, view, obstacles] : null;
+  /**
+   * Place the toolbar (and open panel) next to the letter. Rects are in host pixels.
+   * `dockBottom` (optional) is where a bottom toolbar starts: on narrow views the
+   * Faces panel sits as a strip just above it, so nothing at the top is covered.
+   */
+  function position(anchor, view, obstacles = [], dockBottom) {
+    lastPlace = anchor ? [anchor, view, obstacles, dockBottom] : null;
     if (bar.hidden) return;
     if (!anchor) { bar.style.visibility = 'hidden'; panel.style.visibility = 'hidden'; return; }
     bar.style.visibility = ''; panel.style.visibility = '';
     const size = { width: bar.offsetWidth, height: bar.offsetHeight };
-    const p = placeFloating(anchor, size, view, obstacles);
+    const docked = !panel.hidden && isNarrow(view);
+    panel.toggleAttribute('data-docked', docked);
+    let sheet = null;
+    if (docked) {
+      const bottom = Math.min(view.bottom, dockBottom ?? view.bottom) - 8;
+      const h = panel.offsetHeight;
+      sheet = { left: view.left + 8, top: Math.max(view.top + 8, bottom - h), right: view.right - 8, bottom };
+      panel.style.left = sheet.left + 'px'; panel.style.top = sheet.top + 'px';
+    }
+    // On a docked sheet the bar steers well clear of it.
+    const p = placeFloating(anchor, size, view, sheet ? [...obstacles, sheet, sheet, sheet, sheet] : obstacles);
     bar.style.left = p.left + 'px'; bar.style.top = p.top + 'px';
     bar.dataset.side = p.side;
-    if (panel.hidden) return;
+    if (panel.hidden || docked) return;
     // Keep the panel clear of both the letter and its bar, so the letter
     // stays in view while you change its faces.
     const barRect = { left: p.left, top: p.top, right: p.left + size.width, bottom: p.top + size.height };
@@ -239,12 +259,12 @@ export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCo
     };
     const psize = { width: panel.offsetWidth, height: panel.offsetHeight };
     let q = placeFloating(both, psize, view, obstacles, 8);
-    // No clear spot (small screen, big letter): never cover the bar, cover
-    // as little of the letter as possible.
+    // No clear spot (big letter): never cover the bar, cover as little of
+    // the letter as possible.
     if (overlap({ left: q.left, top: q.top, right: q.left + psize.width, bottom: q.top + psize.height }, barRect) > 0)
       q = placeFloating(barRect, psize, view, [anchor, ...obstacles], 8);
     panel.style.left = q.left + 'px'; panel.style.top = q.top + 'px';
   }
 
-  return { render, position, setFaces, isFacesOpen: () => facesOpen, element: bar, panel };
+  return { render, position, setFaces, isFacesOpen: () => facesOpen, isDocked: () => !panel.hidden && panel.hasAttribute('data-docked'), element: bar, panel };
 }

@@ -1,0 +1,30 @@
+# TEMPORARY: screenshots for the letter pop-up pull request. Removed before merge.
+name: QA letter menu screenshots
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  shots:
+    if: github.head_ref == 'studio/letter-menu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Build branch
+        run: npm run build && cp -r dist /tmp/after-dist
+      - name: Build main (before)
+        run: |
+          git worktree add /tmp/main origin/main
+          cd /tmp/main && ln -s "$GITHUB_WORKSPACE/node_modules" node_modules && node scripts/build-offline.mjs && cp -r dist /tmp/before-dist
+      - run: node .github/qa/shots.mjs /tmp/before-dist before /tmp/shots-before
+      - run: node .github/qa/shots.mjs /tmp/after-dist after /tmp/shots-after
