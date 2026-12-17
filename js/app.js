@@ -30,12 +30,14 @@ import {DEFAULT_TEXT_LAYOUT,readTextLayout,validText,letterColor} from './text-l
 import {TEMPLATES,templateProject} from './templates.js';
 import {readDeepLink} from './deep-link.js';
 import {DIMENSION_KEYS,DIMENSION_RANGES,letterParams,sliceSlabPart} from './letter-dimensions.js';
+import {mountLetterMenu,faceMode,withFaceMode,letterMode,letterFaces,anyChanged} from './letter-menu.js';
 
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
 const PART_LABEL = { shell: 'Channel_Shell', base: 'Back_Base', face: 'Diffuser_Face' };
 const PART_EXPLODE = { base: -1, shell: 0, face: 1 };
 
 let guideController=null,guideBuildFailed=false;
+let letterPanelFolded=false,letterMenuReady=false; // letter pop-up (see mountLetterMenu below)
 const state = {
   objects: [],
   textLayout:{...DEFAULT_TEXT_LAYOUT},
@@ -69,7 +71,7 @@ const state = {
   visible: { shell: true, base: true, face: true },
   letterLabels: [],         // display label per letter index
   letterEdits: [],          // per letter: { scale %, dx, dy, solid }
-  letterVis: [],            // per letter: { shell, base, face } visibility
+  letterVis: [],            // per letter: { shell, base, face }: true (show), 'glass' (see-through) or false (hide) — view only
   selectedLetter: -1,
   ledVisible: true,
   meshVis: [],              // per imported-mesh visibility (mesh source)
@@ -332,7 +334,7 @@ function renderFrame(now){
   framePending=0;
   if(graphicsStopped||document.hidden)return;
   lastFrame=now;
-  try{controls.update();renderer.render(scene,camera);positionHandles();emitDimensions();}
+  try{controls.update();renderer.render(scene,camera);positionHandles();positionLetterMenu();emitDimensions();}
   catch(err){console.error(err);haltGraphics('The 3D renderer encountered an error.');}
 }
 // Optional size labels: when #viewport has data-dims, each frame reports the screen
@@ -483,10 +485,22 @@ function currentParams() {
   };
 }
 
+// See-through copies of the sign materials, one per base material (view only).
+const glassMats=new Map();
+const GLASS_OPACITY={shell:.18,base:.35,face:.22};
+function glassOf(base){
+  if(!glassMats.has(base)){
+    const m=base.clone();m.transparent=true;m.opacity=GLASS_OPACITY[base.userData.part]??.25;m.depthWrite=false;
+    m.userData={...base.userData,glass:true};glassMats.set(base,m);
+  }
+  return glassMats.get(base);
+}
 function clearGroup() {
+  for(const m of glassMats.values())m.dispose();
+  glassMats.clear();
   const geometries=new Set(),materials=new Set();
   for(const mesh of Object.values(partMeshes)){
-    geometries.add(mesh.geometry);materials.add(mesh.material);signGroup.remove(mesh);
+    geometries.add(mesh.geometry);if(!mesh.material.userData?.glass)materials.add(mesh.material);signGroup.remove(mesh);
   }
   for(const key of Object.keys(partMeshes))delete partMeshes[key];
   for(const m of [...glowGroup.children]){glowGroup.remove(m);m.geometry.dispose();m.material.dispose();}
@@ -705,7 +719,7 @@ function rebuildGeometry() {
   edited.forEach((L,i)=>{
     for(const p of PARTS){
       const g=letterDesigns[i].geometries[p];
-      if(g){addPartMesh(`L${i}:${p}`,g,material(i,p));partMeshes[`L${i}:${p}`].userData={letter:i,part:p};}
+      if(g){const m=material(i,p);addPartMesh(`L${i}:${p}`,g,m);partMeshes[`L${i}:${p}`].userData={letter:i,part:p,baseMat:m};}
     }
   });
   if(bars){addPartMesh('bars:base',bars,material(-1,'base'));partMeshes['bars:base'].userData={part:'base',bars:true};}
@@ -750,11 +764,14 @@ function applyVisibility() {
     const sep = key.indexOf(':');
     if (sep > 0) {
       const i = +key.slice(1, sep), p = key.slice(sep + 1);
-      const lv = state.letterVis[i];
-      mesh.visible = state.visible[p] && targetShowsPart(p) && (!lv || lv[p] !== false);
+      const mode = faceMode(state.letterVis[i], p);
+      mesh.visible = state.visible[p] && targetShowsPart(p) && mode !== 'hide';
+      const base = mesh.userData.baseMat;
+      if (base) mesh.material = mode === 'glass' && !state.xray ? glassOf(base) : base;
     }
   }
   updateSelHelper();
+  syncLetterMenu();
 }
 function targetShowsPart(p) {
   if (state.target === 'laser') return p !== 'shell'; // sheet goods: base + face outlines
@@ -832,9 +849,9 @@ function applyViewFx() {
     // sliced away progressively as the slider moves.
     clipPlane.constant = b.max.z - state.cut * Math.max(1, b.max.z - b.min.z);
     renderer.localClippingEnabled = true;
-    for (const m of mats) m.clippingPlanes = [clipPlane];
+    for (const m of [...mats, ...glassMats.values()]) m.clippingPlanes = [clipPlane];
   } else {
-    for (const m of mats) m.clippingPlanes = null;
+    for (const m of [...mats, ...glassMats.values()]) m.clippingPlanes = null;
   }
   // See-through view: every part goes glassy so the inside of the letters,
   // the LED cavity and the joins show. Ghost shell only fades the walls.
@@ -856,7 +873,7 @@ function applyViewFx() {
   }
 }
 // The simple shell's See-through button sends this event (view only).
-window.addEventListener('os3d:xray', e => { state.xray = !!(e.detail && e.detail.on); applyViewFx(); });
+window.addEventListener('os3d:xray', e => { state.xray = !!(e.detail && e.detail.on); applyViewFx(); applyVisibility(); });
 els.cutRange.addEventListener('input', () => {
   state.cut = parseFloat(els.cutRange.value);
   els.cutOut.textContent = state.cut <= 0 ? 'Off' : Math.round(state.cut * 100) + '%';
@@ -934,6 +951,7 @@ function pickedLetter(e){
 function setTool(tool){
   activeTool=tool;
   document.querySelectorAll('[data-worktool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.worktool===tool)));
+  syncLetterMenu();
   $('workplaneTip').textContent=tips[tool];
   canvas.classList.toggle('move-letters',tool==='move');
   if(objectEditor.hasSelection()){objectEditor.setMode(({move:'translate',scale:'scale',rotate:'rotate',orbit:'view'})[tool]);$('workplaneTip').textContent='Drag the colored XYZ gizmo for 3D editing. Use exact dimensions or rotation in Objects.';return;}
@@ -949,7 +967,8 @@ function syncQuickInspector(){
   const d=state.design?.letters?.[state.selectedLetter];
   const saved=state.letterEdits[state.selectedLetter];
   letterPlacementUI.render({selected:!!d&&!!saved,laser:state.target==='laser',placement:saved,lowestZ:d?.bounds.min.z});
-  bar.hidden=!edit;
+  bar.hidden=!edit||letterPanelFolded;
+  syncLetterMenu();
   if(!edit)return;
   $('selectedName').textContent=state.letterLabels[state.selectedLetter]||'Shape';
   for(const [id,key] of [['quickX','dx'],['quickY','dy'],['quickScale','scale'],['quickRotation','rotation']])
@@ -1072,6 +1091,56 @@ const letterPlacementUI=mountLetterPlacementUI({
     editSelected({dz:Math.ceil(dz*10000)/10000});
   }
 });
+/* Letter pop-up: quick actions beside the selected letter and per-face
+   Show / See-through / Hide (view only). */
+function setLetterVis(i,vis){state.letterVis[i]=vis;applyVisibility();renderLayers();}
+const letterMenu=mountLetterMenu({
+  host:els.viewport,
+  onTool:tool=>{setTool(tool);if(tool==='move')$('workplaneTip').textContent=tips.move;},
+  onFace:(part,mode)=>{const i=state.selectedLetter;if(i>=0)setLetterVis(i,withFaceMode(state.letterVis[i],part,mode));},
+  onWhole:mode=>{
+    const i=state.selectedLetter,d=state.design?.letters?.[i];if(!d)return;
+    let vis=state.letterVis[i];for(const f of letterFaces(d))vis=withFaceMode(vis,f.part,mode);
+    setLetterVis(i,vis);
+  },
+  onShowAll:()=>{state.letterVis=state.letterVis.map(()=>defaultLetterVis());applyVisibility();renderLayers();},
+  onCopy:()=>$('letterToObjects').click(),
+  onMore:()=>{letterPanelFolded=!letterPanelFolded;syncQuickInspector();if(!letterPanelFolded)$('selectionTools').querySelector('input,button,summary')?.focus();},
+  onClose:()=>{selectLetter(-1);canvas.focus?.();}
+});
+letterMenuReady=true;
+function syncLetterMenu(){
+  if(!letterMenuReady)return;
+  const i=state.selectedLetter,d=state.design?.letters?.[i];
+  const open=!!d&&state.source.kind!=='mesh';
+  if(!open){letterMenu.render({open:false});return;}
+  const faces=letterFaces(d).filter(f=>targetShowsPart(f.part)).map(f=>({...f,mode:faceMode(state.letterVis[i],f.part)}));
+  const edit=!!editableLetter();
+  letterMenu.render({open:true,label:state.letterLabels[i]||String(i+1),tool:activeTool,editable:edit,
+    canCopy:edit&&!$('letterToObjects').disabled,moreOpen:edit&&!letterPanelFolded,
+    faces,whole:letterMode(state.letterVis[i],faces.map(f=>f.part)),anyChanged:anyChanged(state.letterVis)});
+  requestRender();
+}
+const menuCorners=[...Array(8)].map(()=>new THREE.Vector3());
+const MENU_OBSTACLES='#selectionTools,.s-pill,.s-panel-btn,.s-status,#workplaneHandles .canvas-handle,#dragReadout';
+function positionLetterMenu(){
+  if(letterMenu.element.hidden)return;
+  const d=state.design?.letters?.[state.selectedLetter];
+  const r=els.viewport.getBoundingClientRect();
+  if(!d||drag||d.bounds.isEmpty()||r.width<120||r.height<120){letterMenu.position(null);return;}
+  const b=d.bounds;let l=Infinity,t=Infinity,rt=-Infinity,bt=-Infinity,behind=false;
+  menuCorners.forEach((v,k)=>{
+    v.set(k&1?b.max.x:b.min.x,k&2?b.max.y:b.min.y,k&4?b.max.z:b.min.z).project(camera);
+    if(v.z>1)behind=true;
+    const x=(v.x+1)*r.width/2,y=(1-v.y)*r.height/2;l=Math.min(l,x);rt=Math.max(rt,x);t=Math.min(t,y);bt=Math.max(bt,y);
+  });
+  if(behind||rt<0||bt<0||l>r.width||t>r.height){letterMenu.position(null);return;}
+  const anchor={left:l,top:t,right:rt,bottom:bt};
+  const obstacles=[...document.querySelectorAll(MENU_OBSTACLES)].filter(el=>el.offsetParent&&!el.closest('[hidden]')).map(el=>{
+    const q=el.getBoundingClientRect();return{left:q.left-r.left,top:q.top-r.top,right:q.right-r.left,bottom:q.bottom-r.top};
+  }).filter(o=>o.right>0&&o.bottom>0&&o.left<r.width&&o.top<r.height);
+  letterMenu.position(anchor,{left:0,top:0,right:r.width,bottom:r.height},obstacles);
+}
 for(const [id,key,min,max] of [['quickX','dx',-500,500],['quickY','dy',-500,500],['quickScale','scale',50,200],['quickRotation','rotation',-180,180]]){
   $(id).addEventListener('change',()=>{const v=Number($(id).value);if(Number.isFinite(v)){const n=clamp(v,min,max);$(id).value=n;editSelected({[key]:n});}});
 }

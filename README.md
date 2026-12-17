@@ -36,6 +36,10 @@ The built dist directory is the deployable app. Serve it on any HTTPS static hos
 
 The startup screen does not initialize WebGL. Download a saved text project without starting the 3D editor. Start fresh backs up the last draft locally; Resume loads it explicitly. If Windows itself crashes or freezes, do not keep reopening the 3D preview; investigate the system crash first. Pause preview stops graphics rendering until the page is closed or reloaded. The preview uses on-demand rendering at up to 30 FPS, a bounded drawing buffer and conservative GPU settings. The mesh preview accepts at most 250,000 triangles or 128 parts; simplify detailed files first. These limits reduce load but cannot guarantee protection against driver or hardware faults.
 
+## Letter pop-up
+
+Tap or click a letter and a small bar appears beside it: **Move**, **Resize** and **Rotate** switch the drag tool, **Faces** opens a panel for that letter, **Copy** makes a separate 3D copy (Standard and Pro), and **More** folds the full letter settings away or back. In **Faces**, set the front cover, letter walls and back plate to Show, See-through or Hide, one at a time or for the whole letter, to look inside. This is view only: exports, print pieces and saved projects are unchanged. **Show every letter again** puts everything back. Press Escape to close the panel, then again to let go of the letter.
+
 ## Guided design
 
 Choose **Start guided design** on the welcome screen, or **Guide** in the workspace. Follow Artwork → Size → Method → Style → Review → Export. Each step shows a live readiness check, a short contextual tip and a button that opens the relevant controls. Review steps explicitly with Next; invalid or updating steps cannot be marked reviewed. Warnings can be acknowledged without being treated as certification. Changing the design invalidates affected reviewed steps. Hide or restart the guide at any time without changing the project. The guide is optional and does not replace the normal editor.
