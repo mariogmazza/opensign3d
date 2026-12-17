@@ -31,7 +31,7 @@ test('raster tracing preserves holes and diagonal islands',()=>{
  assert.throws(()=>traceMask(new Uint8Array(4),2,2));
 });
 test('all modules parse, controls are unique and app shell is complete',()=>{
- for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','js/guide-checks.js','js/guide-ui.js','js/text-layout.js','js/templates.js','js/simple-shell.js','js/lighting.js','js/letter-dimensions.js','sw.js']){
+ for(const path of ['js/app.js','js/io.js','js/geometry.js','js/project.js','js/raster.js','js/workplane.js','js/launcher.js','js/object-data.js','js/object-editor.js','js/solid-mesh.js','js/solid-worker.js','js/arrangement.js','js/font-library.js','js/construction-plane.js','js/guide-checks.js','js/guide-ui.js','js/text-layout.js','js/templates.js','js/simple-shell.js','js/lighting.js','js/letter-dimensions.js','js/deep-link.js','sw.js']){
   const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:read(path),encoding:'utf8'});
   assert.equal(result.status,0,path+': '+result.stderr);
  }
@@ -287,4 +287,28 @@ test('shallow letters keep diffuser inside their own shell and slice independent
  assert.equal(sliceSlabPart(b,10),'shell');assert.equal(sliceSlabPart(b,43),'face');assert.equal(sliceSlabPart(b,-1),null);
  const c=fabricationDimensions({depth:5,wall:2,baseT:3,faceT:8},{face:false,solid:true});
  assert.equal(sliceSlabPart(c,6),'shell');assert.equal(sliceSlabPart(c,8.1),null);
+});
+const deepLink=await import(dataUrl(read('js/deep-link.js').replace("'./text-layout.js'",JSON.stringify(dataUrl(read('js/text-layout.js'))))));
+test('links from the landing page open words or a sample, and reject bad input',()=>{
+ const {readDeepLink,toBase64Url}=deepLink;
+ assert.equal(readDeepLink(''),null);
+ assert.equal(readDeepLink('#'),null);
+ assert.equal(readDeepLink('#other=1'),null);
+ assert.equal(readDeepLink('#text=%20%20'),null);
+ assert.deepEqual(readDeepLink('#text='+encodeURIComponent("Joe's Bakery")),{text:"Joe's Bakery"});
+ assert.deepEqual(readDeepLink('#text=GOOD%0AVIBES'),{text:'GOOD\nVIBES'});
+ assert.deepEqual(readDeepLink('#text=Caf%C3%A9+7'),{text:'Café 7'});
+ assert.ok(readDeepLink('#text='+'A'.repeat(25)).error);
+ assert.ok(readDeepLink('#text=A%09B').error);
+ const link=readDeepLink('#project='+toBase64Url(JSON.stringify({...sample,text:'Café'})));
+ assert.deepEqual(readProject(link.project),{...sample,text:'Café'});
+ assert.ok(readDeepLink('#project=not*base64').error);
+ assert.ok(readDeepLink('#project='+toBase64Url('[1,2]')).error);
+ assert.ok(readDeepLink('#project='+toBase64Url('{"format":"opensign3d"')).error);
+ assert.throws(()=>readProject(readDeepLink('#project='+toBase64Url(JSON.stringify({...sample,font:'https://bad.invalid/x'}))).project));
+ assert.ok(readDeepLink('#text='+'A'.repeat(20000)).error);
+ const app=read('js/app.js'),launcher=read('js/launcher.js'),shell=read('js/simple-shell.js'),sw=read('sw.js');
+ assert.ok(app.includes('readDeepLink(location.hash)')&&app.includes('restoreProject(startLink.project,true)'));
+ assert.ok(launcher.includes('hasDeepLink()')&&shell.includes("begin('link')"));
+ assert.ok(sw.includes("'./js/deep-link.js'"));
 });

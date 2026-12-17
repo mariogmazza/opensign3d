@@ -28,6 +28,7 @@ import { assess } from './guide-checks.js';
 import {DEFAULT_TEXT_LAYOUT,readTextLayout,validText,letterColor} from './text-layout.js';
 
 import {TEMPLATES,templateProject} from './templates.js';
+import {readDeepLink} from './deep-link.js';
 import {DIMENSION_KEYS,DIMENSION_RANGES,letterParams,sliceSlabPart} from './letter-dimensions.js';
 
 const DEFAULT_FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
@@ -2599,6 +2600,10 @@ updateFormatWarning();
 updateExportButton();
 updateExportPreview();
 syncAllColorTriggers();
+// A link from the landing page (#text=… or #project=…) opens with those words or that sample.
+// Clear it from the address bar so a reload or bookmark starts normally.
+const startLink=window.__os3dResumeDraft?null:readDeepLink(location.hash);
+if(startLink){try{window.history.replaceState(null,'',location.pathname+location.search);}catch{}}
 (async ()=>{
   let draft=null;
   try { if(window.__os3dResumeDraft){const raw=localStorage.getItem(PROJECT_KEY);if(raw)draft=readProject(JSON.parse(raw));} } catch {}
@@ -2606,6 +2611,9 @@ syncAllColorTriggers();
   await loadDefaultFont();
   projectReady=true;
   if(draft){try{await restoreProject(draft,true);toast('Previous text design restored.');}catch(err){try{localStorage.setItem(PROJECT_KEY+'-recovery',JSON.stringify(draft));}catch{}toast('Draft not restored; original draft retained: '+err.message);syncProjectUI();return;}}
+  else if(startLink?.project){try{await restoreProject(startLink.project,true);toast('Sample opened. Change the words, size and colours to make it yours.',6000);}catch(err){console.error(err);toast('That sample could not be opened, so you have a blank sign instead.',6000);}}
+  else if(startLink?.text){els.textInput.value=startLink.text;els.textInput.dispatchEvent(new Event('input'));}
+  else if(startLink?.error)toast(startLink.error,6000);
   recordProject();refreshGuide();
 })();
 requestRender();

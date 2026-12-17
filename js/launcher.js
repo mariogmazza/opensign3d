@@ -1,4 +1,5 @@
 // Launch without creating a WebGL context; recovery and download work independently of Three.js.
+import { hasDeepLink } from './deep-link.js';
 const KEY='opensign3d-text-draft-v1', BACKUP=KEY+'-recovery';
 const $=id=>document.getElementById(id);
 function stored(){try{return localStorage.getItem(KEY)||localStorage.getItem(BACKUP);}catch{return null;}}
@@ -35,3 +36,5 @@ async function start(resume){
 }
 $('startFresh').addEventListener('click',()=>start(false));
 $('resumeDraft').addEventListener('click',()=>start(true));
+// A link with words or a sample skips the start screen. The simple layout handles its own start.
+if(hasDeepLink()&&!document.body.classList.contains('simple-ui'))start(false);
