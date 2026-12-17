@@ -128,6 +128,7 @@ export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCo
 
   let model = { open: false, faces: [] };
   let facesOpen = false;
+  let lastPlace = null;
 
   const buttons = () => [...bar.querySelectorAll('button:not([hidden])')];
   bar.addEventListener('keydown', e => {
@@ -176,6 +177,8 @@ export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCo
   function setFaces(open, focus = true) {
     facesOpen = !!open && model.open;
     render(model);
+    // Place the panel now, not on the next 3D frame, so it never shows at a stale spot.
+    if (facesOpen && lastPlace) position(...lastPlace);
     if (focus) (facesOpen ? panel.querySelector('[aria-checked="true"]') : bar.querySelector('[data-lm="faces"]'))?.focus();
   }
 
@@ -218,6 +221,7 @@ export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCo
 
   /** Place the toolbar (and open panel) next to the letter. Rects are in host pixels. */
   function position(anchor, view, obstacles = []) {
+    lastPlace = anchor ? [anchor, view, obstacles] : null;
     if (bar.hidden) return;
     if (!anchor) { bar.style.visibility = 'hidden'; panel.style.visibility = 'hidden'; return; }
     bar.style.visibility = ''; panel.style.visibility = '';
