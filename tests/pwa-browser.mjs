@@ -61,6 +61,8 @@ try{
   // Fallback remains accessible, with no WebGL and no native event.
   await page.locator('#launchInstall').click();
   await page.locator('#installHelp[open]').waitFor();
+  const installCopy=await page.locator('#installHelp').textContent();
+  assert.match(installCopy,/Save editable project.*\.os3d.*Open project.*Safari drafts do not transfer automatically/);
   await page.locator('#installHelp button').click();
   await page.waitForFunction(()=>document.querySelector('#offlineStatus').textContent.includes('Offline app ready'),{},{timeout:60000});
   const registration=await page.evaluate(async()=>{const r=await navigator.serviceWorker.ready;return {scope:r.scope,controlled:!!navigator.serviceWorker.controller};});
