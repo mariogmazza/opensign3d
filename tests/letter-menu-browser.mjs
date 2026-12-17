@@ -12,6 +12,7 @@ const shots=process.env.QA_SCREENS||'';
 if(shots)await mkdir(shots,{recursive:true});
 const shot=async(page,name)=>{if(shots)await page.screenshot({path:`${shots}/${name}.png`});};
 const box=async loc=>loc.boundingBox();
+const apart=(a,b)=>a.x+a.width<=b.x+1||b.x+b.width<=a.x+1||a.y+a.height<=b.y+1||b.y+b.height<=a.y+1;
 const inside=(a,b)=>a.x>=b.x-1&&a.y>=b.y-1&&a.x+a.width<=b.x+b.width+1&&a.y+a.height<=b.y+b.height+1;
 let browser;
 try{
@@ -60,6 +61,7 @@ try{
  assert.equal(await faces.locator('.lf-reset').isDisabled(),true);
  for(const b of await faces.locator('.lf-modes button').all()){const r=await box(b);assert.ok(r.height>=44,'mode button tap size');}
  assert.ok(inside(await box(faces),await box(page.locator('#viewport'))),'panel stays in the 3D view');
+ assert.ok(apart(await box(faces),await box(menu)),'panel leaves the bar clear');
  await faces.locator('[data-lf-group="face"][data-mode="glass"]').click();
  assert.equal(await faces.locator('[data-lf-group="face"][data-mode="glass"]').getAttribute('aria-checked'),'true');
  await faces.locator('[data-lf-group="shell"][data-mode="hide"]').click();
@@ -134,6 +136,7 @@ try{
   await pm.locator('[data-lm="faces"]').tap();
   const pf=p.locator('#letterFaces');await pf.waitFor();
   assert.ok(inside(await box(pf),vb),'faces panel on screen ('+theme+')');
+  assert.ok(apart(await box(pf),await box(pm)),'faces panel leaves the bar clear ('+theme+')');
   await pf.locator('[data-lf-group="face"][data-mode="glass"]').tap();
   await pf.locator('[data-lf-group="shell"][data-mode="glass"]').tap();
   await shot(p,`phone-${theme}-2-faces-see-through`);

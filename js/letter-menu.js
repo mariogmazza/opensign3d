@@ -207,11 +207,12 @@ export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCo
     const keep = document.activeElement && panel.contains(document.activeElement)
       ? [document.activeElement.dataset.lfGroup, document.activeElement.dataset.mode] : null;
     panel.innerHTML =
-      `<div class="lf-head"><strong>Faces of ${esc(name)}</strong><button type="button" class="lf-close" data-lf-close aria-label="Close faces">✕</button></div>` +
+      `<div class="lf-head"><strong>Faces of ${esc(name)}</strong>` +
+      `<button type="button" class="lf-reset" data-lf-reset aria-label="Show every letter again" title="Show every letter again" ${model.anyChanged ? '' : 'disabled'}>Show all</button>` +
+      `<button type="button" class="lf-close" data-lf-close aria-label="Close faces">✕</button></div>` +
       `<p class="lf-note">View only. Your files and print pieces stay the same.</p>` +
       model.faces.map(f => `<div class="lf-row" data-lf-part="${f.part}"><div class="lf-name"><b>${esc(f.label)}</b><small>${esc(f.note)}</small></div>${radios(f.part, f.label, f.mode)}</div>`).join('') +
-      `<div class="lf-row lf-whole"><div class="lf-name"><b>Whole letter</b><small>All of its faces at once</small></div>${radios('whole', 'Whole letter', model.whole)}</div>` +
-      `<button type="button" class="lf-reset" data-lf-reset ${model.anyChanged ? '' : 'disabled'}>Show every letter again</button>`;
+      `<div class="lf-row lf-whole"><div class="lf-name"><b>Whole letter</b><small>All of its faces at once</small></div>${radios('whole', 'Whole letter', model.whole)}</div>`;
     if (keep && keep[0]) panel.querySelector(`[data-lf-group="${keep[0]}"][data-mode="${keep[1]}"]`)?.focus();
   }
 
@@ -225,9 +226,13 @@ export function mountLetterMenu({ host, onTool, onFace, onWhole, onShowAll, onCo
     bar.style.left = p.left + 'px'; bar.style.top = p.top + 'px';
     bar.dataset.side = p.side;
     if (panel.hidden) return;
-    const barRect = { left: p.left, top: p.top, right: p.left + size.width, bottom: p.top + size.height };
-    const q = placeFloating(barRect, { width: panel.offsetWidth, height: panel.offsetHeight }, view,
-      [anchor, ...obstacles], 8);
+    // Keep the panel clear of both the letter and its bar, so the letter
+    // stays in view while you change its faces.
+    const both = {
+      left: Math.min(anchor.left, p.left), top: Math.min(anchor.top, p.top),
+      right: Math.max(anchor.right, p.left + size.width), bottom: Math.max(anchor.bottom, p.top + size.height)
+    };
+    const q = placeFloating(both, { width: panel.offsetWidth, height: panel.offsetHeight }, view, obstacles, 8);
     panel.style.left = q.left + 'px'; panel.style.top = q.top + 'px';
   }
 

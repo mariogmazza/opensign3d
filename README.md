@@ -38,7 +38,7 @@ The startup screen does not initialize WebGL. Download a saved text project with
 
 ## Letter pop-up
 
-Tap or click a letter and a small bar appears beside it: **Move**, **Resize** and **Rotate** switch the drag tool, **Faces** opens a panel for that letter, **Copy** makes a separate 3D copy (Standard and Pro), and **More** folds the full letter settings away or back. In **Faces**, set the front cover, letter walls and back plate to Show, See-through or Hide, one at a time or for the whole letter, to look inside. This is view only: exports, print pieces and saved projects are unchanged. **Show every letter again** puts everything back. Press Escape to close the panel, then again to let go of the letter.
+Tap or click a letter and a small bar appears beside it: **Move**, **Resize** and **Rotate** switch the drag tool, **Faces** opens a panel for that letter, **Copy** makes a separate 3D copy (Standard and Pro), and **More** folds the full letter settings away or back. In **Faces**, set the front cover, letter walls and back plate to Show, See-through or Hide, one at a time or for the whole letter, to look inside. This is view only: exports, print pieces and saved projects are unchanged. **Show all** puts every letter back. Press Escape to close the panel, then again to let go of the letter.
 
 ## Guided design
 
