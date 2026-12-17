@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 600">
+  <defs>
+    <linearGradient id="wall" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#262a34"/><stop offset=".56" stop-color="#16171d"/><stop offset="1" stop-color="#100f14"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#b95639" stop-opacity=".45"/><stop offset=".6" stop-color="#a64e35" stop-opacity=".16"/><stop offset="1" stop-color="#844533" stop-opacity="0"/></radialGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#ffe6c9"/><stop offset=".5" stop-color="#ffaf7f"/><stop offset="1" stop-color="#ff8c5f"/></linearGradient>
+    <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M44 0H0V44" fill="none" stroke="#e8bd9b" stroke-opacity=".065"/></pattern>
+    <filter id="glow" x="-.3" y="-.4" width="1.6" height="1.8"><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="3" stitchTiles="stitch"/></filter>
+    <g id="letters" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="144" letter-spacing="-3" text-anchor="middle">
+      <text x="380" y="265">AFTER</text><text x="380" y="411">DARK</text>
+    </g>
+  </defs>
+  <path fill="url(#wall)" d="M0 0h760v600H0z"/>
+  <path fill="url(#grid)" d="M0 0h760v600H0z"/>
+  <path fill="#aaa6a0" opacity=".10" filter="url(#grain)" d="M0 0h760v600H0z"/>
+  <ellipse fill="url(#light)" cx="384" cy="315" rx="362" ry="260"/>
+  <path d="M75 132H44v45m641-45h31v45M75 469H44v-45m641 45h31v-45" fill="none" stroke="#e7b094" stroke-opacity=".49" stroke-width="1.5"/>
+  <use href="#letters" fill="#120b09" stroke="#160c09" stroke-width="15" transform="translate(12 21)"/>
+  <use href="#letters" fill="#7a392f" stroke="#6a3129" stroke-width="8" transform="translate(7 13)"/>
+  <use href="#letters" fill="#d8694c" stroke="#ba5c43" stroke-width="6" transform="translate(3 7)"/>
+  <use href="#letters" fill="#ff6c4d" filter="url(#glow)" opacity=".82"/>
+  <use href="#letters" fill="url(#face)" stroke="#ffc7a1" stroke-width="2" paint-order="stroke"/>
+  <path d="M44 501h672" stroke="#d1c8be" stroke-opacity=".15"/>
+  <circle cx="44" cy="501" r="3" fill="#f9af89"/><circle cx="716" cy="501" r="3" fill="#f9af89"/>
+</svg>

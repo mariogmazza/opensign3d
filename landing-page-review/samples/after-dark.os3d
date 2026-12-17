@@ -1,0 +1,83 @@
+{
+  "format": "opensign3d",
+  "version": 1,
+  "text": "AFTER DARK",
+  "font": "default",
+  "target": "printer",
+  "height": 92,
+  "depth": 32,
+  "wall": 2.4,
+  "baseT": 3,
+  "faceT": 2,
+  "tolerance": 0.3,
+  "spacing": 7,
+  "ledIntensity": 0.77,
+  "targetWidth": null,
+  "colors": {
+    "shell": "#43337f",
+    "base": "#1b1236",
+    "face": "#eda2ff"
+  },
+  "ledColor": "#f57af7",
+  "sheet": {
+    "w": 600,
+    "h": 400,
+    "gap": 8
+  },
+  "letterEdits": [
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": false
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": false
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": false
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": false
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": false
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": false
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": false
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": false
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": false
+    }
+  ]
+}
