@@ -399,3 +399,17 @@ body.s-sheet-full .s-pill{display:none}
   .s-step{width:44px;height:44px}
   .s-sheet-handle{min-height:44px}
 }
+
+/* Letter pop-up in the Simple shell: same light/dark tokens as the rest. */
+.simple-ui .letter-menu,.simple-ui .letter-faces{background:var(--s-surface);border-color:var(--s-line);box-shadow:var(--s-shadow);color:var(--s-ink)}
+.simple-ui .lm-btn{color:var(--s-ink)}
+.simple-ui .lm-btn:hover{background:var(--s-sunken)}
+.simple-ui .lm-btn[aria-pressed="true"],.simple-ui .lm-btn[aria-expanded="true"][data-lm="faces"]{background:var(--s-accent);color:var(--s-on-accent)}
+.simple-ui .lf-note,.simple-ui .lf-name small,.simple-ui .lf-close{color:var(--s-muted)}
+.simple-ui .lf-row{border-color:var(--s-line)}
+.simple-ui .lf-modes{background:var(--s-sunken);border-color:var(--s-line)}
+.simple-ui .lf-modes button{color:var(--s-muted)}
+.simple-ui .lf-modes button[aria-checked="true"]{background:var(--s-surface);color:var(--s-ink)}
+.simple-ui .lf-reset{border-color:var(--s-line);color:var(--s-accent)}
+.simple-ui .lm-btn:focus-visible,.simple-ui .letter-faces button:focus-visible{outline-color:var(--s-accent)}
+body[data-level="simple"] .letter-menu [data-lm="copy"]{display:none}
