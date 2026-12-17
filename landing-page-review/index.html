@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Design signs for 3D printing or laser cutting. See a quick OpenSign3D walkthrough and start with editable sample projects.">
+  <meta name="theme-color" content="#111319">
+  <title>OpenSign3D | Make the sign you imagined</title>
+  <link rel="icon" href="media/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap" id="top">
+  <a class="brand" href="#top"><img src="media/mark.svg" width="38" height="38" alt=""><span>OpenSign<span class="brand-accent">3D</span><small>SIGN DESIGN STUDIO</small></span></a>
+  <nav aria-label="Main navigation"><a href="#watch">How it works</a><a href="#samples">Sample signs</a></nav>
+  <a class="button button-small" href="https://mariogmazza.github.io/opensign3d/">Open editor</a>
+</header>
+<main id="main">
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <p class="kicker">BROWSER-BASED SIGN DESIGN</p>
+      <h1 id="hero-title">Make the sign<br>you imagined<span>.</span></h1>
+      <p class="lead">Turn a few words into dimensional lettering, a glowing storefront sign, or a clean laser-cut design.</p>
+      <div class="hero-actions"><a class="button" href="https://mariogmazza.github.io/opensign3d/">Start designing</a><a class="button secondary" href="#watch"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M6 3.5v13l10-6.5z"/></svg> Watch the quick demo</a></div>
+      <p class="quiet">No account required. Opens in your browser.</p>
+    </div>
+    <figure class="hero-visual">
+      <img src="media/after-dark-concept.svg" width="760" height="600" alt="Concept illustration of warm illuminated AFTER DARK channel letters on a dark wall">
+      <figcaption><strong>AFTER DARK</strong><span>LED SIGN CONCEPT</span></figcaption>
+    </figure>
+  </section>
+  <div class="traits">
+    <div class="wrap traits-inner" aria-label="Supported workflows">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10 9-5m-9 5L3 7m9 5v10"/></svg> 3D printing</span>
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18M7 15l5-9 5 9M12 2v2M3 6l3 2m15-2-3 2"/></svg> LED channel letters</span>
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5H7zM12 9v6m0 0-4 4m4-4 4 4M3 20h18"/></svg> Laser &amp; CNC outlines</span>
+    </div>
+  </div>
+  <section class="walkthrough wrap" id="watch" aria-labelledby="watch-title">
+    <p class="kicker">THE QUICK WALKTHROUGH</p>
+    <h2 id="watch-title">From words to a file you can make.</h2>
+    <p class="intro">Watch the real editor turn a name into a sign in 28 seconds. Jump straight to the step you need.</p>
+    <div class="demo-layout">
+      <div class="video-frame">
+        <video id="demo" controls playsinline preload="metadata" poster="media/walkthrough.webp" aria-label="OpenSign3D quick-start video">
+          <source src="media/walkthrough.mp4" type="video/mp4">
+          <track kind="captions" label="English" srclang="en" src="media/walkthrough.vtt">
+          Your browser cannot play the embedded video.
+        </video>
+        <p class="phone-demo-note">Use fullscreen to see the editor controls up close.</p>
+        <p class="video-fallback" id="video-fallback" hidden>The embedded player could not load. Try <a id="video-open" href="media/walkthrough.mp4">opening the video directly</a>.</p>
+      </div>
+      <div class="demo-steps" role="group" aria-label="Video chapters">
+        <button class="chapter" type="button" data-chapter="0" data-time="0"><span class="n">01</span><span><strong>Start with words</strong><small>Choose a sign and type the text.</small></span></button>
+        <button class="chapter" type="button" data-chapter="1" data-time="8"><span class="n">02</span><span><strong>Pick the look</strong><small>Set the style and see it take shape.</small></span></button>
+        <button class="chapter" type="button" data-chapter="2" data-time="14"><span class="n">03</span><span><strong>Set the size</strong><small>Check dimensions before you export.</small></span></button>
+        <button class="chapter" type="button" data-chapter="3" data-time="20"><span class="n">04</span><span><strong>Export your sign</strong><small>Download a standard 3MF for your slicer.</small></span></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="showcase" id="samples" aria-labelledby="samples-title">
+    <div class="wrap samples-inner">
+      <p class="kicker">THE SAMPLE GALLERY</p>
+      <h2 id="samples-title">Three signs. Three ways to make them.</h2>
+      <p class="intro">Download an editable project, open it in OpenSign3D, and make it yours. These are digital examples, not photos of finished prints.</p>
+      <div class="samples">
+        <article class="sample">
+          <img loading="lazy" class="sample-art" src="samples/after-dark.webp" width="1060" height="940" alt="AFTER DARK front-lit lettering in the OpenSign3D preview">
+          <div class="sample-body"><p class="sample-type">FRONT-LIT CHANNEL LETTERS</p><h3>After Dark</h3><p>Separate walls, backs, and diffusers for a sign that lights from the front.</p><a class="download" href="samples/after-dark.os3d" download="after-dark.os3d" aria-label="Download editable After Dark project (.os3d)">Download editable project <span>.os3d</span></a></div>
+        </article>
+        <article class="sample">
+          <img loading="lazy" class="sample-art" src="samples/studio-07.webp" width="1060" height="940" alt="STUDIO 07 solid dimensional lettering in the OpenSign3D preview">
+          <div class="sample-body"><p class="sample-type">SOLID 3D LETTERING</p><h3>Studio 07</h3><p>A clean door or desk sign. Change the words, letter height, and depth.</p><a class="download" href="samples/studio-07.os3d" download="studio-07.os3d" aria-label="Download editable Studio 07 project (.os3d)">Download editable project <span>.os3d</span></a></div>
+        </article>
+        <article class="sample">
+          <figure class="sample-figure"><img loading="lazy" class="sample-art" src="samples/workshop.webp" width="1060" height="940" alt="The WORKSHOP letters arranged on a sheet for cutting in OpenSign3D"><figcaption>Nested cut layout</figcaption></figure>
+          <div class="sample-body"><p class="sample-type">FLAT LASER LETTERING</p><h3>Workshop</h3><p>The preview rearranges letters to save sheet space. Export the cut outlines as SVG or DXF.</p><a class="download" href="samples/workshop.os3d" download="workshop.os3d" aria-label="Download editable Workshop project (.os3d)">Download editable project <span>.os3d</span></a></div>
+        </article>
+      </div>
+      <p class="sample-note">To use a sample: download it first, then choose <strong>Open a saved project</strong> in the editor. Check your material and machine settings before fabrication.</p>
+    </div>
+  </section>
+
+  <section class="finish wrap" aria-labelledby="finish-title">
+    <div><p class="kicker">YOUR TURN</p><h2 id="finish-title">What should your sign say?</h2><p class="intro">Start in Simple mode. Switch to Standard or Pro when you want more control.</p></div>
+    <a class="button" href="https://mariogmazza.github.io/opensign3d/">Open the sign editor</a>
+  </section>
+</main>
+<footer class="footer wrap"><span>OpenSign3D</span><a href="https://github.com/mariogmazza/opensign3d">Source on GitHub</a><a href="#top">Back to top</a></footer>
+</body>
+</html>
