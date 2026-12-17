@@ -5,6 +5,7 @@ import { mountOversize } from './oversize-ui.js';
 // Open the page with ?ui=classic to get the original layout (the browser smoke test does this).
 import { LIGHTING, LIGHTING_MODES, suggestLighting, fitCheck, lightChecks } from './lighting.js';
 import { createTour } from './tour.js';
+import { hasDeepLink } from './deep-link.js';
 const $ = id => document.getElementById(id);
 const qs = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, html = '') => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (html) e.innerHTML = html; return e; };
@@ -849,6 +850,7 @@ function startSimpleShell() {
       if (intent === 'led') { const h = $('heightRange'); h.value = 100; fire(h); const d = $('depthRange'); d.value = 35; fire(d); }
       if (intent === 'laser') { qs('[data-target="laser"]').click(); show('make'); }
       if (intent === 'template') $('browseTemplates').click();
+      if (intent === 'link') show('words');
       fire($('sPrinter'), 'change');
       await settled; await wait(80); $('fitView').click(); updateChip();
       if (intent === 'laser') qs('[data-pov="front"]').click();
@@ -859,5 +861,11 @@ function startSimpleShell() {
     }
   }
   intro.addEventListener('click', e => { const b = e.target.closest('[data-intent]'); if (b) begin(b.dataset.intent); });
+  // Opened from a link with words or a sample (see deep-link.js): skip the welcome
+  // once the launcher has loaded, and land in Words looking at that sign.
+  if (hasDeepLink()) {
+    const go = () => begin('link');
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, { once: true }); else setTimeout(go);
+  }
   window.__simpleShell = { show, setLevel, begin, updateChip, setPanelHidden, setSheetFolded, setSheetSize, startTour, tour };
 }

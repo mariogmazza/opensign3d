@@ -1,5 +1,5 @@
 /* OpenSign3D service worker — release assets are precached atomically. */
-const RELEASE = 'source-v31';
+const RELEASE = 'source-v32';
 const LOCAL_BUILD = false;
 const APP_SHELL = [
   './',
@@ -8,6 +8,7 @@ const APP_SHELL = [
   './css/simple.css',
   './js/app.js',
   './js/launcher.js',
+  './js/deep-link.js',
   './js/pwa.js',
   './js/simple-shell.js',
   './js/oversize-ui.js',
