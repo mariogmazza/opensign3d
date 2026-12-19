@@ -1,0 +1,78 @@
+{
+  "format": "opensign3d",
+  "version": 1,
+  "text": "STUDIO 07",
+  "font": "default",
+  "target": "printer",
+  "height": 90,
+  "depth": 14,
+  "wall": 2.4,
+  "baseT": 3,
+  "faceT": 2,
+  "tolerance": 0.3,
+  "spacing": 7,
+  "ledIntensity": 0.77,
+  "targetWidth": null,
+  "colors": {
+    "shell": "#144f51",
+    "base": "#114344",
+    "face": "#89e8cd"
+  },
+  "ledColor": "#f57af7",
+  "sheet": {
+    "w": 600,
+    "h": 400,
+    "gap": 8
+  },
+  "letterEdits": [
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    }
+  ],
+  "lighting": "none"
+}

@@ -1,0 +1,78 @@
+{
+  "format": "opensign3d",
+  "version": 1,
+  "text": "WORKSHOP",
+  "font": "default",
+  "target": "laser",
+  "height": 68,
+  "depth": 8,
+  "wall": 2.4,
+  "baseT": 3,
+  "faceT": 2,
+  "tolerance": 0.3,
+  "spacing": 5,
+  "ledIntensity": 0.77,
+  "targetWidth": null,
+  "colors": {
+    "shell": "#80551f",
+    "base": "#5c3b17",
+    "face": "#ffc06b"
+  },
+  "ledColor": "#f57af7",
+  "sheet": {
+    "w": 600,
+    "h": 400,
+    "gap": 8
+  },
+  "letterEdits": [
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    },
+    {
+      "scale": 100,
+      "dx": 0,
+      "dy": 0,
+      "solid": true
+    }
+  ],
+  "lighting": "none"
+}

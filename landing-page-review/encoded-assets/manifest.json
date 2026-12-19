@@ -1,0 +1,36 @@
+{
+  "media/walkthrough.mp4": {
+    "sha256": "f1a700bba1a11136543adf8654adc097f66b4783b3c2ef0204e3fa6f9503b3e4",
+    "parts": [
+      "walkthrough-mp4-01.b64",
+      "walkthrough-mp4-02.b64",
+      "walkthrough-mp4-03.b64",
+      "walkthrough-mp4-04.b64",
+      "walkthrough-mp4-05.b64"
+    ]
+  },
+  "media/walkthrough.webp": {
+    "sha256": "8438b9651744dc21ce2e2c14dcd6b956490d16124c2b6d1764e0f8e620e3dec4",
+    "parts": [
+      "walkthrough-webp-01.b64"
+    ]
+  },
+  "samples/after-dark.webp": {
+    "sha256": "d15acd6df578bba683f14a82f8c5b1bb95bf9433bb20a62dd2e2159f03f1c80e",
+    "parts": [
+      "after-dark-webp-01.b64"
+    ]
+  },
+  "samples/studio-07.webp": {
+    "sha256": "ef5860e460913e4fdc2c4923bc81261479f68abe1d18f2967aaa41aeffdd4c57",
+    "parts": [
+      "studio-07-webp-01.b64"
+    ]
+  },
+  "samples/workshop.webp": {
+    "sha256": "e4e447cee95e9a1d42ba8ffce4d3394a4288f20d0444b6d008a371d84b57e36c",
+    "parts": [
+      "workshop-webp-01.b64"
+    ]
+  }
+}
