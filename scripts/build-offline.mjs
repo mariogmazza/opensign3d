@@ -40,6 +40,24 @@ for(const file of ['index.html','js/app.js','js/io.js','js/solid-worker.js','js/
  if(file==='js/io.js')text=text.replace('Could not load occt-import-js from CDN.','Could not load the local STEP kernel.');
  writeFileSync(path,text);
 }
+// Restore the reviewed landing page at a scoped URL without Python.
+const landingSource=join(root,'landing-page-review');
+const landingTarget=join(dist,'welcome');
+mkdirSync(landingTarget,{recursive:true});
+for(const name of ['index.html','style.css','site.js','media','samples']){
+ cpSync(join(landingSource,name),join(landingTarget,name),{recursive:true});
+}
+const encoded=join(landingSource,'encoded-assets');
+const mediaManifest=JSON.parse(readFileSync(join(encoded,'manifest.json'),'utf8'));
+for(const [name,entry] of Object.entries(mediaManifest)){
+ if(!/^(media|samples)\/[\w.-]+$/.test(name)||!entry.parts.every(part=>/^[\w.-]+\.b64$/.test(part)))throw Error('Invalid landing asset path');
+ const bytes=Buffer.from(entry.parts.map(part=>readFileSync(join(encoded,part),'ascii').trim()).join(''),'base64');
+ if(createHash('sha256').update(bytes).digest('hex')!==entry.sha256)throw Error('Landing asset checksum mismatch: '+name);
+ writeFileSync(join(landingTarget,name),bytes);
+}
+const landingIndex=join(landingTarget,'index.html');
+writeFileSync(landingIndex,readFileSync(landingIndex,'utf8').replaceAll('https://mariogmazza.github.io/opensign3d/','../'));
+
 // Precache every release asset, including licenses and lazy WASM libraries.
 // A content-derived revision avoids stale caches when a developer forgets to bump a version.
 const list = dir => readdirSync(dir,{withFileTypes:true}).flatMap(entry => {
