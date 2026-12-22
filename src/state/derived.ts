@@ -6,6 +6,9 @@ import { buildSignSolid } from '../kernel/geometry-client';
 import type { BuiltMesh } from '../kernel/build-solid';
 import { resolvePrinter, usableBed } from '../data/printers';
 import { planKeyFor, planSplits, type SplitPlan } from '../splitting/planner';
+import { material } from '../data/materials';
+import { ledProduct } from '../led/products';
+import { layoutLeds, type LedLayoutResult } from '../led/layout';
 
 /**
  * Derived data (TECH-PLAN §3.1): layout and meshes are computed from the
@@ -16,6 +19,7 @@ import { planKeyFor, planSplits, type SplitPlan } from '../splitting/planner';
 export const currentLayout = signal<TextLayoutResult | null>(null);
 export const currentMesh = signal<BuiltMesh | null>(null);
 export const currentPlan = signal<SplitPlan | null>(null);
+export const currentLed = signal<LedLayoutResult | null>(null);
 export const building = signal(false);
 export const buildError = signal<string | null>(null);
 
@@ -28,6 +32,21 @@ function computePlan(layout: TextLayoutResult): void {
   const p = project.value;
   const printer = resolvePrinter(p);
   const usable = usableBed(printer);
+  // Phase 3: the LED layout is computed BEFORE the split plan, because
+  // the planner's seam cost now charges seams that run under the strip
+  // (ledPath, ENG §2.2). It runs on the glyph interiors (clearance grid
+  // over the outlines), independent of the solid kernel mesh.
+  const mat = material(p.material);
+  const led = layoutLeds(layout.glyphs, {
+    product: ledProduct(p.ledProductId),
+    wallMm: mat.adhesion.defaultWallMm,
+    baseMm: mat.adhesion.baseMinMm,
+    depthMm: p.depthMm,
+    psuOverrideW: p.psuOverrideW,
+    lit: p.lightingMode !== 'none',
+  });
+  currentLed.value = led;
+  const ledPaths = new Map(led.glyphs.map((g) => [g.glyphIndex, g.pathPoints] as const));
   const key = planKeyFor({
     text: p.text,
     fontId: p.fontId,
@@ -39,6 +58,7 @@ function computePlan(layout: TextLayoutResult): void {
       : '',
     material: p.material,
     manualCuts: p.manualCuts,
+    ledKey: `${p.lightingMode}/${p.ledProductId}`,
   });
   currentPlan.value = planSplits(layout.glyphs, {
     usable: { x: usable.x, y: usable.y },
@@ -47,6 +67,7 @@ function computePlan(layout: TextLayoutResult): void {
     flushMount: p.flushMount,
     manualCuts: p.manualCuts,
     planKey: key,
+    ledPaths,
   });
 }
 
@@ -93,6 +114,10 @@ export function startDerived(): void {
     void project.value.environment;
     void project.value.flushMount;
     void project.value.manualCuts;
+    void project.value.lightingMode;
+    void project.value.ledProductId;
+    void project.value.psuLocation;
+    void project.value.psuOverrideW;
     scheduleAutosave();
     if (debounce) clearTimeout(debounce);
     debounce = setTimeout(() => void rebuild(), 120);

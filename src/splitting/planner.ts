@@ -16,7 +16,9 @@ import { ringDepth } from '../text-layout/layout';
  *
  * Hard rejections (ENG §2.2): a candidate that crosses a counter, leaves
  * a sliver (< 12 mm or < 150 mm²), or starts within 12 mm of an edge is
- * discarded. ledPath is 0 in this phase — the LED layout lands in
+ * discarded. ledPath is fed by the Phase 3 LED layout (the strip
+ * centreline points per glyph): the fraction of the seam running within
+ * shadow distance of the strip. It is 0 when no LED layout is supplied.
  * Phase 3 and will feed real crossings into the same cost function.
  *
  * Volumes are 2D-exact: piece area = glyph rings clipped to the piece
@@ -246,6 +248,8 @@ export interface SeamScore {
   curved: number;
   faceCentre: number;
   thinStroke: number;
+  /** Fraction of the seam within shadow distance of the LED path. */
+  ledPath: number;
   cornerSnap: number;
   straightRun: number;
   /** Min solid interval along the seam (the stroke the connector lives in). */
@@ -255,10 +259,15 @@ export interface SeamScore {
 
 const CONNECTOR_MIN_WIDTH = 5; // ENG §2.2: thin = stroke < 2× connector min width
 
+/** A seam closer than this to the strip centreline shadows the light. */
+const LED_SHADOW_MM = 6;
+
 export function scoreSeam(
   glyph: GlyphLayout,
   axis: 'x' | 'y',
   at: number,
+  /** LED centreline points for this glyph (Phase 3 layout), if any. */
+  ledPoints?: Array<[number, number]>,
 ): SeamScore {
   const intervals = seamIntervals(glyph, axis, at);
   const seamLength = intervals.reduce((s, [a, b]) => s + (b - a), 0);
@@ -324,16 +333,42 @@ export function scoreSeam(
   const straightRun = totalSegs > 0 ? straightSegs / totalSegs : 0;
   const seamLengthNorm = span > 0 ? seamLength / span : 0;
 
+  // ledPath (ENG §2.2): the fraction of seam sample points running
+  // within shadow distance of the strip centreline. A seam UNDER the
+  // strip prints a shadow line across the lit face; crossing the path
+  // at one point is a brief perpendicular cross, which samples low.
+  let ledPath = 0;
+  if (ledPoints && ledPoints.length > 0) {
+    let near = 0;
+    let total = 0;
+    for (const [a, b] of intervals) {
+      const n = Math.max(1, Math.floor((b - a) / 5));
+      for (let i = 0; i <= n; i++) {
+        const t = a + ((b - a) * i) / n;
+        const px = axis === 'x' ? at : t;
+        const py = axis === 'x' ? t : at;
+        total += 1;
+        let best = Infinity;
+        for (const [lx, ly] of ledPoints) {
+          const d = Math.hypot(lx - px, ly - py);
+          if (d < best) best = d;
+        }
+        if (best < LED_SHADOW_MM) near += 1;
+      }
+    }
+    ledPath = total > 0 ? near / total : 0;
+  }
+
   const cost =
     100 * curved +
     60 * faceCentre +
     40 * thinStroke +
-    25 * 0 + // ledPath — Phase 3 feeds the real LED path in here
+    25 * ledPath +
     15 * seamLengthNorm -
     30 * cornerSnap -
     20 * straightRun;
 
-  return { cost, curved, faceCentre, thinStroke, cornerSnap, straightRun, minStrokeMm: minStroke, seamLengthMm: seamLength };
+  return { cost, curved, faceCentre, thinStroke, ledPath, cornerSnap, straightRun, minStrokeMm: minStroke, seamLengthMm: seamLength };
 }
 
 /** Hard rejections (ENG §2.2). Returns a reason or null when acceptable. */
@@ -449,6 +484,8 @@ export function planKeyFor(parts: {
   customBedKey: string;
   material: string;
   manualCuts: ManualCut[];
+  /** Phase 3 inputs the plan now depends on (LED path crossings). */
+  ledKey?: string;
 }): string {
   const cuts = parts.manualCuts
     .map((c) => `${c.glyphIndex}${c.axis}${Math.round(c.atMm * 10)}`)
@@ -462,6 +499,7 @@ export function planKeyFor(parts: {
     parts.customBedKey,
     parts.material,
     cuts,
+    parts.ledKey ?? '',
   ].join('|');
 }
 
@@ -472,6 +510,8 @@ interface PlanOptions {
   flushMount: boolean;
   manualCuts: ManualCut[];
   planKey: string;
+  /** Phase 3: LED centreline points per glyph index (ledPath cost). */
+  ledPaths?: Map<number, Array<[number, number]>>;
 }
 
 interface Node {
@@ -520,7 +560,7 @@ export function planSplits(glyphs: GlyphLayout[], opts: PlanOptions): SplitPlan 
           b.y0 = atLocal;
         }
         next.push({ rect: a }, { rect: b });
-        const score = scoreSeam(glyph, mc.axis, (mc.axis === 'x' ? glyph.minX : glyph.minY) + atLocal);
+        const score = scoreSeam(glyph, mc.axis, (mc.axis === 'x' ? glyph.minX : glyph.minY) + atLocal, opts.ledPaths?.get(glyphIndex));
         cuts.push({
           id: cutId++,
           glyphIndex,
@@ -597,7 +637,7 @@ export function planSplits(glyphs: GlyphLayout[], opts: PlanOptions): SplitPlan 
             if (atLocal <= start || atLocal >= start + span) continue;
             const atAbs = (axis === 'x' ? glyph.minX : glyph.minY) + atLocal;
             if (seamRejection(glyph, axis, atAbs, opts.depthMm, segment)) continue;
-            const score = scoreSeam(glyph, axis, atAbs);
+            const score = scoreSeam(glyph, axis, atAbs, opts.ledPaths?.get(glyphIndex));
             if (!best || score.cost < best.score.cost) best = { axis, atLocal, score };
           }
         }
@@ -611,7 +651,7 @@ export function planSplits(glyphs: GlyphLayout[], opts: PlanOptions): SplitPlan 
         best = {
           axis,
           atLocal: start + span / 2,
-          score: scoreSeam(glyph, axis, (axis === 'x' ? glyph.minX : glyph.minY) + start + span / 2),
+          score: scoreSeam(glyph, axis, (axis === 'x' ? glyph.minX : glyph.minY) + start + span / 2, opts.ledPaths?.get(glyphIndex)),
         };
         warnings.push(
           `Letter ${glyph.char}: no perfect seam — the cut at ${Math.round(best.atLocal)} mm was the least-bad spot. Check it in the cut editor.`,
