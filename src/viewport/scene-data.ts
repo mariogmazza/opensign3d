@@ -437,7 +437,10 @@ export interface PartsSceneOptions {
     | { kind: 'none' }
     | { kind: 'piece'; pieceNumber: number }
     | { kind: 'connectors' }
-    | { kind: 'parts'; partIds: string[] };
+    | { kind: 'parts'; partIds: string[] }
+    | { kind: 'glyph'; glyphIndex: number };
+  /** Opacity for non-focused parts (default 0.15; §6.2 seams use 0.4). */
+  dimOpacity?: number;
   /** Timeline: visible printOrders (§6.1); null = everything visible. */
   visibleOrders?: Set<number> | null;
   /** Newest visible printOrder — the one that drops in (§6.1). */
@@ -467,7 +470,10 @@ export function buildPartsScene(parts: KitPart[], opts: PartsSceneOptions): Part
         ? new Set(connectorPartIds(parts))
         : opts.focus.kind === 'parts'
           ? new Set(opts.focus.partIds)
-          : null;
+          : opts.focus.kind === 'glyph'
+            ? new Set(parts.filter((pt) => pt.glyphIndex === (opts.focus as { glyphIndex: number }).glyphIndex).map((pt) => pt.id))
+            : null;
+  const dimOpacity = opts.dimOpacity ?? 0.15;
   const night = opts.night ?? null;
   const items: PartRenderItem[] = [];
   const states: Record<string, PartRenderState> = {};
@@ -483,7 +489,7 @@ export function buildPartsScene(parts: KitPart[], opts: PartsSceneOptions): Part
       roughness: opts.finish.roughness + (part.role === 'face' ? 0.05 : 0),
       emissiveColor: problem && !night ? '#FF6B57' : color,
     });
-    let opacity = focusedIds && !focusedIds.has(part.id) ? 0.15 : 1;
+    let opacity = focusedIds && !focusedIds.has(part.id) ? dimOpacity : 1;
     let emissiveIntensity = problem ? 0.45 : 0;
     if (night && night.enabled) {
       if (part.role === 'face') {

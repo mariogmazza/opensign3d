@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { currentDisplay } from '../state/derived';
 import { project } from '../state/project';
-import { reducedMotion, stageFocus, stageView } from '../state/preview';
+import { reducedMotion, stageContext, stageFocus, stageView } from '../state/preview';
 import { meshObject } from './Viewport3D';
 import type {
   LedScene,
@@ -16,6 +16,8 @@ import type {
   WallScene,
   BedSceneData,
   ConnectorSceneItem,
+  ContextScene,
+  ExitMarker,
 } from './scene-data';
 
 /**
@@ -66,6 +68,30 @@ export interface SceneSpec {
   /** Wave 8B §2.3: finish roughness for the whole-glyph stage
    *  (face parts get +0.05, they are diffusers). */
   finishRoughness?: number;
+  /** Wave 8C §4.1: environment context scene (wall, optional porch
+   *  roof, storytelling light) around the unchanged sign meshes. */
+  contextScene?: ContextScene | null;
+  /** Wave 8C §4.2/§4.3: per-glyph opacity for the whole-glyph stage
+   *  (focus dimming — material writes only, never a rebuild). */
+  glyphOpacity?: Record<number, number> | null;
+  faceOpacityMap?: Record<number, number> | null;
+  /** Wave 8C §4.3: accent ring + drop cable at the real wire hole. */
+  exitMarker?: (ExitMarker & { char: string }) | null;
+  /** Wave 8C §4.2 remote PSU: an "Indoors" platform slab under the brick. */
+  psuPlatform?: boolean;
+  /** Wave 8C §6.2: wire cylinders at this opacity (PSU focus: 0.25). */
+  wiringOpacity?: number;
+  /** Wave 8C §6.2: PSU box dimmed (fuses & wire focus). */
+  psuDimmed?: boolean;
+  /** Increment to pulse the PSU box (§6.2) / weather markers (§4.1). */
+  psuPulseSeq?: number;
+  weatherPulseSeq?: number;
+  /** Wave 8C §4.2: PSU brick drawn as a coral outline (the
+   *  doesn't-fit case — never drawn inside the letter). */
+  psuOutline?: boolean;
+  /** Wave 8C §6.2: LED strip point layer — ONE InstancedMesh of small
+   *  spheres at the real path points (capped in scene-data). */
+  stripPoints?: Vec3[] | null;
   /** Wave 8B §2.1: true-scale wall context (door + person silhouettes,
    *  sign centre mounted at wallScene.mountCentreMm). Disables cuts. */
   wallScene?: WallScene | null;
@@ -137,6 +163,12 @@ let builtShellRoughness: number | null = null;
 let builtSpecView: string | null = null;
 let connectorPulseSeqSeen = -1;
 let connectorPulseStart = 0;
+let builtPsuMesh: THREE.Mesh | null = null;
+let builtWeatherMeshes: THREE.Mesh[] = [];
+let psuPulseSeqSeen = -1;
+let psuPulseStart = 0;
+let weatherPulseSeqSeen = -1;
+let weatherPulseStart = 0;
 let lastFrameKey = '';
 let raf = 0;
 let resizeObs: ResizeObserver | null = null;
@@ -185,6 +217,20 @@ function ensureStage(): boolean {
         }
         if (t >= 1) connectorPulseStart = 0;
       }
+      if (psuPulseStart > 0 && builtPsuMesh) {
+        const t = (performance.now() - psuPulseStart) / 600;
+        const opacity = t >= 1 ? 1 : 1 - 0.6 * Math.sin(Math.PI * t);
+        (builtPsuMesh.material as THREE.MeshStandardMaterial).opacity = opacity;
+        if (t >= 1) psuPulseStart = 0;
+      }
+      if (weatherPulseStart > 0) {
+        const t = (performance.now() - weatherPulseStart) / 1000;
+        const opacity = t >= 1 ? 1 : 1 - 0.6 * Math.sin(Math.PI * t);
+        for (const m of builtWeatherMeshes) {
+          (m.material as THREE.MeshStandardMaterial).opacity = opacity;
+        }
+        if (t >= 1) weatherPulseStart = 0;
+      }
       controls.update();
       renderer.render(scene, camera);
     }
@@ -209,15 +255,24 @@ function disposeGroup(group: THREE.Group): void {
   builtPartsKey = null;
   builtConnectorMeshes = [];
   connectorPulseStart = 0;
+  builtPsuMesh = null;
+  builtWeatherMeshes = [];
+  psuPulseStart = 0;
+  weatherPulseStart = 0;
 }
 
-function cylinderBetween(a: Vec3, b: Vec3, radius: number, color: string): THREE.Mesh {
+function cylinderBetween(a: Vec3, b: Vec3, radius: number, color: string, opacity = 1): THREE.Mesh {
   const va = new THREE.Vector3(a.x, a.y, a.z);
   const vb = new THREE.Vector3(b.x, b.y, b.z);
   const dir = vb.clone().sub(va);
   const len = Math.max(dir.length(), 0.001);
   const geo = new THREE.CylinderGeometry(radius, radius, len, 10);
-  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.55 });
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(color),
+    roughness: 0.55,
+    transparent: opacity < 1,
+    opacity,
+  });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.copy(va).addScaledVector(dir, 0.5);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
@@ -278,7 +333,7 @@ function frameOn(root: THREE.Object3D, spec: SceneSpec): void {
   controls.target.copy(centre);
   const dist =
     radius *
-    (spec.view === 'closeup' ? 1.7 : spec.view === 'wall' ? 2.6 : spec.view === 'bed' ? 1.9 : 2.1);
+    (spec.view === 'closeup' ? 1.45 : spec.view === 'wall' ? 2.6 : spec.view === 'bed' ? 1.9 : 2.1);
   camera.position.copy(centre).addScaledVector(viewDir(spec.view).normalize(), dist);
   camera.near = Math.max(1, radius / 60);
   camera.far = radius * 40;
@@ -409,7 +464,8 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     }
   } else
   for (const glyph of wanted) {
-    const base = meshObject(glyph.base, colors.base, 1);
+    const gOp = spec.glyphOpacity?.[glyph.glyphIndex] ?? 1;
+    const base = meshObject(glyph.base, colors.base, gOp);
     if (base) {
       if (spec.finishRoughness != null) {
         (base.material as THREE.MeshStandardMaterial).roughness = spec.finishRoughness;
@@ -417,7 +473,7 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       base.position.set(glyph.minX, glyph.minY, 0);
       add(base);
     }
-    const shell = meshObject(glyph.shell, spec.shellColor ?? colors.shell, spec.shellOpacity ?? 1, {
+    const shell = meshObject(glyph.shell, spec.shellColor ?? colors.shell, (spec.shellOpacity ?? 1) * gOp, {
       emissive: spec.shellColor ?? colors.shell,
       emissiveIntensity: spec.shellEmissive ?? 0,
     });
@@ -429,7 +485,7 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       shell.position.set(glyph.minX, glyph.minY, 0);
       add(shell);
     }
-    const faceO = spec.faceOpacity ?? 1;
+    const faceO = (spec.faceOpacityMap?.[glyph.glyphIndex] ?? spec.faceOpacity ?? 1) * gOp;
     const face = meshObject(glyph.face, spec.faceColor ?? colors.face, faceO, {
       emissive: spec.faceColor ?? colors.face,
       emissiveIntensity: spec.faceEmissive ?? 0,
@@ -509,6 +565,40 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     wall.position.set((minX + maxX) / 2, (topY + floorY - 110) / 2, -8);
     wall.userData.noFrame = true;
     group.add(wall);
+  }
+
+  /* ---- Wave 8C §4.1: environment context (wall + porch roof) ---- */
+  if (spec.contextScene && !box.isEmpty()) {
+    const cs = spec.contextScene;
+    const signCy = (box.min.y + box.max.y) / 2;
+    const floorY = signCy - 1500;
+    const centre = new THREE.Vector3();
+    box.getCenter(centre);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const wallColor = new THREE.Color(0xefe9dd).multiplyScalar(cs.wallMul);
+    const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.95 });
+    const wallW = size.x + 700;
+    const wallTop = floorY + 2750;
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(wallW, wallTop - (floorY - 110)), wallMat);
+    wall.position.set(centre.x, (wallTop + floorY - 110) / 2, -8);
+    wall.userData.noFrame = true;
+    group.add(wall);
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(wallW, 110),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(0xb8a888).multiplyScalar(cs.wallMul), roughness: 1 }),
+    );
+    floor.position.set(centre.x, floorY - 55, -7);
+    group.add(floor);
+    if (cs.roof) {
+      // Porch roof slab: 600mm out from the wall, at 2,600mm height.
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(size.x + 260, 26, 600),
+        new THREE.MeshStandardMaterial({ color: new THREE.Color(0x8a6f4d), roughness: 0.9 }),
+      );
+      roof.position.set(centre.x, floorY + 2600, 284);
+      group.add(roof);
+    }
   }
 
   /* ---- Wave 8B §2.2: bed plate + piece footprint slabs ---- */
@@ -665,7 +755,27 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       new THREE.MeshStandardMaterial({ color: new THREE.Color('#33475B'), roughness: 0.6 }),
     );
     psuMesh.position.set(psu.centre.x, psu.centre.y, psu.centre.z);
+    if (spec.psuOutline) {
+      const m = psuMesh.material as THREE.MeshStandardMaterial;
+      m.color.set('#FF6B57');
+      m.wireframe = true;
+    }
+    if (spec.psuDimmed) {
+      const m = psuMesh.material as THREE.MeshStandardMaterial;
+      m.transparent = true;
+      m.opacity = 0.3;
+    }
+    builtPsuMesh = psuMesh;
     group.add(psuMesh);
+    if (spec.psuPlatform) {
+      // §4.2 remote: a rounded "Indoors" platform slab under the brick.
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(psu.dims[0] + 64, 12, psu.dims[2] + 64),
+        new THREE.MeshStandardMaterial({ color: new THREE.Color('#D8C9A8'), roughness: 0.9 }),
+      );
+      slab.position.set(psu.centre.x, psu.centre.y - psu.dims[1] / 2 - 16, psu.centre.z);
+      group.add(slab);
+    }
     const cap = new THREE.Mesh(
       new THREE.BoxGeometry(psu.dims[0] * 0.7, psu.dims[1] * 0.7, 2),
       new THREE.MeshStandardMaterial({ color: new THREE.Color('#FFC53D'), roughness: 0.5 }),
@@ -673,11 +783,14 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     cap.position.set(psu.centre.x, psu.centre.y, psu.centre.z + psu.dims[2] / 2 + 1);
     group.add(cap);
     for (const run of runs) {
-      group.add(cylinderBetween(run.from, run.to, 2.2, run.isGland ? '#FF6B57' : '#E8A100'));
+      group.add(
+        cylinderBetween(run.from, run.to, 2.2, run.isGland ? '#FF6B57' : '#E8A100', spec.wiringOpacity ?? 1),
+      );
     }
   }
 
   if (spec.weather) {
+    builtWeatherMeshes = [];
     for (const d of spec.weather.drains) {
       const disc = new THREE.Mesh(
         new THREE.CylinderGeometry(Math.max(3, d.diameterMm / 2), Math.max(3, d.diameterMm / 2), 2.4, 14),
@@ -690,6 +803,8 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       );
       disc.rotation.x = Math.PI / 2;
       disc.position.set(d.x, d.y, 1);
+      (disc.material as THREE.MeshStandardMaterial).transparent = true;
+      builtWeatherMeshes.push(disc);
       group.add(disc);
     }
     if (spec.weather.gland) {
@@ -699,8 +814,45 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       );
       g.rotation.x = Math.PI / 2;
       g.position.set(spec.weather.gland.pos.x, spec.weather.gland.pos.y, spec.weather.gland.pos.z);
+      (g.material as THREE.MeshStandardMaterial).transparent = true;
+      builtWeatherMeshes.push(g);
       group.add(g);
     }
+  }
+
+  if (spec.exitMarker) {
+    const em = spec.exitMarker;
+    const ringColor = em.hasHole ? '#2E7CF6' : '#FF6B57';
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(12, 2.6, 8, 28),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(ringColor) }),
+    );
+    ring.position.set(em.pos.x, em.pos.y, -6);
+    group.add(ring);
+    group.add(
+      cylinderBetween(
+        { x: em.pos.x, y: em.pos.y, z: -4 },
+        { x: em.cableTo.x, y: em.cableTo.y, z: -4 },
+        2.4,
+        em.hasHole ? '#1FA97A' : '#FF6B57',
+      ),
+    );
+  }
+
+  if (spec.stripPoints && spec.stripPoints.length > 0) {
+    const pts = spec.stripPoints;
+    const inst = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(2.3, 6, 5),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color('#FFC53D') }),
+      pts.length,
+    );
+    const m4 = new THREE.Matrix4();
+    pts.forEach((pt, i) => {
+      m4.makeTranslation(pt.x, pt.y, pt.z);
+      inst.setMatrixAt(i, m4);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    group.add(inst);
   }
 
   if (spec.cuts && spec.depthMm) {
@@ -846,8 +998,13 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     builtShellRoughness = shellItem ? shellItem.roughness : spec.parts.items[0]?.roughness ?? null;
   }
   if (!spec.parts) builtVisibleCount = wanted.length;
-  if (hemi) hemi.intensity = spec.night ? 0.3 : 1.15;
-  if (sunLight) sunLight.intensity = 2.0 * (spec.keyLightScale ?? 1);
+  if (hemi) {
+    hemi.intensity = spec.night ? 0.3 : (spec.contextScene?.hemiIntensity ?? 1.15);
+    hemi.groundColor.set(spec.contextScene ? spec.contextScene.hemiGround : 0xbfd4ea);
+  }
+  if (sunLight) {
+    sunLight.intensity = 2.0 * (spec.keyLightScale ?? 1) * (spec.contextScene?.sunScale ?? 1);
+  }
   return root;
 }
 
@@ -864,6 +1021,8 @@ function snapshotStage(): void {
     // Wave 8 §0.2 debug-hook extension.
     view: stageView.value,
     focusKind: stageFocus.value.kind,
+    focus: stageFocus.value,
+    context: stageContext.value,
     visiblePartCount: builtVisibleCount,
     // Wave 8B: material info (the shell roughness actually on stage).
     specView: builtSpecView,
@@ -932,6 +1091,14 @@ function arbitrate(): void {
   // §2.4: a fresh pulse seq (flush flip while in back view) starts
   // the connector pulse — instant (skipped) under reduced motion.
   const specNow = reg.spec!;
+  if (specNow.psuPulseSeq != null && specNow.psuPulseSeq !== psuPulseSeqSeen) {
+    psuPulseSeqSeen = specNow.psuPulseSeq;
+    if (!reducedMotion && builtPsuMesh) psuPulseStart = performance.now();
+  }
+  if (specNow.weatherPulseSeq != null && specNow.weatherPulseSeq !== weatherPulseSeqSeen) {
+    weatherPulseSeqSeen = specNow.weatherPulseSeq;
+    if (!reducedMotion && builtWeatherMeshes.length > 0) weatherPulseStart = performance.now();
+  }
   if (
     specNow.connectorPulseSeq != null &&
     specNow.connectorPulseSeq !== connectorPulseSeqSeen

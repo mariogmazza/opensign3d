@@ -109,3 +109,139 @@ export function BedMini(props: { printer: Printer; plan?: SplitPlan; selected: b
 export function finishLabel(materialId: string): string {
   return material(materialId).finish.label;
 }
+
+/** §4.1 environment card mini (Type B): a 100%×54px static scene
+ *  strip — three fixed drawings of PLACES (not the user's sign), so
+ *  no data and no honesty chip. */
+export function EnvMini(props: { env: 'indoor' | 'sheltered' | 'exposed' }) {
+  const rain = (xs: number[]) => (
+    <>
+      {xs.map((x, i) => (
+        <line key={i} x1={x} y1={6 + (i % 3) * 5} x2={x - 3} y2={16 + (i % 3) * 5} stroke="#2E7CF6" stroke-width="1.8" stroke-linecap="round" opacity="0.75" />
+      ))}
+    </>
+  );
+  return (
+    <svg
+      class="env-mini"
+      width="100%"
+      height="54"
+      viewBox="0 0 200 54"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={
+        props.env === 'indoor'
+          ? 'Indoors: a warm room'
+          : props.env === 'sheltered'
+            ? 'Sheltered: a sign under a porch roof, rain at the edges'
+            : 'Open weather: sun and rain everywhere'
+      }
+    >
+      {props.env === 'indoor' && (
+        <>
+          <rect x="0" y="0" width="200" height="54" fill="#F7E8CE" />
+          <rect x="0" y="44" width="200" height="10" fill="#D9C39A" />
+          <circle cx="168" cy="14" r="5" fill="#FFC53D" />
+          <circle cx="168" cy="14" r="11" fill="#FFC53D" opacity="0.3" />
+          <rect x="72" y="18" width="56" height="22" rx="3" fill="#2E7CF6" />
+          <rect x="78" y="23" width="44" height="12" rx="2" fill="#FFF3D6" />
+        </>
+      )}
+      {props.env === 'sheltered' && (
+        <>
+          <rect x="0" y="0" width="200" height="54" fill="#DCE9F2" />
+          <rect x="0" y="44" width="200" height="10" fill="#B9C4CE" />
+          <path d="M30 16 L100 4 L170 16" fill="none" stroke="#8A6F4D" stroke-width="4" stroke-linecap="round" />
+          <rect x="74" y="22" width="52" height="20" rx="3" fill="#2E7CF6" />
+          <rect x="80" y="27" width="40" height="10" rx="2" fill="#FFF3D6" />
+          {rain([8, 18, 182, 192])}
+        </>
+      )}
+      {props.env === 'exposed' && (
+        <>
+          <rect x="0" y="0" width="200" height="54" fill="#C4D6E4" />
+          <circle cx="178" cy="10" r="7" fill="#FFC53D" />
+          <ellipse cx="34" cy="10" rx="20" ry="7" fill="#8A9BA8" />
+          <ellipse cx="52" cy="7" rx="14" ry="6" fill="#71808E" />
+          <rect x="74" y="24" width="52" height="20" rx="3" fill="#2E7CF6" />
+          <rect x="80" y="29" width="40" height="10" rx="2" fill="#FFF3D6" />
+          {rain([16, 44, 70, 104, 138, 164, 190])}
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** §4.2 PSU card mini (Type B): a static SVG from REAL data at render
+ *  time — the sign outline in back-view grey, the brick rectangle at
+ *  the normalised psuPos, and straight lines brick → each wire hole.
+ *  One drawing function; the three locations differ only in data. */
+export function PsuMini(props: {
+  ringsPath: string;
+  heightMm: number;
+  widthMm: number;
+  psuPos: { x: number; y: number };
+  dims: [number, number, number];
+  holes: Array<{ x: number; y: number } | null>;
+  disabled?: boolean;
+}) {
+  const { psuPos, dims, heightMm } = props;
+  const bw = dims[0];
+  const bh = dims[1];
+  const pad = 26;
+  const minX = Math.min(0, psuPos.x - bw / 2) - pad;
+  const maxX = Math.max(props.widthMm, psuPos.x + bw / 2) + pad;
+  const minY = Math.min(0, psuPos.y - bh / 2) - pad;
+  const maxY = Math.max(heightMm, psuPos.y + bh / 2) + pad;
+  const vbW = maxX - minX;
+  const vbH = maxY - minY;
+  // Sign space is y-up; SVG is y-down. The rings path already lives
+  // in SVG coords (ringsToSvgPath flips with heightMm), so every
+  // sign-space y converts with the same flip.
+  const sy = (y: number) => heightMm - y;
+  const brickX = psuPos.x - bw / 2;
+  const brickY = sy(psuPos.y + bh / 2);
+  return (
+    <svg
+      class="psu-mini"
+      width="100%"
+      height="54"
+      viewBox={`${minX} ${heightMm - maxY} ${vbW} ${vbH}`}
+      preserveAspectRatio="xMidYMid meet"
+      role="img"
+      aria-label="Where the power supply sits, drawn from your wiring plan"
+      style={{ opacity: props.disabled ? 0.35 : 1 }}
+    >
+      <path
+        d={props.ringsPath}
+        fill="#B9C4CE"
+        fill-rule="evenodd"
+        stroke="#71808E"
+        stroke-width={Math.max(1.5, vbW * 0.006)}
+      />
+      {props.holes.map((h, i) =>
+        h ? (
+          <line
+            key={i}
+            x1={psuPos.x}
+            y1={sy(psuPos.y)}
+            x2={h.x}
+            y2={sy(h.y)}
+            stroke="#E8A100"
+            stroke-width={Math.max(1.5, vbW * 0.006)}
+          />
+        ) : null,
+      )}
+      <rect
+        x={brickX}
+        y={brickY}
+        width={bw}
+        height={bh}
+        rx={Math.min(8, bh * 0.2)}
+        fill="#33475B"
+        stroke="#FFC53D"
+        stroke-width={Math.max(1.5, vbW * 0.006)}
+      />
+    </svg>
+  );
+}
