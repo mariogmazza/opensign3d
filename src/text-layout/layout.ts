@@ -13,9 +13,24 @@ export interface Ring {
   points: Point[];
 }
 
+export interface GlyphLayout {
+  char: string;
+  /** This glyph's rings (outer + counters), mm, y-up, sign space. */
+  rings: Ring[];
+  minX: number;
+  minY: number;
+  widthMm: number;
+  heightMm: number;
+  /** Solid area (outers minus counters), mm². */
+  areaMm2: number;
+}
+
 export interface TextLayoutResult {
   /** All outline rings (outers and counters) in mm, y-up. */
   rings: Ring[];
+  /** Per-glyph outlines — the splitting planner works one letter at a time
+      (ENG §2.1 scope note: splitting is per letter). */
+  glyphs: GlyphLayout[];
   widthMm: number;
   heightMm: number;
   /** Number of glyphs laid out (spaces excluded). */
@@ -124,29 +139,57 @@ export function layoutText(
   const scale = letterHeightMm / rawLineHeight;
 
   const allRings: Ring[] = [];
+  const glyphs: GlyphLayout[] = [];
   let glyphCount = 0;
   let maxWidth = 0;
 
   lines.forEach((line, lineIndex) => {
     if (line.length === 0) return;
     const path = font.getPath(line, 0, 0, FONT_SIZE);
-    glyphCount += font.stringToGlyphs(line).filter((g) => g.name !== 'space').length;
     const bb = path.getBoundingBox();
     maxWidth = Math.max(maxWidth, (bb.x2 - bb.x1) * scale);
     // y-down raw → y-up mm; lines stack downward in raw space, which is
     // upward-negative after the flip, so offset each line by its index.
     const yOffsetRaw = lineIndex * rawLineHeight * 1.15;
-    for (const raw of flattenCommands(path.commands)) {
-      const pts: Point[] = raw.pts.map(([x, y]) => [
-        (x - pb.x1) * scale,
-        (pb.y2 - (y + yOffsetRaw)) * scale, // flip y-down → y-up; later lines sit lower
-      ]);
-      allRings.push({ points: pts });
-    }
+    const toMm = ([x, y]: Point): Point => [
+      (x - pb.x1) * scale,
+      (pb.y2 - (y + yOffsetRaw)) * scale,
+    ];
+
+    // Per-glyph pass (pen advance + kerning, same scale as the line pass)
+    // so the splitting planner can work one letter at a time.
+    const glyphObjs = font.stringToGlyphs(line);
+    let penX = 0;
+    glyphObjs.forEach((glyph, gi) => {
+      if (gi > 0) {
+        penX += font.getKerningValue(glyphObjs[gi - 1]!, glyph) * (FONT_SIZE / font.unitsPerEm);
+      }
+      const advance = (glyph.advanceWidth ?? 0) * (FONT_SIZE / font.unitsPerEm);
+      if (glyph.name !== 'space') {
+        glyphCount += 1;
+        const gPath = glyph.getPath(penX, 0, FONT_SIZE);
+        const rings: Ring[] = flattenCommands(gPath.commands).map((raw) => ({
+          points: raw.pts.map(toMm),
+        }));
+        if (rings.length > 0) {
+          glyphs.push({
+            char: line[gi] ?? glyph.name ?? '?',
+            rings,
+            minX: 0,
+            minY: 0,
+            widthMm: 0,
+            heightMm: 0,
+            areaMm2: 0,
+          });
+          for (const r of rings) allRings.push(r);
+        }
+      }
+      penX += advance;
+    });
   });
 
   if (allRings.length === 0) {
-    return { rings: [], widthMm: 0, heightMm: 0, glyphCount: 0, lineHeightMm: letterHeightMm };
+    return { rings: [], glyphs: [], widthMm: 0, heightMm: 0, glyphCount: 0, lineHeightMm: letterHeightMm };
   }
 
   // Normalise: shift so min = (0,0); measure the true block size.
@@ -165,13 +208,81 @@ export function layoutText(
   for (const ring of allRings) {
     ring.points = ring.points.map(([x, y]) => [x - minX, y - minY] as Point);
   }
+  for (const g of glyphs) {
+    let gx0 = Infinity;
+    let gy0 = Infinity;
+    let gx1 = -Infinity;
+    let gy1 = -Infinity;
+    for (const ring of g.rings) {
+      for (const [x, y] of ring.points) {
+        gx0 = Math.min(gx0, x);
+        gy0 = Math.min(gy0, y);
+        gx1 = Math.max(gx1, x);
+        gy1 = Math.max(gy1, y);
+      }
+    }
+    g.minX = gx0;
+    g.minY = gy0;
+    g.widthMm = gx1 - gx0;
+    g.heightMm = gy1 - gy0;
+    g.areaMm2 = ringsArea(g.rings);
+  }
   return {
     rings: allRings,
+    glyphs,
     widthMm: maxX - minX,
     heightMm: maxY - minY,
     glyphCount,
     lineHeightMm: letterHeightMm,
   };
+}
+
+/** Signed shoelace area of one ring (sign follows winding). */
+export function ringArea(ring: Ring): number {
+  let a = 0;
+  const pts = ring.points;
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, y1] = pts[i]!;
+    const [x2, y2] = pts[(i + 1) % pts.length]!;
+    a += x1 * y2 - x2 * y1;
+  }
+  return a / 2;
+}
+
+function pointInRing(x: number, y: number, ring: Ring): boolean {
+  let inside = false;
+  const pts = ring.points;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i]!;
+    const [xj, yj] = pts[j]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Nesting depth of a ring: how many other rings contain its first point. */
+export function ringDepth(ring: Ring, all: Ring[]): number {
+  const [fx, fy] = ring.points[0]!;
+  let depth = 0;
+  for (const other of all) {
+    if (other !== ring && pointInRing(fx, fy, other)) depth += 1;
+  }
+  return depth;
+}
+
+/**
+ * Solid area of a ring set under the even-odd rule: outers add, counters
+ * subtract, islands inside counters add again.
+ */
+export function ringsArea(rings: Ring[]): number {
+  let total = 0;
+  for (const ring of rings) {
+    const sign = ringDepth(ring, rings) % 2 === 0 ? 1 : -1;
+    total += sign * Math.abs(ringArea(ring));
+  }
+  return Math.max(0, total);
 }
 
 /** Build an SVG path string (y-down for screen) from layout rings. */
