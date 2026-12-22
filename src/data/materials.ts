@@ -32,6 +32,10 @@ export interface Material {
   /** Plain-words verdict per environment (ENG §4.3 matrix, material half). */
   environment: Record<'indoor' | 'sheltered' | 'exposed', 'ok' | 'warn' | 'block'>;
   environmentNote: string;
+  /** Wave 8 §2.3: illustrative surface finish for the stage previews
+   *  (labelled Preview — a render parameter, not a measured property).
+   *  scene-data.finishFor is the single reader of this table. */
+  finish: { label: string; roughness: number };
 }
 
 export const MATERIALS: Record<MaterialId, Material> = {
@@ -48,6 +52,7 @@ export const MATERIALS: Record<MaterialId, Material> = {
     seamNote: 'Sand 120-grit and degrease first. CA is brittle — seams align and glue, they never carry the mount.',
     environment: { indoor: 'ok', sheltered: 'warn', exposed: 'block' },
     environmentNote: 'PLA softens in sun (from ~52 °C) — fine indoors, never on a sunny wall.',
+    finish: { label: 'Satin', roughness: 0.55 },
   },
   petg: {
     id: 'petg',
@@ -62,6 +67,7 @@ export const MATERIALS: Record<MaterialId, Material> = {
     seamNote: 'PETG resists most solvents — do not promise a solvent weld. Rough up glossy faces before gluing.',
     environment: { indoor: 'ok', sheltered: 'ok', exposed: 'warn' },
     environmentNote: 'The all-rounder: indoors and sheltered outdoors. Full sun wants ASA or a UV clear coat.',
+    finish: { label: 'Glossy', roughness: 0.3 },
   },
   asa: {
     id: 'asa',
@@ -76,6 +82,7 @@ export const MATERIALS: Record<MaterialId, Material> = {
     seamNote: 'Strongest printed-sign seam. Ventilate. Outdoor seams are welded, then sealed.',
     environment: { indoor: 'ok', sheltered: 'ok', exposed: 'ok' },
     environmentNote: 'The outdoor material: UV-stable and heat-tough. Needs an enclosed printer.',
+    finish: { label: 'Matte', roughness: 0.72 },
   },
 };
 

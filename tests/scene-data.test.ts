@@ -311,3 +311,154 @@ describe('verdict → spot strength table (§1.2/§5.1)', () => {
     expect(nightGlow('front', colors, { verdict: 'dots', pMm: 10 }).spotStrength).toBe(0.85);
   });
 });
+
+/* ================= Wave 8B helpers ================= */
+import {
+  bedLoads,
+  connectorVisibility,
+  plansByPrinter,
+  wallScene,
+} from '../src/viewport/scene-data';
+import { shelfPack } from '../src/ui/bedplate';
+import { MATERIALS, MATERIAL_IDS } from '../src/data/materials';
+import { PRINTERS, printerById, usableBed } from '../src/data/printers';
+import { planSplits } from '../src/splitting/planner';
+import type { GlyphLayout } from '../src/text-layout/layout';
+
+function squareGlyph(size: number, h = size): GlyphLayout {
+  return {
+    char: 'X',
+    rings: [{ points: [[0, 0], [size, 0], [size, h], [0, h]] }],
+    minX: 0,
+    minY: 0,
+    widthMm: size,
+    heightMm: h,
+    areaMm2: size * h,
+  };
+}
+const planOpts = {
+  depthMm: 40,
+  environment: 'indoor' as const,
+  flushMount: false,
+  manualCuts: [],
+  planKey: 'test',
+};
+
+describe('wallScene (§2.1)', () => {
+  it('carries the spec constants exactly', () => {
+    const w = wallScene({ widthMm: 1652, heightMm: 250 });
+    expect(w.doorW).toBe(826);
+    expect(w.doorH).toBe(2040);
+    expect(w.personH).toBe(1700);
+    expect(w.personW).toBe(460);
+    expect(w.mountCentreMm).toBe(1500);
+  });
+  it('ratioToDoor = sign width / 826, sign dims pass through', () => {
+    const w = wallScene({ widthMm: 1652, heightMm: 250 });
+    expect(w.ratioToDoor).toBeCloseTo(2);
+    expect(w.signW).toBe(1652);
+    expect(w.signH).toBe(250);
+    expect(wallScene({ widthMm: 413, heightMm: 100 }).ratioToDoor).toBeCloseTo(0.5);
+  });
+});
+
+describe('bedLoads (§2.2)', () => {
+  it('bands match shelfPack output for a fixture plan', () => {
+    const a1mini = printerById('a1-mini')!;
+    const plan = planSplits([squareGlyph(500, 250)], { ...planOpts, usable: usableBed(a1mini) });
+    const loads = bedLoads(plan, a1mini);
+    const { packed, bands } = shelfPack(plan, usableBed(a1mini));
+    expect(loads.bands).toBe(bands);
+    expect(loads.bands).toBeGreaterThan(1);
+    const flat = loads.loads.flat();
+    expect(flat).toHaveLength(packed.length);
+    for (const pp of packed) {
+      expect(flat).toContainEqual(pp);
+      expect(loads.loads[pp.band]).toContainEqual(pp);
+    }
+    expect(loads.usable).toEqual({ x: 174, y: 174 });
+  });
+  it('a sign that fits whole is one load', () => {
+    const kobra = printerById('kobra-3-max')!;
+    const plan = planSplits([squareGlyph(200)], { ...planOpts, usable: usableBed(kobra) });
+    const loads = bedLoads(plan, kobra);
+    expect(loads.bands).toBe(1);
+    expect(loads.loads[0]).toHaveLength(plan.pieces.length);
+  });
+});
+
+describe('plansByPrinter (§2.2 memo source)', () => {
+  it('returns a plan for all 12 presets', () => {
+    const map = plansByPrinter([squareGlyph(300, 200)], planOpts);
+    expect(map.size).toBe(PRINTERS.length);
+    for (const pr of PRINTERS) {
+      const pl = map.get(pr.id);
+      expect(pl, pr.id).toBeDefined();
+      expect(pl!.pieces.length).toBeGreaterThan(0);
+    }
+  });
+  it('adds the custom bed when one is set', () => {
+    const map = plansByPrinter([squareGlyph(300, 200)], {
+      ...planOpts,
+      customBed: { x: 220, y: 220, z: 250, margin: 3, nozzle: 0.4 },
+    });
+    expect(map.size).toBe(PRINTERS.length + 1);
+    expect(map.get('custom')!.pieces.length).toBeGreaterThan(0);
+  });
+  it('small beds need at least as many pieces as big beds', () => {
+    const map = plansByPrinter([squareGlyph(300, 200)], planOpts);
+    expect(map.get('a1-mini')!.pieces.length).toBeGreaterThanOrEqual(
+      map.get('kobra-3-max')!.pieces.length,
+    );
+  });
+});
+
+describe('connectorVisibility (§2.4)', () => {
+  const planWith = (connectors: string[]) =>
+    ({
+      cuts: connectors.map((connector, i) => ({
+        id: i + 1,
+        glyphIndex: 0,
+        axis: 'x',
+        atMm: 50 * (i + 1),
+        connector,
+        manual: false,
+      })),
+      pieces: [],
+    }) as unknown as SplitPlan;
+  it('matches the spec table exactly', () => {
+    const vis = connectorVisibility(
+      planWith(['bridge', 'dovetail', 'tongue', 'plug', 'flush-key', 'dowel', 'boss']),
+    );
+    expect(vis.map((v) => [v.connector, v.visibility])).toEqual([
+      ['bridge', 'back'],
+      ['dovetail', 'back'],
+      ['tongue', 'edge'],
+      ['plug', 'edge'],
+      ['flush-key', 'hidden'],
+      ['dowel', 'hidden'],
+      ['boss', 'hidden'],
+    ]);
+  });
+  it('mixed plan: classes coexist; no cuts → empty', () => {
+    const vis = connectorVisibility(planWith(['bridge', 'flush-key', 'tongue']));
+    expect(vis.filter((v) => v.visibility === 'back')).toHaveLength(1);
+    expect(vis.filter((v) => v.visibility === 'hidden')).toHaveLength(1);
+    expect(vis.filter((v) => v.visibility === 'edge')).toHaveLength(1);
+    expect(connectorVisibility(planWith([]))).toEqual([]);
+  });
+});
+
+describe('finishFor (§2.3) — reads the Material.finish table', () => {
+  it('covers every MaterialId and returns the table values', () => {
+    for (const id of MATERIAL_IDS) {
+      expect(finishFor(id)).toMatchObject({
+        label: MATERIALS[id].finish.label,
+        roughness: MATERIALS[id].finish.roughness,
+      });
+    }
+    expect(MATERIALS.pla.finish).toEqual({ label: 'Satin', roughness: 0.55 });
+    expect(MATERIALS.petg.finish).toEqual({ label: 'Glossy', roughness: 0.3 });
+    expect(MATERIALS.asa.finish).toEqual({ label: 'Matte', roughness: 0.72 });
+  });
+});

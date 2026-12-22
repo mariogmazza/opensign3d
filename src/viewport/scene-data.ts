@@ -14,8 +14,12 @@
  */
 import { FACE_T_MM, type KitPart, type PartRole } from '../kernel/part-set';
 import type { BuiltMesh } from '../kernel/build-solid';
-import type { MaterialId } from '../data/materials';
+import { material } from '../data/materials';
 import type { DiffusionVerdict } from '../led/layout';
+import { PRINTERS, resolvePrinter, usableBed, type Printer } from '../data/printers';
+import { planSplits, type ConnectorId, type ManualCut } from '../splitting/planner';
+import type { GlyphLayout } from '../text-layout/layout';
+import { shelfPack, type PackedPiece } from '../ui/bedplate';
 
 /** Same union as project.lightingMode (kept local so this module does
  *  not import the state layer). */
@@ -261,9 +265,10 @@ export function stripSample(product: LedProduct, lengthMm = 120): StripSample {
 
 /* ================= Wave 8A: finishes, parts stage, night glow ================= */
 
-/** §2.3 finish table (hard-coded here for 8A; the Material.finish data
- *  field lands in 8B). Roughness is an illustrative render parameter;
- *  lightBoost scales the stage key light so glossy actually glints:
+/** §2.3 finish: the single source is the Material.finish field in
+ *  data/materials.ts (Wave 8B — 8A hard-coded the same values here).
+ *  Roughness is an illustrative render parameter; lightBoost scales
+ *  the stage key light so glossy actually glints:
  *  1 + (0.55 − roughness) × 0.6 (§5.1). */
 export interface Finish {
   label: string;
@@ -271,14 +276,8 @@ export interface Finish {
   lightBoost: number;
 }
 
-const FINISH_TABLE: Record<MaterialId, { label: string; roughness: number }> = {
-  pla: { label: 'Satin', roughness: 0.55 },
-  petg: { label: 'Glossy', roughness: 0.3 },
-  asa: { label: 'Matte', roughness: 0.72 },
-};
-
 export function finishFor(materialId: string): Finish {
-  const f = FINISH_TABLE[materialId as MaterialId] ?? FINISH_TABLE.petg;
+  const f = material(materialId).finish;
   return { label: f.label, roughness: f.roughness, lightBoost: 1 + (0.55 - f.roughness) * 0.6 };
 }
 
@@ -590,4 +589,118 @@ export function makeGlowCanvas(
     }
   }
   return canvas;
+}
+
+/* ================= Wave 8B: Step 2 context scenes ================= */
+
+/** §2.1 reference constants — the ONLY hard-coded dimensions allowed
+ *  in Wave 8 UI code (spec §8 honesty rule): a standard interior door,
+ *  an average-height person, and the mounting height of the sign's
+ *  centre. They are stated on the wall caption, never hidden. */
+export interface WallScene {
+  signW: number;
+  signH: number;
+  doorW: 826;
+  doorH: 2040;
+  personH: 1700;
+  /** Shoulder width of the silhouette, mm. */
+  personW: 460;
+  /** Height of the sign's vertical centre above the floor, mm. */
+  mountCentreMm: 1500;
+  ratioToDoor: number;
+}
+
+export function wallScene(layout: { widthMm: number; heightMm: number }): WallScene {
+  return {
+    signW: layout.widthMm,
+    signH: layout.heightMm,
+    doorW: 826,
+    doorH: 2040,
+    personH: 1700,
+    personW: 460,
+    mountCentreMm: 1500,
+    ratioToDoor: layout.widthMm / 826,
+  };
+}
+
+/** §2.2: the per-printer plans behind step-size's memo — the existing
+ *  planner run per preset (plus the custom bed when one is set), kept
+ *  whole so the bed scene and the card minis read the same SplitPlan
+ *  the badges always promised. */
+export function plansByPrinter(
+  glyphs: GlyphLayout[],
+  opts: {
+    depthMm: number;
+    environment: 'indoor' | 'sheltered' | 'exposed';
+    flushMount: boolean;
+    manualCuts: ManualCut[];
+    customBed?: { x: number; y: number; z: number; margin: number; nozzle: number };
+  },
+): Map<string, SplitPlan> {
+  const map = new Map<string, SplitPlan>();
+  const printers: Printer[] = [...PRINTERS];
+  if (opts.customBed) {
+    printers.push(resolvePrinter({ printerId: 'custom', customBed: opts.customBed }));
+  }
+  for (const pr of printers) {
+    const usable = usableBed(pr);
+    map.set(
+      pr.id,
+      planSplits(glyphs, {
+        usable: { x: usable.x, y: usable.y },
+        depthMm: opts.depthMm,
+        environment: opts.environment,
+        flushMount: opts.flushMount,
+        manualCuts: opts.manualCuts,
+        planKey: '',
+      }),
+    );
+  }
+  return map;
+}
+
+export interface BedLoads {
+  usable: { x: number; y: number };
+  /** Total bed loads (bands) the plan needs on this printer. */
+  bands: number;
+  /** Packed pieces grouped by band (load index) — shelfPack output. */
+  loads: PackedPiece[][];
+}
+
+/** §2.2: packed piece footprints for one printer, grouped by bed
+ *  load, built on the SAME shelfPack the flat BedPlate draws — the
+ *  3D bed and the flat plan can never disagree. */
+export function bedLoads(plan: SplitPlan, printer: Printer): BedLoads {
+  const usable = usableBed(printer);
+  const { packed, bands } = shelfPack(plan, { x: usable.x, y: usable.y });
+  const loads: PackedPiece[][] = Array.from({ length: bands }, () => []);
+  for (const pp of packed) loads[pp.band]!.push(pp);
+  return { usable: { x: usable.x, y: usable.y }, bands, loads };
+}
+
+export type ConnectorVisibility = 'back' | 'edge' | 'hidden';
+
+/** §2.4 visibility table — where each connector shows on the sign:
+ *  'back' sticks out of the back face, 'edge' shows only at the seam
+ *  edge, 'hidden' leaves the back flat. ('none' cuts have no join.) */
+const CONNECTOR_VISIBILITY: Record<ConnectorId, ConnectorVisibility | null> = {
+  bridge: 'back',
+  dovetail: 'back',
+  tongue: 'edge',
+  plug: 'edge',
+  'flush-key': 'hidden',
+  dowel: 'hidden',
+  boss: 'hidden',
+  none: null,
+};
+
+export function connectorVisibility(
+  plan: SplitPlan,
+): Array<{ cutId: number; connector: ConnectorId; visibility: ConnectorVisibility }> {
+  const out: Array<{ cutId: number; connector: ConnectorId; visibility: ConnectorVisibility }> = [];
+  for (const cut of plan.cuts) {
+    const v = CONNECTOR_VISIBILITY[cut.connector];
+    if (v) out.push({ cutId: cut.id, connector: cut.connector, visibility: v });
+  }
+  return out;
 }

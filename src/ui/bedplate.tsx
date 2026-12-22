@@ -13,7 +13,7 @@ import { usableBed } from '../data/printers';
  * bands, so "it fits" is something you SEE, not something you trust.
  */
 
-interface PackedPiece {
+export interface PackedPiece {
   number: number;
   x: number;
   y: number;
@@ -23,7 +23,9 @@ interface PackedPiece {
   isFitTest: boolean;
 }
 
-function shelfPack(
+/** Exported (Wave 8 §0.6/§2.2) so the 3D bed scene packs pieces with
+ *  exactly the same algorithm as this flat plate — they never disagree. */
+export function shelfPack(
   plan: SplitPlan,
   usable: { x: number; y: number },
 ): { packed: PackedPiece[]; bands: number } {
