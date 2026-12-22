@@ -9,7 +9,9 @@ import { currentLayout, building, buildError } from '../state/derived';
 import { FONTS, fontDef } from '../text-layout/fonts';
 import { Card, BigButton, StepBar, DimensionPlate, StepperSheet, STEP_NAMES } from './components';
 import { Viewport3D } from '../viewport/Viewport3D';
-import { step, goToStep, backToLanding } from '../state/ui';
+import { step, goToStep, backToLanding, cutEditorOpen } from '../state/ui';
+import { StepSize } from './step-size';
+import { CutEditor } from './cut-editor';
 
 export function Wizard() {
   const s = step.value;
@@ -29,8 +31,14 @@ export function Wizard() {
         ))}
       </div>
 
-      {s === 1 && <StepWords />}
-      {s === 2 && <StepSize />}
+      {cutEditorOpen.value && s === 2 ? (
+        <CutEditor />
+      ) : (
+        <>
+          {s === 1 && <StepWords />}
+          {s === 2 && <StepSize />}
+        </>
+      )}
       {s === 3 && <StepLight />}
       {s === 4 && <StepPlace />}
       {s === 5 && <StepLook />}
@@ -194,28 +202,6 @@ function Placeholder(props: {
       </ul>
       {props.children}
     </Card>
-  );
-}
-
-function StepSize() {
-  const p = project.value;
-  const layout = currentLayout.value;
-  return (
-    <Placeholder
-      question="How big, and what's your printer?"
-      lede={
-        layout
-          ? `Right now your sign is ${Math.round(layout.widthMm)} × ${Math.round(layout.heightMm)} mm, letters ${p.letterHeightMm} mm tall.`
-          : 'Your sign size so far.'
-      }
-      phase="Phase 2"
-      phaseTitle="printer bed plate + split plan"
-      bullets={[
-        'Pick your printer once — we remember it (Voron, VzBot, Bambu, Prusa and more).',
-        'Your sign is drawn sitting on your printer’s bed plate, dimensions and all.',
-        'Too big for the bed? The split plan appears here — numbered pieces, connectors drawn in, never an export surprise.',
-      ]}
-    />
   );
 }
 

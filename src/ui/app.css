@@ -661,3 +661,31 @@ textarea {
     max-width: 960px;
   }
 }
+
+/* ---------- Step 2: size cards, printer cards, pieces (Phase 2) ---------- */
+.size-grid, .printer-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.size-grid { grid-template-columns:repeat(3,1fr); }
+@media (max-width:520px){ .size-grid{grid-template-columns:1fr 1fr 1fr;} .printer-grid{grid-template-columns:1fr 1fr;} }
+.size-card, .printer-card { min-height:64px; border:2px solid var(--hairline); background:var(--surface); border-radius:var(--radius-small); padding:12px; text-align:left; display:flex; flex-direction:column; gap:2px; color:var(--ink); }
+.size-card[aria-pressed='true'], .printer-card[aria-pressed='true'] { border-color:var(--blue); background:var(--blue-wash); }
+.size-name, .p-name { font-family:var(--font-display); font-weight:600; font-size:17px; }
+.size-mm, .p-bed { font-family:var(--font-mono); font-size:12px; color:var(--blue-dark); }
+.size-sub, .p-maker { font-size:12.5px; color:var(--muted); font-weight:700; }
+.p-badge { margin-top:6px; align-self:flex-start; background:var(--coral-wash); color:var(--coral-dark); border-radius:999px; padding:3px 10px; font-size:12px; font-weight:800; }
+.p-badge.whole { background:var(--mint-wash); color:#0d7a5f; }
+.flush-toggle { display:flex; gap:10px; align-items:flex-start; margin-top:14px; font-weight:700; font-size:14.5px; min-height:48px; }
+.flush-toggle input { width:26px; height:26px; flex:none; margin-top:2px; }
+.cut-list { margin:0 0 14px; padding-left:18px; font-size:14.5px; font-weight:600; }
+.cut-list li { margin-bottom:6px; }
+.piece-list { list-style:none; margin:0; padding:0; }
+.piece-list li { display:flex; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--hairline); }
+.piece-list li:last-child { border-bottom:none; }
+.piece-list li.fit-test { background:var(--blue-wash); border-radius:12px; padding:10px; }
+.piece-num { width:40px; height:40px; flex:none; border-radius:50%; background:var(--blue); color:#fff; display:grid; place-items:center; font-family:var(--font-mono); font-weight:700; }
+.piece-list li.fit-test .piece-num { background:var(--sun); color:var(--ink); }
+.piece-body small { display:block; color:var(--muted); font-weight:700; }
+.verdict.warning { color:var(--plate-amber); }
+.verdict.error { color:#ff9a8a; }
+.cut-editor { position:relative; z-index:5; }
+.cut-sheet { position:sticky; bottom:calc(var(--stepbar-h) + 12px); background:var(--surface); border:1px solid var(--hairline); border-radius:var(--radius); box-shadow:var(--shadow); padding:18px; margin:0 0 16px; }
+.cut-sheet h3 { margin:0 0 4px; font-family:var(--font-display); }
