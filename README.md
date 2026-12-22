@@ -392,3 +392,59 @@ plates are gone from the wizard:
   cold-reload OK. Initial bundle 116.4 KB gzip JS + 3.9 KB CSS
   (Three stays in its lazy chunk; Scene3D adds a 3.7 KB gzip chunk).
   Shots: `../shots/wave7-*.png`.
+
+## Wave 8A — The payoff stage (2026-12-22)
+
+First phase of `docs/WAVE8-INTERACTIVE-PREVIEWS.md` (§0 plumbing →
+§6.1 → §5.2 → §5.1), local commits on `opensign3d-v2` only:
+
+- **Stage intents** (`src/state/preview.ts`, signals only, no Three):
+  `stageView` / `stageFocus` / `stageNight` / `stageContext` /
+  `assemblyT` / `reducedMotion`. Scene3D honours the §0.2 contract —
+  focus, timeline and night-emissive changes on the parts stage are
+  material + visibility writes on the meshes already on stage (same
+  `buildKey`), never a rebuild; view presets move the camera only;
+  the debug hook `window.__os3dStage` now also reports
+  `{view, focusKind, visiblePartCount, cameraTarget}`; the render
+  loop pauses while the stage is offscreen or the tab is hidden; the
+  wizard resets focus on every step change.
+- **Parts stage** (Steps 5–6): `currentParts` in assembled positions
+  (glyph-local mesh + `glyphMin` offset; `preRotZ` never applied),
+  per-role colours (project colours; gasket TPU amber, connectors
+  coral), built by the pure `buildPartsScene` helper in scene-data.ts.
+- **Step 6 "Watch it come together"**: parts appear in real print
+  order (`timelineVisibility`), newest part drops in from +18mm over
+  300ms (instant under reduced-motion), 52px play/pause + native
+  range slider (≥48px hit area), one part per 450ms capped at 12s,
+  no loop, no autoplay under reduced-motion; print-order rows are
+  buttons that scrub the timeline; the stage renders even when the
+  kit is gate-blocked, captioned with the blocking reason.
+- **Step 5 inspection**: piece rows are ≥48px buttons driving
+  `stageFocus` (piece isolated at full opacity, rest at 0.15, camera
+  frames the piece; problem pieces carry a coral tint even
+  unfocused; "Joints & connectors" row focuses connector parts);
+  focused caption reuses the row's own data.
+- **Step 5 night + finishes**: Day / "Lit at night" chips; the
+  `nightGlow` plan per lighting mode drives per-role emissives, plus
+  a sign-space glow CanvasTexture (≤512², regenerated only when
+  `currentLed` changes) with hot-spots at the real LED pitch and the
+  verdict's strength (even 0 / scallop 0.35 / dots 0.85) under the
+  mandatory Preview caption; `finishFor` (PLA Satin 0.55 / PETG
+  Glossy 0.30 / ASA Matte 0.72 — hard-coded in scene-data until 8B's
+  `Material.finish` field) sets stage roughness (face +0.05) and the
+  key-light boost.
+- Verification: vitest 133/133 (117 + 16 new: timelineVisibility,
+  focusParts/connectors, nightGlow all six modes, verdict→strength
+  table, finishFor); `scripts/wave8a-check.mjs` — Playwright zero page
+  errors at 390×844 and 820×1180 across landing + all 6 steps,
+  including the §0.2 focus-contract poll (`building` never flipped
+  during a Step 5 row tap) and visiblePartCount timeline assertions;
+  Wave 7 check re-run clean; touch audit clean; offline OK. Initial
+  bundle 116.4 → 120.0 KB gzip JS (+3.6, budget ≤125), CSS 4.1 KB.
+  Shots: `wave8a-step5-{day,night,piece1}-phone.png`,
+  `wave8a-step6-build-{first,half,full}-phone.png`,
+  `wave8a-step6-build-half-tablet.png` in `../shots/`.
+- Bug found by screenshot review: three.js only honours a runtime
+  `transparent` toggle with `material.needsUpdate` — the first
+  focus-tap build ghosted nothing until that was set in the in-place
+  update path.
