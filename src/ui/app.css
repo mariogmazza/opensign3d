@@ -268,16 +268,13 @@ input:focus-visible,
   margin-bottom: 2px;
 }
 
-/* ---------- Dimension plate (Blueprint Atelier, set into a B card) --- */
+/* ---------- Friendly plate (Wave 7: soft light look, no blueprint) --- */
 .plate {
-  background:
-    linear-gradient(var(--plate-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--plate-grid) 1px, transparent 1px),
-    linear-gradient(150deg, var(--plate) 0%, var(--plate-deep) 100%);
-  background-size: 22px 22px, 22px 22px, 100% 100%;
+  background: linear-gradient(160deg, #ffffff 0%, #eef5ff 100%);
+  border: 1px solid var(--hairline);
   border-radius: var(--radius-small);
   padding: 14px 14px 10px;
-  color: var(--plate-line);
+  color: var(--ink);
 }
 
 .plate .plate-head {
@@ -285,11 +282,10 @@ input:focus-visible,
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
-  color: var(--plate-soft);
-  text-transform: uppercase;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--muted);
   margin-bottom: 6px;
 }
 
@@ -319,21 +315,22 @@ input:focus-visible,
 }
 
 .dim-tap:focus-visible {
-  outline: 3px solid var(--plate-check);
+  outline: 3px solid var(--blue);
   outline-offset: 1px;
   border-radius: 6px;
 }
 
 .plate-note {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  color: var(--plate-soft);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
   margin: 8px 2px 2px;
 }
 
 .plate-note b {
-  color: var(--plate-check);
-  font-weight: 600;
+  color: #0d7a5f;
+  font-weight: 800;
 }
 
 /* ---------- Step bar (thumb reach, always) ---------- */
@@ -720,8 +717,8 @@ input:focus-visible,
 .piece-num { width:40px; height:40px; flex:none; border-radius:50%; background:var(--blue); color:#fff; display:grid; place-items:center; font-family:var(--font-mono); font-weight:700; }
 .piece-list li.fit-test .piece-num { background:var(--sun); color:var(--ink); }
 .piece-body small { display:block; color:var(--muted); font-weight:700; }
-.verdict.warning { color:var(--plate-amber); }
-.verdict.error { color:#ff9a8a; }
+.verdict.warning { color:#B97E00; }
+.verdict.error { color:#D43A2A; }
 .cut-editor { position:relative; z-index:5; }
 .cut-sheet { position:sticky; bottom:calc(var(--stepbar-h) + 12px); background:var(--surface); border:1px solid var(--hairline); border-radius:var(--radius); box-shadow:var(--shadow); padding:18px; margin:0 0 16px; }
 .cut-sheet h3 { margin:0 0 4px; font-family:var(--font-display); }
@@ -744,3 +741,78 @@ input:focus-visible,
 .check-row.error { background:var(--coral-wash); color:var(--coral-dark); }
 .fix-btn { margin-top:10px; margin-right:8px; min-height:48px; padding:10px 16px; border-radius:999px; border:2px solid var(--blue); background:var(--surface); color:var(--blue-dark); font-weight:800; font-size:14.5px; }
 .bed-toggle { width:100%; min-height:52px; margin-top:10px; border-radius:999px; border:2px solid var(--blue); background:var(--surface); color:var(--blue-dark); font-family:var(--font-display); font-weight:600; font-size:16px; }
+
+/* ---------- Wave 7: friendly 3D stages + samples ---------- */
+.scene-box {
+  position: relative;
+  border-radius: var(--radius-small);
+  background: linear-gradient(170deg, #fdfdff, var(--blue-wash));
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  touch-action: none;
+}
+.scene-box.night {
+  background: linear-gradient(170deg, #16283d, #081426);
+}
+.scene-box canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.scene-placeholder {
+  display: grid;
+  place-items: center;
+  touch-action: auto;
+}
+.scene-building {
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 15px;
+  margin: 0;
+  padding: 0 16px;
+  text-align: center;
+}
+.scene-legend {
+  margin-top: 10px;
+}
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  border-radius: 999px;
+  background: var(--blue-wash);
+  color: var(--blue-dark);
+  font-weight: 800;
+  font-size: 13px;
+  padding: 6px 12px;
+}
+.depth-chip {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  border-radius: 999px;
+  border: 2px solid var(--sun);
+  background: #fff8e6;
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 15px;
+  padding: 10px 16px;
+}
+.scene-note {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 14.5px;
+  margin: 12px 0 0;
+}
+.scene-note b { color: #0d7a5f; }
+/* Animated minis in the Step 3 cards (SVG only — never WebGL). */
+.mode-glyph .glow-anim { animation: glowPulse 2.8s ease-in-out infinite; }
+@keyframes glowPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.prod-mini { display: block; margin-top: 6px; }
+.prod-mini .dot-anim { animation: glowPulse 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .mode-glyph .glow-anim, .prod-mini .dot-anim { animation: none; }
+}
