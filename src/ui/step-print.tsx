@@ -1,6 +1,10 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { project } from '../state/project';
 import { currentAssessment, currentParts, currentPermit, building } from '../state/derived';
+import { assemblyT, reducedMotion } from '../state/preview';
+import { buildPartsScene, finishFor, timelineVisibility } from '../viewport/scene-data';
+import type { SceneSpec } from '../viewport/Scene3D';
+import { SceneLazy } from './scene-lazy';
 import { totalGrams } from '../kernel/part-set';
 import { material } from '../data/materials';
 import { buildKitZip, build3mf, buildStlZip, buildDxf, buildFacesSvg } from '../export/exporters';
@@ -54,8 +58,135 @@ export function StepPrint() {
   const ordered = parts ? [...parts].sort((a, b) => a.printOrder - b.printOrder) : [];
   const pieceCount = new Set(ordered.map((pt) => pt.pieceNumber).filter((n) => n !== null)).size;
 
+  /* ---- §6.1 build-order step-through ---- */
+  const N = ordered.length;
+  const k = Math.max(0, Math.min(N, Math.round(assemblyT.value * N)));
+  const [playing, setPlaying] = useState(false);
+  const [dropT, setDropT] = useState(1);
+  const partsRef = useRef<typeof parts>(null);
+  // Any parts rebuild resets the timeline to fully assembled + paused.
+  useEffect(() => {
+    if (partsRef.current !== parts) {
+      partsRef.current = parts;
+      assemblyT.value = 1;
+      setPlaying(false);
+    }
+  }, [parts]);
+  // Playback: one part per 450ms, whole run capped at 12s, no loop.
+  useEffect(() => {
+    if (!playing || N === 0) return;
+    const interval = Math.min(450, 12000 / N);
+    const id = setInterval(() => {
+      const cur = Math.round(assemblyT.value * N);
+      if (cur >= N) {
+        setPlaying(false);
+        return;
+      }
+      assemblyT.value = (cur + 1) / N;
+      if (cur + 1 >= N) setPlaying(false);
+    }, interval);
+    return () => clearInterval(id);
+  }, [playing, N]);
+  // Newest part drops in (+18mm Z, fade, 300ms) — instant if reduced motion.
+  useEffect(() => {
+    if (reducedMotion || k === 0) {
+      setDropT(1);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const p2 = Math.min(1, (t - t0) / 300);
+      setDropT(p2);
+      if (p2 < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [k]);
+
+  const finish = finishFor(p.material);
+  const partsScene =
+    parts && !building.value
+      ? buildPartsScene(ordered, {
+          colors: p.colors,
+          finish,
+          focus: { kind: 'none' },
+          visibleOrders: timelineVisibility(ordered, N ? k / N : 1),
+          newestOrder: k > 0 ? k : null,
+          dropT,
+        })
+      : null;
+  const buildSpec: SceneSpec | null = partsScene
+    ? {
+        key: `build-${partsScene.buildKey}-k${k}-d${Math.round(dropT * 24)}`,
+        glyphs: 'all',
+        view: 'three-quarter',
+        parts: partsScene,
+        keyLightScale: finish.lightBoost,
+      }
+    : null;
+  const newest = ordered.find((pt) => pt.printOrder === k);
+  const buildLabel =
+    N === 0
+      ? 'Building your pieces…'
+      : k >= N
+        ? `Ready to print — ${N} parts, about ${Math.round(totalGrams(ordered))} g`
+        : k === 0
+          ? `Part 0 of ${N} — press play and watch it come together`
+          : `Part ${k} of ${N} — ${newest?.name ?? ''}`;
+  const scrubTo = (v: number) => {
+    setPlaying(false);
+    assemblyT.value = N ? v / N : 1;
+  };
+
   return (
     <>
+      <Card>
+        <h2 class="question" style={{ fontSize: 22 }}>
+          Watch it come together
+        </h2>
+        <p class="lede">
+          Your sign, assembling itself in print order — every part lands in its finished
+          place.
+        </p>
+        <span class="honesty-chip">Exact — your real shapes</span>
+        <div style={{ marginTop: 10 }}>
+          <SceneLazy
+            spec={buildSpec}
+            label="Your sign assembling itself in print order"
+            legend={['Parts appear in print order, in their finished places — piece 1 is your fit test.']}
+          />
+        </div>
+        {blocked && <p class="scene-note">Downloads are locked — {blockedReason}</p>}
+        <div class="build-controls">
+          <button
+            type="button"
+            class="play-btn"
+            aria-label={playing ? 'Pause the build' : 'Play the build'}
+            onClick={() => {
+              if (!playing && k >= N) assemblyT.value = 0;
+              setPlaying(!playing);
+            }}
+          >
+            {playing ? '❚❚' : '▶'}
+          </button>
+          <div class="build-slider">
+            <input
+              type="range"
+              min={0}
+              max={N}
+              step={1}
+              value={k}
+              aria-label="Build progress — which part are we on"
+              onInput={(e) => scrubTo(Number((e.target as HTMLInputElement).value))}
+            />
+          </div>
+        </div>
+        <p class="build-label" aria-live="polite">
+          {buildLabel}
+        </p>
+      </Card>
+
       <Card>
         <h2 class="question">Print & build</h2>
         <p class="lede">
@@ -69,11 +200,18 @@ export function StepPrint() {
           <ul class="num-list piece-list">
             {ordered.map((pt) => (
               <li key={pt.id}>
-                <b>
-                  {pt.printOrder}. {pt.name}
-                </b>{' '}
-                — {pt.sizeMm.map((v) => Math.round(v)).join(' × ')} mm · {pt.grams.toFixed(0)} g
-                {pt.pieceNumber === 1 && pt.printOrder <= 3 ? ' · fit test first' : ''}
+                <button
+                  type="button"
+                  class="piece-rowbtn"
+                  aria-label={`Show the build up to part ${pt.printOrder}: ${pt.name}`}
+                  onClick={() => scrubTo(pt.printOrder)}
+                >
+                  <b>
+                    {pt.printOrder}. {pt.name}
+                  </b>{' '}
+                  — {pt.sizeMm.map((v) => Math.round(v)).join(' × ')} mm · {pt.grams.toFixed(0)} g
+                  {pt.pieceNumber === 1 && pt.printOrder <= 3 ? ' · fit test first' : ''}
+                </button>
               </li>
             ))}
           </ul>
