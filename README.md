@@ -448,3 +448,89 @@ First phase of `docs/WAVE8-INTERACTIVE-PREVIEWS.md` (§0 plumbing →
   `transparent` toggle with `material.needsUpdate` — the first
   focus-tap build ghosted nothing until that was set in the in-place
   update path.
+
+## Wave 8B — Context is king (2026-12-22)
+
+Second phase of `docs/WAVE8-INTERACTIVE-PREVIEWS.md` (§2 Step 2
+context scenes + §1.2 Step 1 depth), local commits on
+`opensign3d-v2` only (65e2a0b, fdbcf38, 8ab1572, 8148b28, bab9c74):
+
+- **Step 2 context chip row** (≥48px, single-select): "Just the sign
+  · On a wall · On the bed · The back" steers the step's ONE shared
+  stage via `stageView`. The Wave 7 split view (amber cut planes) is
+  the default "Just the sign" content; the flat BedPlate stays behind
+  its disclosure toggle.
+- **§2.1 Wall scene**: pure `wallScene(layout)` (door 826×2040,
+  person 1700 tall / 460 shoulder, sign centre mounted at 1500mm —
+  the only hard-coded dimensions in the wave, stated on the caption).
+  Wall plane (warm off-white) + floor strip + flat door slab with
+  handle dot + grey person silhouette at true heights; cut planes
+  off; orbit clamped (azimuth ±50°, polar 60–110°). Size cards and
+  the stepper switch the stage to wall; the caption is a Preview
+  chip: "Preview — for scale: door 2,040 mm, person 1,700 mm. Your
+  sign is {W} × {H} mm" with W/H from the real layout.
+- **§2.2 Bed scene + printer minis**: `shelfPack` exported from
+  bedplate.tsx (never duplicated); `bedLoads(plan, printer)` groups
+  its output by load; the step-size memo now keeps the FULL
+  `SplitPlan` per printer (`plansByPrinter`, presets + custom — no
+  new planner runs). The stage draws the full bed dashed, the usable
+  area solid with the margin band visible, and 6mm footprint slabs
+  in stage colours (fit-test piece gold ★), paged by a ≥48px
+  stepper "Bed load {b} of {B} — {printer}". Caption is the Exact
+  chip with the usable dims. Bed orbit is a locked-azimuth top view.
+  Each printer card gains a BedMini (SVG, true bed aspect, dots =
+  real piece count, cap 24 then "+N", selected accent-filled);
+  tapping a card selects it AND shows its bed.
+- **§2.4 Flush back view**: `connectorVisibility(plan)` implements
+  the spec table exactly (bridge/dovetail → back, tongue/plug →
+  edge, flush-key/dowel/boss → hidden). The back view draws the
+  connector KitParts at assembled positions (glyphMin offset, never
+  preRotZ; −4mm z presentation nudge so they sit ON the back face
+  instead of inside the whole-glyph solid) in coral over the whole
+  sign. "See the back of the sign" chip sits beside the flush
+  toggle (hidden when the sign fits whole); flipping the toggle in
+  back view pulses connector opacity 1→0.4→1 over 600ms (skipped
+  under reduced motion). Captions count only 'back'-class joins as
+  sticking out and word 'edge' joins honestly.
+- **§2.3 Material finishes**: `Material.finish` in
+  data/materials.ts is now the single source (PLA Satin 0.55 /
+  PETG Glossy 0.30 / ASA Matte 0.72); `finishFor` reads it (8A's
+  hard-coded copy removed). The Step 2 whole-glyph stage applies
+  roughness (face +0.05) + key-light boost, as the Step 5 parts
+  stage already did. FinishStrip minis (56×36 SVG "A": PLA soft
+  gradient, PETG hard diagonal band, ASA flat) + finish label appear
+  on the Step 2 material chips and the Step 4 material cards.
+- **§1.2 Step 1 depth**: the depth stepper switches `stageView` to
+  `side` (Viewport3D follows the preset — a plain camera jump, that
+  viewport has no tween support); "Back to the front view" restores
+  three-quarter. Live line "Depth {d} mm · room for the light to
+  spread {dMm} mm · {verdict}" (Step 3 wording) + a Type B
+  glow-evenness strip (dots at the real LED pitch scaled to strip
+  width, verdict blur/opacity from `spotStrengthForVerdict`),
+  captioned "Preview — glow prediction, checked properly in
+  Step 3"; hidden when lighting is off, side view still applies.
+- **Stage fix found by screenshot review**: orbit clamps are now
+  applied BEFORE framing — `frameOn`'s `controls.update()` was
+  clamping the new camera with the PREVIOUS spec's limits (the wall
+  azimuth clamp silently rotated the back and bed cameras).
+- Verification: vitest 143/143 (133 + 10 new: wallScene constants +
+  ratio, bedLoads vs shelfPack, plansByPrinter 12 presets + custom,
+  connectorVisibility incl. mixed plan, finishFor vs the table);
+  `scripts/wave8b-check.mjs` — Playwright zero page errors at
+  390×844 and 820×1180 across landing + all 6 steps, 21 assertions
+  (Shopfront wall caption = real layout width 1,644mm > door 826 in
+  Archivo Black — in the default font BAKERY at 250 is 793mm, under
+  the door; A1 mini bed caption "174 × 174", 25 loads at 250; Kobra
+  "Bed load 1 of 1" at Desk size — at 250 the real shelf pack needs
+  several loads even on the Kobra; ASA tap → stage shell roughness
+  0.72 via `__os3dStage`; flush flip changes the plan's connectors
+  bridge→flush-key and the back caption — note `planKeyFor` does
+  NOT include flushMount, so planKey itself does not change);
+  wave8a-check + wave7-check re-run clean; touch audit clean;
+  offline OK. Initial bundle 119.99 → 123.00 KB gzip JS (budget
+  ≤125), CSS 4.07 → 4.17 KB. Shots: `wave8b-step2-wall100-phone.png`,
+  `wave8b-step2-wall250-phone.png`, `wave8b-step2-bed-a1mini-phone.png`,
+  `wave8b-step2-bed-kobra-phone.png`, `wave8b-step2-materials-phone.png`,
+  `wave8b-step2-back-proud-phone.png`, `wave8b-step2-back-flush-phone.png`,
+  `wave8b-step1-depth24-phone.png`, `wave8b-step1-depth120-phone.png`,
+  `wave8b-step2-wall250-tablet.png` in `../shots/`.
