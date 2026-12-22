@@ -1,8 +1,15 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { project, updateProject } from '../state/project';
-import { currentAssessment, currentParts, building } from '../state/derived';
-import { stageFocus } from '../state/preview';
-import { buildPartsScene, connectorPartIds, finishFor } from '../viewport/scene-data';
+import { currentAssessment, currentLayout, currentLed, currentParts, building } from '../state/derived';
+import { stageFocus, stageNight } from '../state/preview';
+import {
+  buildPartsScene,
+  connectorPartIds,
+  finishFor,
+  makeGlowCanvas,
+  nightGlow,
+  spotStrengthForVerdict,
+} from '../viewport/scene-data';
 import { Card } from './components';
 import { SceneLazy } from './scene-lazy';
 import type { SceneSpec } from '../viewport/Scene3D';
@@ -83,6 +90,33 @@ export function StepLook() {
         ? ({ kind: 'connectors' } as const)
         : ({ kind: 'none' } as const);
   const finish = finishFor(p.material);
+  /* ---- §5.1 day / night ---- */
+  const led = currentLed.value;
+  const layout = currentLayout.value;
+  const night = stageNight.value && p.lightingMode !== 'none';
+  const glowPlan =
+    night && led ? nightGlow(p.lightingMode, p.colors, led.diffusion) : null;
+  // Hot-spot canvas: regenerated ONLY when currentLed changes (§5.1).
+  const glowCache = useRef<{ led: unknown; canvas: HTMLCanvasElement | null }>({
+    led: null,
+    canvas: null,
+  });
+  if (glowCache.current.led !== led) {
+    glowCache.current = {
+      led,
+      canvas:
+        led && layout
+          ? makeGlowCanvas(
+              layout.widthMm,
+              layout.heightMm,
+              led.diffusion.pMm,
+              // Strength is a pure function of the LED layout, so the
+              // cached canvas is right whenever night is toggled on.
+              spotStrengthForVerdict(led.diffusion.verdict),
+            )
+          : null,
+    };
+  }
   const partsScene =
     parts && !building.value
       ? buildPartsScene(parts, {
@@ -91,19 +125,29 @@ export function StepLook() {
           focus: sceneFocus,
           problemIds,
           faceLifted: lookLifted,
+          night: glowPlan,
+          glowCanvas: night ? glowCache.current.canvas : null,
         })
       : null;
   const lookSpec: SceneSpec | null = partsScene
     ? {
         key: `look-${partsScene.buildKey}-${focus.kind}-${
           focus.kind === 'piece' ? focus.pieceNumber : ''
-        }-${lookLifted}`,
+        }-${lookLifted}-${night}`,
         glyphs: 'all',
         view: 'three-quarter',
         parts: partsScene,
+        night,
         keyLightScale: finish.lightBoost,
       }
     : null;
+  const verdictWord = !led
+    ? ''
+    : led.diffusion.verdict === 'even'
+      ? 'Even glow'
+      : led.diffusion.verdict === 'scallop'
+        ? 'Slight ripple likely'
+        : 'Dots will show';
   const focusedPiece =
     focus.kind === 'piece' ? pieceNumbers.find((n) => n === focus.pieceNumber) : undefined;
 
@@ -118,7 +162,7 @@ export function StepLook() {
     <>
       <Card>
         <h2 class="question">Pick the colours</h2>
-        <p class="lede">Live — this is your sign in 3D, wearing these colours.</p>
+        <p class="lede">Live — watch the sign above as you tap.</p>
         <p class="try-label" style={{ marginTop: 0 }}>Front face</p>
         <div class="swatch-row">
           {FACE_SWATCHES.map((c) => (
@@ -149,6 +193,23 @@ export function StepLook() {
         </div>
         <div class="chip-row" style={{ marginTop: 16, alignItems: 'center' }}>
           <span class="honesty-chip">Exact — your real shapes</span>
+          <button
+            type="button"
+            class="chip"
+            aria-pressed={!night}
+            onClick={() => (stageNight.value = false)}
+          >
+            Day
+          </button>
+          <button
+            type="button"
+            class="chip"
+            aria-pressed={night}
+            disabled={p.lightingMode === 'none'}
+            onClick={() => (stageNight.value = true)}
+          >
+            Lit at night
+          </button>
           {focus.kind !== 'none' && (
             <button
               type="button"
@@ -163,9 +224,25 @@ export function StepLook() {
           <SceneLazy
             spec={lookSpec}
             label="Your sign in 3D in the colours you picked"
+            night={night}
             legend={lookLifted ? ['Faces lifted — see the hollow letters'] : ['Your sign, faces on']}
           />
         </div>
+        {p.lightingMode === 'none' && (
+          <p class="scene-note">No lights in this sign — nothing to light up.</p>
+        )}
+        {night && (
+          <>
+            <span class="honesty-chip preview">Preview — glow is a prediction</span>
+            <p class="scene-note">
+              Preview — glow predicted from the LED spacing rule ({verdictWord}). The real
+              strip will vary a little.
+            </p>
+            {p.colors.face === '#21303E' && (
+              <p class="scene-note">Dark faces glow dim — that's real, not a bug.</p>
+            )}
+          </>
+        )}
         {focus.kind === 'piece' && focusedPiece !== undefined && (
           <p class="scene-note">{pieceCaption(pieceInfo(focusedPiece as number))}</p>
         )}
