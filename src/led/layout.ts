@@ -58,7 +58,7 @@ export interface GlyphLedLayout {
   offcutMm: number;
   watts: number;
   moduleCount: number;
-  /** Narrowest stroke along the path (5th percentile of 2·d), mm. */
+  /** Narrowest sustained stroke along the path (25th pct of 2·d), mm. */
   narrowestStrokeMm: number;
   /** Clear inside width at that stroke: stroke − 2·wall, mm. */
   minClearWidthMm: number;
@@ -206,8 +206,11 @@ function thin(bitmap: Uint8Array, nx: number, ny: number): Uint8Array {
     changed = false;
     for (let pass = 0; pass < 2; pass++) {
       const remove: number[] = [];
-      for (let y = 1; y < ny - 1; y++) {
-        for (let x = 1; x < nx - 1; x++) {
+      // Full range, not 1..n-2: glyphs touch the grid border (their
+      // bbox IS the grid), and border cells must be allowed to erode —
+      // at() already reads out-of-range as background.
+      for (let y = 0; y < ny; y++) {
+        for (let x = 0; x < nx; x++) {
           if (!at(x, y)) continue;
           const p2 = at(x, y - 1);
           const p3 = at(x + 1, y - 1);
@@ -320,6 +323,48 @@ function layoutGlyph(
     return out;
   };
 
+  // Spur pruning: rasterised outlines leave short dead-end spurs on
+  // the skeleton (staircase noise, serif ticks). A spur shorter than
+  // ~6 mm ending at a branch is noise, not light path — remove it
+  // before measuring joints (it never carried strip).
+  const pruneCells = Math.max(3, Math.round(6 / step));
+  for (let round = 0; round < 8; round++) {
+    const endpoints = skelIdx.filter((i) => skeleton[i] && neighbours(i).length === 1);
+    let removedAny = false;
+    for (const ep of endpoints) {
+      if (!skeleton[ep]) continue;
+      const walked: number[] = [ep];
+      let prev = -1;
+      let cur = ep;
+      let hitBranch = false;
+      for (let k = 0; k < pruneCells; k++) {
+        const ns = neighbours(cur).filter((n) => n !== prev);
+        if (ns.length === 0) break;
+        if (neighbours(cur).length >= 3 && cur !== ep) {
+          hitBranch = true;
+          break;
+        }
+        prev = cur;
+        cur = ns[0]!;
+        walked.push(cur);
+        if (neighbours(cur).length >= 3) {
+          hitBranch = true;
+          break;
+        }
+      }
+      if (hitBranch) {
+        for (const idx of walked.slice(0, -1)) {
+          if (skeleton[idx]) {
+            skeleton[idx] = 0;
+            removedAny = true;
+          }
+        }
+      }
+    }
+    if (!removedAny) break;
+  }
+  const liveCells = skelIdx.filter((i) => skeleton[i]);
+
   // Components (counters get their own run, ENG §3.2.1) + lengths.
   const compOf = new Int32Array(skeleton.length).fill(-1);
   const compCells: number[][] = [];
@@ -380,14 +425,18 @@ function layoutGlyph(
     };
   });
 
-  // Stroke widths along the path: 2·d at skeleton cells.
-  const widths = skelIdx.map((i) => 2 * dist[i]!).sort((a, b) => a - b);
-  const p5 = widths[Math.min(widths.length - 1, Math.floor(widths.length * 0.05))] ?? 0;
+  // Stroke widths along the path: 2·d at skeleton cells. The reported
+  // "narrowest" is the 25th percentile — the narrowest SUSTAINED stroke.
+  // The raw minimum is a medial-axis artifact: the centreline dips
+  // toward concave corners, where the strip bends around the corner
+  // rather than passing through a narrower gap.
+  const widths = liveCells.map((i) => 2 * dist[i]!).sort((a, b) => a - b);
+  const p5 = widths[Math.min(widths.length - 1, Math.floor(widths.length * 0.25))] ?? 0;
   const maxWidth = widths[widths.length - 1] ?? 0;
 
   // Wire hole at the roomiest point (ENG §3.5 findWireHole equivalent).
-  let holeIdx = skelIdx[0]!;
-  for (const i of skelIdx) if (dist[i]! > dist[holeIdx]!) holeIdx = i;
+  let holeIdx = liveCells[0]!;
+  for (const i of liveCells) if (dist[i]! > dist[holeIdx]!) holeIdx = i;
   const holeDiameter = product.kind === 'neon' ? 5 : Math.max(5, product.cableMm + 1.5);
   const holeFits = 2 * dist[holeIdx]! >= holeDiameter + 2; // 1 mm wall margin a side
   const wireHole = holeFits
@@ -398,36 +447,61 @@ function layoutGlyph(
       }
     : null;
 
-  // Joints: branch points (degree ≥ 3) + sharp turns on degree-2 cells.
+  // Joints (ENG §3.2.3): branch points, plus turns too sharp for the
+  // strip's bend radius. Turns are measured over a ±8 mm baseline —
+  // adjacent-pixel directions are pure staircase noise. Counted on the
+  // pruned skeleton; candidates cluster within ~8 mm count once.
   let joints = 0;
-  const jointCells = new Set<number>();
-  for (const idx of skelIdx) {
-    const ns = neighbours(idx);
-    if (ns.length >= 3) {
-      joints += 1;
-      jointCells.add(idx);
-      continue;
+  const jointAt: number[] = [];
+  const tooClose = (idx: number) => {
+    const x = idx % nx;
+    const y = Math.floor(idx / nx);
+    return jointAt.some((j) => {
+      const jx = j % nx;
+      const jy = Math.floor(j / nx);
+      return Math.max(Math.abs(jx - x), Math.abs(jy - y)) * step < 8;
+    });
+  };
+  const walkDir = (from: number, first: number, maxCells: number): number => {
+    let prev = from;
+    let cur = first;
+    for (let k = 1; k < maxCells; k++) {
+      const ns = neighbours(cur).filter((n) => n !== prev);
+      if (ns.length !== 1) break;
+      prev = cur;
+      cur = ns[0]!;
     }
-    if (ns.length === 2 && product.minBendRadiusMm > 0) {
+    return cur;
+  };
+  if (product.minBendRadiusMm > 0) {
+    const look = Math.max(3, Math.round(8 / step));
+    for (const idx of liveCells) {
+      const ns = neighbours(idx);
+      if (ns.length >= 3) {
+        if (!tooClose(idx)) {
+          joints += 1;
+          jointAt.push(idx);
+        }
+        continue;
+      }
+      if (ns.length !== 2) continue;
+      const endA = walkDir(idx, ns[0]!, look);
+      const endB = walkDir(idx, ns[1]!, look);
       const x = idx % nx;
       const y = Math.floor(idx / nx);
-      const v = ns.map((n) => [(n % nx) - x, Math.floor(n / nx) - y] as const);
-      const dot = v[0]![0] * v[1]![0] + v[0]![1] * v[1]![1];
-      const mag = Math.hypot(v[0]![0], v[0]![1]) * Math.hypot(v[1]![0], v[1]![1]);
-      if (mag > 0 && dot / mag < 0.5) {
-        // Turn sharper than 60°: a fold/solder joint lives here.
-        let near = false;
-        for (let dy = -1; dy <= 1 && !near; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            const px = x + dx;
-            const py = y + dy;
-            if (px < 0 || py < 0 || px >= nx || py >= ny) continue;
-            if (jointCells.has(py * nx + px)) near = true;
-          }
-        }
-        if (!near) {
+      const ax = (endA % nx) - x;
+      const ay = Math.floor(endA / nx) - y;
+      const bx = (endB % nx) - x;
+      const by = Math.floor(endB / nx) - y;
+      const ma = Math.hypot(ax, ay);
+      const mb = Math.hypot(bx, by);
+      if (ma < 2 || mb < 2) continue;
+      const cos = (ax * bx + ay * by) / (ma * mb);
+      if (cos > -0.5) {
+        // Path direction reverses by more than 60° across the cell.
+        if (!tooClose(idx)) {
           joints += 1;
-          jointCells.add(idx);
+          jointAt.push(idx);
         }
       }
     }
@@ -459,9 +533,9 @@ function layoutGlyph(
       : (fittedLength / 1000) * (product.wattsPerM ?? 0);
 
   // Path points for the seam cost + previews (stride-capped).
-  const stride = Math.max(1, Math.floor(skelIdx.length / 3000));
+  const stride = Math.max(1, Math.floor(liveCells.length / 3000));
   const pathPoints: Point[] = [];
-  skelIdx.forEach((idx, i) => {
+  liveCells.forEach((idx, i) => {
     if (i % stride === 0) {
       pathPoints.push([glyph.minX + (idx % nx) * step, glyph.minY + Math.floor(idx / nx) * step]);
     }
