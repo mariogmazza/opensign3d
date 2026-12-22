@@ -76,7 +76,7 @@ function ModeGlyph(props: { mode: Mode; char: string }) {
 // The section draws the REAL shell the kernel builds (Phase 4): wall,
 // base and face thickness all come from the same constants the Manifold
 // parts are built with — the drawing cannot promise a different letter.
-import { FACE_T_MM } from '../kernel/build-parts';
+import { FACE_T_MM } from '../kernel/part-set';
 const FACE_T = FACE_T_MM;
 
 function SectionPlate(props: {

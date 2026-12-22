@@ -1,3 +1,4 @@
+import { useEffect } from 'preact/hooks';
 import { project, updateProject } from '../state/project';
 import { currentLayout, building } from '../state/derived';
 import { fontDef } from '../text-layout/fonts';
@@ -5,16 +6,46 @@ import { BigButton, Card, DimensionPlate } from './components';
 import { startWizard } from '../state/ui';
 
 /**
- * ui-landing (TECH-PLAN §2, module 13) — the landing is step 0, inside the
- * app. Bright Studio layout; the hero is the user's own word, glowing;
- * under it the same word as a Blueprint Atelier front-elevation plate.
+ * ui-landing (TECH-PLAN §2, module 13; Phase 8 full build per UX §5) —
+ * the landing is step 0, inside the app. Bright Studio layout; the hero
+ * is the user's own word, glowing; under it the same word as a Blueprint
+ * Atelier front-elevation plate. No WebGL up here: the hero glow is
+ * CSS/SVG from the real font pipeline, so the first screen is fast and
+ * safe on any phone. Hand-off is a deep link: ?words=… (or #words=…)
+ * lands here with the words already in the hero, and Start carries the
+ * same project straight into Step 1 — the landing IS step 0.
  */
 const SAMPLES = ['OPEN', 'CAFE', 'BAKERY', 'PIZZA'];
+
+const HOW_IT_WORKS: Array<[string, string]> = [
+  ['Words', 'Type your words, pick a lettering style.'],
+  ['Size', 'Set the height and your printer — too big is fine, we split it.'],
+  ['Light', 'Choose how it glows; the strip is fitted inside your letters on screen.'],
+  ['Place', 'Indoors or out, and where the power comes from.'],
+  ['Look', 'Colours, then a guided inspection of every piece.'],
+  ['Print', 'One kit download: pieces, assembly map and build cards in order.'],
+];
 
 export function Landing() {
   const p = project.value;
   const def = fontDef(p.fontId);
   const layout = currentLayout.value;
+
+  // Deep-link hand-off (UX §5): words in the URL become the hero words.
+  useEffect(() => {
+    try {
+      const fromQuery = new URLSearchParams(window.location.search).get('words');
+      const fromHash = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('words');
+      const words = (fromQuery ?? fromHash)?.slice(0, 24);
+      if (words && words !== project.value.text) updateProject({ text: words });
+    } catch {
+      /* a malformed link never blocks the front door */
+    }
+  }, []);
+
+  // A design in progress (created earlier, edited since) earns a quiet
+  // resume chip — autosave means it is exactly where they left it.
+  const hasDraft = p.updatedAt > p.createdAt && p.text.trim().length > 0;
 
   return (
     <>
@@ -64,9 +95,36 @@ export function Landing() {
         </div>
 
         <BigButton onClick={startWizard}>Start my sign →</BigButton>
+        {hasDraft && (
+          <button
+            type="button"
+            class="chip"
+            style={{ width: '100%', marginTop: 10 }}
+            onClick={startWizard}
+          >
+            Continue your last sign — “{p.text.trim()}” (autosaved on this device)
+          </button>
+        )}
         <p style={{ textAlign: 'center', color: 'var(--muted)', fontWeight: 700, fontSize: 13.5, margin: '12px 0 0' }}>
           Free to design · No account · Works on your phone
         </p>
+      </Card>
+
+      <Card>
+        <h2 class="question" style={{ fontSize: 22 }}>
+          How it works
+        </h2>
+        <p class="lede">Six steps, five real decisions. Everything else is checked for you.</p>
+        <ol class="num-list">
+          {HOW_IT_WORKS.map(([name, line], i) => (
+            <li key={name}>
+              <b>
+                {i + 1}. {name}
+              </b>{' '}
+              — {line}
+            </li>
+          ))}
+        </ol>
       </Card>
 
       <Card>
@@ -95,6 +153,41 @@ export function Landing() {
             )
           }
         />
+      </Card>
+
+      <Card>
+        <h2 class="question" style={{ fontSize: 22 }}>
+          What we check — and what we can't promise
+        </h2>
+        <p class="lede">
+          No sign leaves this app on a hope. Before any download unlocks, the design has
+          passed the same checks a careful maker would run by hand:
+        </p>
+        <ul class="num-list">
+          <li>
+            <b>Every piece fits your printer</b> — or the sign is split into numbered pieces
+            with real connectors, and piece 1 is a fit-test piece.
+          </li>
+          <li>
+            <b>The light is fitted, not guessed</b> — the LED strip is laid out inside your
+            actual letters, the power supply is sized with headroom, and the wiring plan
+            keeps the voltage drop in bounds.
+          </li>
+          <li>
+            <b>Nothing prints in the air</b> — pieces are shaped to print without supports,
+            or the export stays locked and the fix is a button.
+          </li>
+          <li>
+            <b>Outdoor signs are designed for weather</b> — drains at the low points, a
+            cable gland, a face gasket and sealed seams are built into the shapes. That is
+            a design intent, not a certified IP rating: no lab has tested your printed
+            sign, and printed plastic is only as waterproof as the print itself.
+          </li>
+          <li>
+            <b>Your design stays yours</b> — everything runs on your phone or tablet, works
+            fully offline, and there is no account and no upload.
+          </li>
+        </ul>
       </Card>
     </>
   );

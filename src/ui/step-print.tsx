@@ -171,6 +171,18 @@ export function StepPrint() {
                 beads (never acetoxy near electronics)
               </li>
             )}
+            {(() => {
+              const bossSeams = permit.kernel.connectorOutcomes.filter(
+                (o) => o.connector === 'boss' && o.applied,
+              ).length;
+              return bossSeams > 0 ? (
+                <li>
+                  <b>M3 heat-set inserts + M3 × 12 socket screws</b> — {bossSeams} pair
+                  {bossSeams > 1 ? 's' : ''} · one pair per screw-boss seam (the reversible
+                  joints on your assembly map)
+                </li>
+              ) : null;
+            })()}
           </ul>
         </Card>
       )}

@@ -76,7 +76,8 @@ export function CutEditor() {
     );
     const cuts: ManualCut[] = [...p.manualCuts];
     if (d.kind === 'manual' && d.manualIndex !== undefined) {
-      cuts[d.manualIndex] = { glyphIndex: gi, axis: d.axis, atMm: clamped };
+      // Keep any connector override pinned to this cut (Phase 8).
+      cuts[d.manualIndex] = { ...cuts[d.manualIndex]!, glyphIndex: gi, axis: d.axis, atMm: clamped };
     } else {
       cuts.push({ glyphIndex: gi, axis: d.axis, atMm: clamped });
     }
@@ -135,7 +136,7 @@ export function CutEditor() {
     );
     const cuts: ManualCut[] = [...p.manualCuts];
     if (sel.kind === 'manual' && sel.manualIndex !== undefined) {
-      cuts[sel.manualIndex] = { glyphIndex: gi, axis: sel.axis, atMm: at };
+      cuts[sel.manualIndex] = { ...cuts[sel.manualIndex]!, glyphIndex: gi, axis: sel.axis, atMm: at };
     } else {
       cuts.push({ glyphIndex: gi, axis: sel.axis, atMm: at });
       setSelected({ ...sel, kind: 'manual', manualIndex: cuts.length - 1 });
@@ -322,6 +323,77 @@ export function CutEditor() {
               +
             </button>
           </div>
+          {(() => {
+            const planCut = glyphCuts.find(
+              (c) => c.axis === sel.axis && Math.abs(c.atMm - sel.atAbs) < 0.6,
+            );
+            const override =
+              sel.kind === 'manual' && sel.manualIndex !== undefined
+                ? p.manualCuts[sel.manualIndex]?.connector
+                : undefined;
+            const choice = override ?? 'auto';
+            const setConnector = (next: string) => {
+              if (selLocal === null) return;
+              const entry: ManualCut = {
+                glyphIndex: gi,
+                axis: sel.axis,
+                atMm: selLocal,
+                ...(next !== 'auto'
+                  ? { connector: next as ManualCut['connector'] }
+                  : {}),
+              };
+              const cuts: ManualCut[] = [...p.manualCuts];
+              if (sel.kind === 'manual' && sel.manualIndex !== undefined) {
+                cuts[sel.manualIndex] = entry;
+              } else {
+                cuts.push(entry);
+                setSelected({ ...sel, kind: 'manual', manualIndex: cuts.length - 1 });
+              }
+              updateProject({ manualCuts: cuts });
+            };
+            const options: Array<{ id: string; label: string }> = [
+              {
+                id: 'auto',
+                label: planCut
+                  ? `Auto — planner picked ${CONNECTORS[planCut.connector].name}`
+                  : 'Auto — planner picks',
+              },
+              ...(
+                [
+                  'bridge',
+                  'flush-key',
+                  'dowel',
+                  'plug',
+                  'tongue',
+                  'dovetail',
+                  'boss',
+                  'none',
+                ] as const
+              ).map((id) => ({ id, label: CONNECTORS[id].name })),
+            ];
+            return (
+              <>
+                <p class="sheet-sub" style={{ marginTop: 14 }}>
+                  Connector for this seam. Dovetail and the screw bosses only exist here —
+                  the planner never picks them blind. If a connector can't be verified on
+                  your letter, the kit says so and glues the seam instead.
+                </p>
+                <div class="chip-row" style={{ marginBottom: 12 }} role="group" aria-label="Connector for this seam">
+                  {options.map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      class="chip"
+                      aria-pressed={choice === o.id}
+                      onClick={() => setConnector(o.id)}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            );
+          })()}
           {sel.kind === 'manual' && sel.manualIndex !== undefined && (
             <button
               type="button"

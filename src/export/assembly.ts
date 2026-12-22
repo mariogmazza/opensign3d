@@ -133,12 +133,26 @@ export function buildAssemblyData(permit: ExportPermit): AssemblyData {
       steps:
         connectorId === 'none'
           ? ['Dry-fit the two halves', `Glue with ${mat.seamAdhesive.toLowerCase()}`, 'Cure flat on the back plate']
-          : [
-              'Dry-fit the two halves',
-              `Fit the ${spec.name.toLowerCase()} (${spec.dims})`,
-              `Glue with ${mat.seamAdhesive.toLowerCase()}`,
-              'Cure flat on the back plate',
-            ],
+          : connectorId === 'boss'
+            ? [
+                'Dry-fit the two halves — the boss posts should meet face to face',
+                'Press the M3 heat-set inserts into the boss pockets with a soldering iron, straight and slow',
+                'Bolt the posts together with M3 × 12 screws — hand-tight only, ≤ 0.4 N·m in printed bosses',
+                'This joint stays reversible: unbolt it to service the letter',
+              ]
+            : connectorId === 'dovetail'
+              ? [
+                  'Dry-fit the two halves — the rails on the back must line up into one keyway',
+                  'Slide the dovetail key in from the letter edge until it crosses the seam (chamfered end first)',
+                  `Glue with ${mat.seamAdhesive.toLowerCase()} if the joint should be permanent`,
+                  'Cure flat on the back plate',
+                ]
+              : [
+                  'Dry-fit the two halves',
+                  `Fit the ${spec.name.toLowerCase()} (${spec.dims})`,
+                  `Glue with ${mat.seamAdhesive.toLowerCase()}`,
+                  'Cure flat on the back plate',
+                ],
     };
   });
 

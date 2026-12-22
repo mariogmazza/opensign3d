@@ -1,9 +1,8 @@
-import { buildExtrusion, type BuiltMesh } from './build-solid';
-import {
-  buildChannelParts,
-  type ChannelParams,
-  type GlyphPartsInput,
-  type PartsBuildResult,
+import type { BuiltMesh } from './build-solid';
+import type {
+  ChannelParams,
+  GlyphPartsInput,
+  PartsBuildResult,
 } from './build-parts';
 import type { WorkerRequest, WorkerResponse } from './geometry-worker';
 import type { Ring } from '../text-layout/layout';
@@ -100,6 +99,10 @@ export async function buildSignSolid(rings: Ring[], depthMm: number): Promise<Bu
       workerBroken = true;
     }
   }
+  // Lazy: the main-thread fallback pulls the Manifold glue in as a
+  // separate chunk, only on the rare path where the worker failed —
+  // the initial bundle never carries it (Phase 9 bundle diet).
+  const { buildExtrusion } = await import('./build-solid');
   return buildExtrusion(rings, depthMm);
 }
 
@@ -120,6 +123,7 @@ export async function buildSignParts(
       workerBroken = true;
     }
   }
+  const { buildChannelParts } = await import('./build-parts');
   return buildChannelParts(glyphs, params);
 }
 

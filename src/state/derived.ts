@@ -4,12 +4,11 @@ import { loadFont } from '../text-layout/fonts';
 import { layoutText, type TextLayoutResult } from '../text-layout/layout';
 import { buildSignParts } from '../kernel/geometry-client';
 import type { BuiltMesh } from '../kernel/build-solid';
-import {
-  FACE_T_MM,
-  type GlyphPartsInput,
-  type PartsBuildResult,
+import type {
+  GlyphPartsInput,
+  PartsBuildResult,
 } from '../kernel/build-parts';
-import { assemblePartSet, type GlyphPieceMap, type KitPart } from '../kernel/part-set';
+import { assemblePartSet, FACE_T_MM, type GlyphPieceMap, type KitPart } from '../kernel/part-set';
 import { resolvePrinter, usableBed } from '../data/printers';
 import { planKeyFor, planSplits, type SplitPlan } from '../splitting/planner';
 import { material } from '../data/materials';

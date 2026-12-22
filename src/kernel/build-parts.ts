@@ -25,7 +25,7 @@ import { initKernel, type BuiltMesh } from './build-solid';
  * material witness fails is OMITTED and reported (PR-10), never faked.
  */
 
-export const FACE_T_MM = 2;
+export { FACE_T_MM } from './part-set';
 
 export interface ChannelParams {
   depthMm: number;

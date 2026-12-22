@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import {
   project,
   updateProject,
@@ -8,7 +8,6 @@ import {
 import { currentLayout, building, buildError } from '../state/derived';
 import { FONTS, fontDef } from '../text-layout/fonts';
 import { Card, StepBar, DimensionPlate, StepperSheet, STEP_NAMES } from './components';
-import { Viewport3D } from '../viewport/Viewport3D';
 import { step, goToStep, backToLanding, cutEditorOpen, facesLifted } from '../state/ui';
 import { StepSize } from './step-size';
 import { StepLight } from './step-light';
@@ -16,6 +15,35 @@ import { StepPlace } from './step-place';
 import { StepLook } from './step-look';
 import { StepPrint } from './step-print';
 import { CutEditor } from './cut-editor';
+
+/**
+ * Three.js is the heaviest thing in the app and the landing + Step 1
+ * text entry must never wait on it (TECH-PLAN §1.1, Phase 9 diet): the
+ * viewport chunk loads on first wizard render, behind a same-size
+ * placeholder so the layout never jumps.
+ */
+type ViewportComponent = typeof import('../viewport/Viewport3D').Viewport3D;
+
+function Viewport3DLazy() {
+  const [Comp, setComp] = useState<ViewportComponent | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('../viewport/Viewport3D').then((m) => {
+      if (live) setComp(() => m.Viewport3D);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!Comp) {
+    return (
+      <div class="viewport-box" role="status" aria-label="Loading the 3D view">
+        <p class="viewport-status">Warming up the 3D view…</p>
+      </div>
+    );
+  }
+  return <Comp />;
+}
 
 export function Wizard() {
   const s = step.value;
@@ -100,7 +128,7 @@ function StepWords() {
       </Card>
 
       <Card className="viewport-card">
-        <Viewport3D />
+        <Viewport3DLazy />
         {buildError.value ? (
           <div class="heads-up" style={{ background: 'var(--coral-wash)' }}>
             Heads-up: we couldn't build that in 3D ({buildError.value}). Try different words.

@@ -10,6 +10,12 @@ import { filamentGrams, type Material } from '../data/materials';
  * REAL kernel volumes × the material table's density.
  */
 
+/** Face plate thickness, mm (ENG §1: 2 mm printed diffuser). Lives in
+ *  this light module — NOT in build-parts — so UI/state code can use the
+ *  constant without dragging the Manifold kernel into the initial
+ *  bundle (Phase 9 diet). build-parts re-exports it for compatibility. */
+export const FACE_T_MM = 2;
+
 export type PartRole = 'base' | 'shell' | 'face' | 'connector' | 'gasket';
 
 export interface KitPart {
