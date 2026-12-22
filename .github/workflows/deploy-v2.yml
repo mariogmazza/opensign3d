@@ -1,7 +1,7 @@
 name: Deploy OpenSign3D v2 to GitHub Pages
 on:
   push:
-    branches: [opensign3d-v2]
+    branches: [opensign3d-v2, main]
   workflow_dispatch:
 permissions:
   contents: read
