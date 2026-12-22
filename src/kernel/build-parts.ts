@@ -1,6 +1,6 @@
 import type ManifoldModule from 'manifold-3d';
 import type { Ring } from '../text-layout/layout';
-import { seamIntervals } from '../splitting/planner';
+import { seamIntervals, seamCrossings } from '../splitting/planner';
 import type { ConnectorId } from '../splitting/planner';
 import { GLAND, GASKET, type DrainPoint, type ScrewPoint } from '../weather/weatherproof';
 import { initKernel, type BuiltMesh } from './build-solid';
@@ -501,8 +501,19 @@ export async function buildChannelParts(
               tenon.delete();
             } else {
               // Socket/groove: tenon + 0.3 mm clearance per lateral edge.
-              const [gx, gy, gz] = S(proud + 0.6, along + 0.6, thick + 0.6);
-              const [hx, hy, hz] = P(atLocal + proud / 2, mid, zMid);
+              // Depth is spec-exact (ENG §2.3): the plug socket runs
+              // 0.3 mm past the tenon tip; the tongue groove is 2.8 mm
+              // deep against the tongue's 2.5 mm proud (0.3 mm tip
+              // clearance). The cutter starts 0.3 mm behind the seam —
+              // that allowance lands inside piece A, so the depth cut
+              // into B is exactly the spec number. (Planner seams are
+              // straight axis-aligned segments by construction, so the
+              // tongue curvature rule — radius < 50 mm rejected — is
+              // satisfied structurally: every seam here has radius ∞.)
+              const socketLen = isPlug ? proud + 0.6 : 3.1;
+              const socketCentre = isPlug ? atLocal + proud / 2 : atLocal + 1.25;
+              const [gx, gy, gz] = S(socketLen, along + 0.6, thick + 0.6);
+              const [hx, hy, hz] = P(socketCentre, mid, zMid);
               const socket = boxAt(hx, hy, hz, gx, gy, gz);
               pieceSolids.shell[b] = pieceSolids.shell[b]!.subtract(socket);
               socket.delete();
@@ -516,10 +527,270 @@ export async function buildChannelParts(
               }
             }
           }
+        } else if (cut.connector === 'dovetail') {
+          // Dovetail slide key (ENG §2.3, Phase 8). The spec keyway is
+          // CUT into a solid back ≥ 5 mm thick; a channel letter's back
+          // plate is 2.4–3 mm, so here the keyway is FORMED instead:
+          // two trapezoid rails printed on the OUTER back face (the
+          // gland-boss precedent — features may stand proud of the
+          // back), leaving the spec channel between them: neck 6 mm at
+          // the outer face, flare 10 mm at the plate, 3 mm deep, up to
+          // 40 mm long. The key (0.25 mm/side clearance, 1×45° entry
+          // chamfer) slides in from the letter's edge, across the seam.
+          // Witness-probed like everything else; any failure omits it.
+          const pair = findPair('base');
+          if (!pair) {
+            outcome.reason = 'No back-plate pair along this seam for the slide key.';
+          } else {
+            const [a, b] = pair;
+            // Plate extent along the seam NORMAL at the keyway
+            // centreline: where the back plate actually runs.
+            const alongShift = cut.axis === 'x' ? glyph.minY : glyph.minX;
+            const nShift = cut.axis === 'x' ? glyph.minX : glyph.minY;
+            const nAxis = cut.axis === 'x' ? ('y' as const) : ('x' as const);
+            const intervalsAt = (alongPos: number): Array<[number, number]> => {
+              const c = seamCrossings(glyphForIntervals, nAxis, alongPos + alongShift)
+                .map((v) => v - nShift)
+                .sort((p, q) => p - q);
+              const iv: Array<[number, number]> = [];
+              for (let i = 0; i + 1 < c.length; i += 2) iv.push([c[i]!, c[i + 1]!]);
+              return iv;
+            };
+            const nInt = intervalsAt(mid).find(
+              ([lo, hi]) => atLocal >= lo - EPS && atLocal <= hi + EPS,
+            );
+            if (!nInt) {
+              outcome.reason = 'The seam misses the back plate here — nothing for a slide key to run on.';
+            } else {
+              const [nLo, nHi] = nInt;
+              const runLen = nHi - nLo;
+              const seamToLo = atLocal - nLo;
+              const seamToHi = nHi - atLocal;
+              const entryIsLo = seamToLo <= seamToHi;
+              // Curved-exit witness (ENG §2.3: never where the slide
+              // path exits a curve): the entry-side plate edge must sit
+              // at nearly the same normal position 5 mm either side of
+              // the centreline.
+              const edgeAt = (alongPos: number): number | null => {
+                const hit = intervalsAt(alongPos).find(
+                  ([lo, hi]) => atLocal >= lo - EPS && atLocal <= hi + EPS,
+                );
+                return hit ? (entryIsLo ? hit[0] : hit[1]) : null;
+              };
+              const eMinus = edgeAt(mid - 5);
+              const ePlus = edgeAt(mid + 5);
+              if (runLen < 22 || Math.min(seamToLo, seamToHi) < 6) {
+                outcome.reason =
+                  'The slide key needs a longer straight run of back plate, with the seam clear of the letter edge — not here.';
+              } else if (eMinus === null || ePlus === null || Math.abs(ePlus - eMinus) > 4) {
+                outcome.reason =
+                  'The key would slide out through a curve here — a dovetail needs a straight exit.';
+              } else {
+                const L = Math.min(40, runLen - 2);
+                const nStart = nLo + (runLen - L) / 2;
+                // Rail-band witness: the plate under the keyway band
+                // (±10 mm along the seam) must be there on BOTH sides
+                // of the seam — the rails stand on it.
+                const probeBand = (lo: number, hi: number, piece: ManifoldObj): number => {
+                  const [sx, sy, sz] = S(hi - lo, 20, baseMm);
+                  const [px, py, pz] = P((lo + hi) / 2, mid, baseMm / 2);
+                  const box = boxAt(px, py, pz, sx, sy, sz);
+                  const v = Manifold.intersection(piece, box).volume();
+                  box.delete();
+                  return v;
+                };
+                const lenA = Math.max(0, Math.min(atLocal, nStart + L) - nStart);
+                const lenB = Math.max(0, nStart + L - Math.max(atLocal, nStart));
+                const wA = probeBand(nStart, Math.min(atLocal, nStart + L), pieceSolids.base[a]!);
+                const wB = probeBand(Math.max(atLocal, nStart), nStart + L, pieceSolids.base[b]!);
+                if (wA < 0.85 * lenA * 20 * baseMm || wB < 0.85 * lenB * 20 * baseMm) {
+                  outcome.reason =
+                    'The keyway rails would hang off the back plate here — not enough plate under them.';
+                } else {
+                  // Local frame: cross-section in (u = along-seam,
+                  // w = proud height, negative = out of the back
+                  // face), extruded along the seam normal, then
+                  // rotated/translated into glyph space.
+                  const placeUW = (poly: Array<[number, number]>, len: number, n0: number): ManifoldObj => {
+                    const cs = new CrossSection([poly], 'EvenOdd');
+                    const raw = cs.extrude(len);
+                    cs.delete();
+                    const rotated =
+                      cut.axis === 'x'
+                        ? raw.rotate([0, 0, 90]).rotate([0, 90, 0])
+                        : raw.rotate([90, 0, 0]);
+                    raw.delete();
+                    const placed =
+                      cut.axis === 'x'
+                        ? rotated.translate([n0, mid, 0])
+                        : rotated.translate([mid, n0 + len, 0]);
+                    rotated.delete();
+                    return placed;
+                  };
+                  const railPoly: Array<[number, number]> = [
+                    [3, -3],
+                    [5, 0],
+                    [10, 0],
+                    [10, -3],
+                  ];
+                  const railMirror: Array<[number, number]> = railPoly
+                    .map(([u, w]) => [-u, w] as [number, number])
+                    .reverse();
+                  const railR = placeUW(railPoly, L, nStart);
+                  const railL = placeUW(railMirror, L, nStart);
+                  const rails = Manifold.union([railR, railL]);
+                  railR.delete();
+                  railL.delete();
+                  // The key: spec profile shrunk 0.25 mm/side, 0.25 mm
+                  // shorter than the keyway at each end.
+                  const keyPoly: Array<[number, number]> = [
+                    [-4.75, 0],
+                    [4.75, 0],
+                    [2.75, -2.75],
+                    [-2.75, -2.75],
+                  ];
+                  const keyLen = L - 0.5;
+                  const keyN0 = nStart + 0.25;
+                  let key = placeUW(keyPoly, keyLen, keyN0);
+                  // Entry chamfer 1×45° at the leading outer corner:
+                  // a 1.4 mm square rotated 45° about the along-seam
+                  // axis, centred on the corner, bites a ≈1 mm right
+                  // triangle out of it.
+                  const leadN = entryIsLo ? keyN0 : keyN0 + keyLen;
+                  const [ccx, ccy, ccz] = P(leadN, mid, -2.75);
+                  const [bsx, bsy, bsz] = S(1.4, 24, 1.4);
+                  const wedge = boxAt(ccx, ccy, ccz, bsx, bsy, bsz)
+                    .translate([-ccx, -ccy, -ccz])
+                    .rotate(cut.axis === 'x' ? [0, 45, 0] : [45, 0, 0])
+                    .translate([ccx, ccy, ccz]);
+                  const keyChamfered = key.subtract(wedge);
+                  wedge.delete();
+                  key.delete();
+                  key = keyChamfered;
+                  // Collision witnesses: the key must clear the rails
+                  // (its 0.25 mm clearance) and every solid already on
+                  // the back — the gland boss stands proud there.
+                  const clashRails = Manifold.intersection(key, rails).volume();
+                  const clashA = Manifold.intersection(key, pieceSolids.base[a]!).volume();
+                  const clashB = Manifold.intersection(key, pieceSolids.base[b]!).volume();
+                  if (clashRails > 0.05 || clashA > 0.05 || clashB > 0.05) {
+                    outcome.reason = 'The slide key would hit a solid feature on the back here.';
+                    key.delete();
+                    rails.delete();
+                  } else {
+                    const clipFor = (lo: number, hi: number): ManifoldObj => {
+                      const [sx, sy, sz] = S(hi - lo, 24, 5);
+                      const [px, py, pz] = P((lo + hi) / 2, mid, -1.5);
+                      return boxAt(px, py, pz, sx, sy, sz);
+                    };
+                    const clipA = clipFor(nStart - 0.1, atLocal);
+                    const clipB = clipFor(atLocal, nStart + L + 0.1);
+                    const railsA = Manifold.intersection(rails, clipA);
+                    const railsB = Manifold.intersection(rails, clipB);
+                    clipA.delete();
+                    clipB.delete();
+                    rails.delete();
+                    pieceSolids.base[a] = Manifold.union([pieceSolids.base[a]!, railsA]);
+                    pieceSolids.base[b] = Manifold.union([pieceSolids.base[b]!, railsB]);
+                    railsA.delete();
+                    railsB.delete();
+                    addPart(key);
+                    outcome.applied = true;
+                  }
+                }
+              }
+            }
+          }
         } else if (cut.connector === 'boss') {
-          // Screw bosses need ≥ 5.5 mm of backing for the insert pocket;
-          // the back plate is thinner than that by design (ENG §2.3).
-          outcome.reason = `Screw bosses need 6 mm of backing; the back plate is ${baseMm} mm. Glue carries this seam.`;
+          // Screw bosses + M3 heat-set inserts (ENG §2.3, Phase 8).
+          // The spec joint is bored through ≥ 6 mm of solid backing;
+          // a channel letter's back plate is 2.4–3 mm, so the seam
+          // version stands two Ø9 posts on the plate's inner face, one
+          // per piece, faces meeting at the seam: the + side post
+          // carries the Ø5.0 × 5.5 insert pocket, the − side the Ø3.4
+          // screw clearance, both along the seam normal — the same
+          // dims, the same reversible joint. Attempted only where the
+          // channel is deep enough and every witness passes; where the
+          // backing genuinely doesn't allow it, the refusal below is
+          // the honest PR-10 outcome, as the spec's rule intends.
+          const pair = findPair('base');
+          if (!pair) {
+            outcome.reason = 'No back-plate pair along this seam for the bosses.';
+          } else if (shellH < 9) {
+            outcome.reason = `Boss posts need a channel at least 9 mm deep to hold the insert pocket; this one is ${Math.round(shellH)} mm. Glue carries this seam.`;
+          } else {
+            const [a, b] = pair;
+            const hb = Math.min(12, shellH - 1);
+            const postAt = (dir: 1 | -1): ManifoldObj => {
+              const [px, py] = P(atLocal + dir * 4.5, mid, 0);
+              return Manifold.cylinder(hb, 4.5, 4.5, 28).translate([px, py, baseMm]);
+            };
+            const bossA = postAt(-1);
+            const bossB = postAt(1);
+            // Footprint witness: each post's Ø9 disc must sit on its
+            // OWN piece's plate — ≥ 90 % of the disc over solid plate.
+            // This is the operative form of the spec's "boss centre
+            // ≥ 6 mm from any edge/hole" rule: an edge or hole closer
+            // than that eats into the disc and fails the witness.
+            const discVol = Math.PI * 4.5 * 4.5 * baseMm;
+            const discAt = (dir: 1 | -1): ManifoldObj => {
+              const [px, py] = P(atLocal + dir * 4.5, mid, 0);
+              return Manifold.cylinder(baseMm, 4.5, 4.5, 28).translate([px, py, 0]);
+            };
+            const dA = discAt(-1);
+            const dB = discAt(1);
+            const wDA = Manifold.intersection(pieceSolids.base[a]!, dA).volume();
+            const wDB = Manifold.intersection(pieceSolids.base[b]!, dB).volume();
+            dA.delete();
+            dB.delete();
+            // Containment witness: posts stay inside the letter
+            // outline — never poking through the wall to the outside.
+            const outlineSolid = outer.extrude(depthMm);
+            const wCA = Manifold.intersection(bossA, outlineSolid).volume();
+            const wCB = Manifold.intersection(bossB, outlineSolid).volume();
+            outlineSolid.delete();
+            const bossVol = Math.PI * 4.5 * 4.5 * hb;
+            if (wDA < 0.9 * discVol || wDB < 0.9 * discVol) {
+              outcome.reason =
+                'Not enough flat back plate beside this seam for the boss posts — one would hang over an edge or the wire hole.';
+              bossA.delete();
+              bossB.delete();
+            } else if (wCA < 0.99 * bossVol || wCB < 0.99 * bossVol) {
+              outcome.reason = 'A boss post would poke through the letter wall here.';
+              bossA.delete();
+              bossB.delete();
+            } else {
+              // Insert-pocket witness: the Ø5.0 × 5.5 pocket along the
+              // normal from B's seam face must sit inside B's post
+              // (the post face curves away from the seam plane, so the
+              // expected in-post volume is a little under the full
+              // cylinder — 0.85 of it is the pass bar).
+              const pocket = Manifold.cylinder(7, 2.5, 2.5, 24, true)
+                .rotate(cut.axis === 'x' ? [0, 90, 0] : [90, 0, 0])
+                .translate(P(atLocal + 2.25, mid, baseMm + hb / 2));
+              const wPocket = Manifold.intersection(pocket, bossB).volume();
+              if (wPocket < 0.85 * Math.PI * 2.5 * 2.5 * 5.5) {
+                outcome.reason = 'The insert pocket would break out of its boss post here.';
+                pocket.delete();
+                bossA.delete();
+                bossB.delete();
+              } else {
+                pieceSolids.base[a] = Manifold.union([pieceSolids.base[a]!, bossA]);
+                pieceSolids.base[b] = Manifold.union([pieceSolids.base[b]!, bossB]);
+                bossA.delete();
+                bossB.delete();
+                pieceSolids.base[b] = pieceSolids.base[b]!.subtract(pocket);
+                pocket.delete();
+                // Screw clearance Ø3.4 through A's post.
+                const clearance = Manifold.cylinder(9.8, 1.7, 1.7, 20, true)
+                  .rotate(cut.axis === 'x' ? [0, 90, 0] : [90, 0, 0])
+                  .translate(P(atLocal - 4.6, mid, baseMm + hb / 2));
+                pieceSolids.base[a] = pieceSolids.base[a]!.subtract(clearance);
+                clearance.delete();
+                outcome.applied = true;
+              }
+            }
+          }
         }
       } catch (err) {
         outcome.applied = false;

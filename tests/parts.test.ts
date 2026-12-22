@@ -199,3 +199,143 @@ describe('hollow shell kernel (Phase 4)', () => {
     expect(result.connectorOutcomes[0]!.reason).toContain('break through');
   });
 });
+
+describe('Phase 8 connectors — tongue dims, dovetail, bosses', () => {
+  const splitBar = (connector: GlyphPartsInput['cuts'][number]['connector']) =>
+    barGlyph(300, 40, {
+      pieces: [
+        { x0: 0, y0: 0, x1: 150, y1: 40 },
+        { x0: 150, y0: 0, x1: 300, y1: 40 },
+      ],
+      cuts: [{ axis: 'x', atMm: 150, connector }],
+    });
+  const shellVol = (r: Awaited<ReturnType<typeof buildChannelParts>>, piece: number) =>
+    r.parts.find((p) => p.key === `g0:p${piece}:shell`)!.volumeMm3;
+  const baseVol = (r: Awaited<ReturnType<typeof buildChannelParts>>, piece: number) =>
+    r.parts.find((p) => p.key === `g0:p${piece}:base`)!.volumeMm3;
+
+  it('tongue & groove: groove is the spec 2.8 mm deep, tongue 2.5 proud (ENG §2.3)', async () => {
+    // Solid-fallback bar (16 mm stroke, 10 mm wall) — the material the
+    // tongue was designed for, same fixture as the plug test.
+    const solidParams = { ...PARAMS, wallMm: 10 };
+    const mk = (connector: 'tongue' | 'none') =>
+      barGlyph(200, 16, {
+        pieces: [
+          { x0: 0, y0: 0, x1: 100, y1: 16 },
+          { x0: 100, y0: 0, x1: 200, y1: 16 },
+        ],
+        cuts: [{ axis: 'x', atMm: 100, connector }],
+      });
+    const tongue = await buildChannelParts([mk('tongue')], solidParams);
+    expect(tongue.connectorOutcomes[0]!.applied).toBe(true);
+    const none = await buildChannelParts([mk('none')], solidParams);
+    // Seam interval span is 16 → tongue runs max(6, 0.8·16) = 12.8 mm;
+    // groove cutter is 0.6 wider. Groove volume out of B:
+    // 2.8 deep × 13.4 along × 3.6 thick.
+    const grooveOut = shellVol(none, 1) - shellVol(tongue, 1);
+    expect(Math.abs(grooveOut - 2.8 * 13.4 * 3.6)).toBeLessThan(6);
+    // Tongue gained by A: the proud part only, 2.5 × 12.8 × 3.
+    const tongueGain = shellVol(tongue, 0) - shellVol(none, 0);
+    expect(Math.abs(tongueGain - 2.5 * 12.8 * 3)).toBeLessThan(6);
+    for (const part of tongue.parts) expect(isWatertight(part)).toBe(true);
+  });
+
+  it('dovetail: rails form on the back and the key is a separate watertight part', async () => {
+    const result = await buildChannelParts([splitBar('dovetail')], PARAMS);
+    expect(result.connectorOutcomes[0]!.applied).toBe(true);
+    const key = result.parts.find((p) => p.key === 'g0:cut0:dovetail')!;
+    expect(key).toBeDefined();
+    // Keyway length L = min(40, 300 − 2) = 40; key is 39.5 long with the
+    // spec profile shrunk 0.25/side: (9.5 + 5.5)/2 × 2.75 trapezoid.
+    const keyProfileArea = ((9.5 + 5.5) / 2) * 2.75;
+    expect(key.volumeMm3).toBeLessThan(keyProfileArea * 39.5);
+    expect(key.volumeMm3).toBeGreaterThan(keyProfileArea * 39.5 - 25); // chamfer bite only
+    expect(isWatertight(key)).toBe(true);
+    // Rails landed on both base pieces: each gains its half of the
+    // two-rail cross-section (18 mm² per rail) over ~20 mm of keyway.
+    const none = await buildChannelParts([splitBar('none')], PARAMS);
+    expect(baseVol(result, 0) - baseVol(none, 0)).toBeGreaterThan(500);
+    expect(baseVol(result, 1) - baseVol(none, 1)).toBeGreaterThan(500);
+    for (const part of result.parts) expect(isWatertight(part)).toBe(true);
+  });
+
+  it('dovetail is refused where the back-plate run is too short', async () => {
+    const glyph = barGlyph(20, 40, {
+      pieces: [
+        { x0: 0, y0: 0, x1: 10, y1: 40 },
+        { x0: 10, y0: 0, x1: 20, y1: 40 },
+      ],
+      cuts: [{ axis: 'x', atMm: 10, connector: 'dovetail' }],
+    });
+    const result = await buildChannelParts([glyph], PARAMS);
+    expect(result.connectorOutcomes[0]!.applied).toBe(false);
+    expect(result.connectorOutcomes[0]!.reason).toContain('straight run');
+    expect(result.parts.find((p) => p.key.includes('dovetail'))).toBeUndefined();
+  });
+
+  it('dovetail is refused where the slide path exits through a curve', async () => {
+    // Quad whose entry-side edge slants 20 mm over its 40 mm height:
+    // the plate edge moves 5 mm within ±5 mm of the keyway centreline.
+    const slant: Ring = {
+      points: [
+        [20, 0],
+        [80, 0],
+        [80, 40],
+        [0, 40],
+      ],
+    };
+    const glyph: GlyphPartsInput = {
+      rings: [slant],
+      minX: 0,
+      minY: 0,
+      widthMm: 80,
+      heightMm: 40,
+      wireHole: null,
+      pieces: [
+        { x0: 0, y0: 0, x1: 40, y1: 40 },
+        { x0: 40, y0: 0, x1: 80, y1: 40 },
+      ],
+      cuts: [{ axis: 'x', atMm: 40, connector: 'dovetail' }],
+    };
+    const result = await buildChannelParts([glyph], PARAMS);
+    expect(result.connectorOutcomes[0]!.applied).toBe(false);
+    expect(result.connectorOutcomes[0]!.reason).toContain('curve');
+  });
+
+  it('bosses: posts stand on both plates, pocket + clearance bored, volumes prove it', async () => {
+    const result = await buildChannelParts([splitBar('boss')], PARAMS);
+    expect(result.connectorOutcomes[0]!.applied).toBe(true);
+    const none = await buildChannelParts([splitBar('none')], PARAMS);
+    // Post: π·4.5² × hb (hb = min(12, shellH − 1) = 12). A loses the
+    // Ø3.4 clearance through it; B loses the Ø5.0 × 5.5 insert pocket.
+    const postVol = Math.PI * 4.5 * 4.5 * 12;
+    const gainA = baseVol(result, 0) - baseVol(none, 0);
+    const gainB = baseVol(result, 1) - baseVol(none, 1);
+    expect(gainA).toBeGreaterThan(postVol - Math.PI * 1.7 * 1.7 * 9.8 - 30);
+    expect(gainA).toBeLessThan(postVol);
+    expect(gainB).toBeGreaterThan(postVol - Math.PI * 2.5 * 2.5 * 5.5 - 30);
+    expect(gainB).toBeLessThan(postVol);
+    for (const part of result.parts) expect(isWatertight(part)).toBe(true);
+  });
+
+  it('bosses are refused in a channel too shallow for the insert pocket', async () => {
+    const shallow = { ...PARAMS, depthMm: 12 }; // shellH = 7.6 < 9
+    const result = await buildChannelParts([splitBar('boss')], shallow);
+    expect(result.connectorOutcomes[0]!.applied).toBe(false);
+    expect(result.connectorOutcomes[0]!.reason).toContain('9 mm deep');
+  });
+
+  it('bosses are refused when the wire hole eats the post footprint (witness)', async () => {
+    const glyph = barGlyph(300, 40, {
+      wireHole: { x: 145, y: 20, diameterMm: 6 },
+      pieces: [
+        { x0: 0, y0: 0, x1: 150, y1: 40 },
+        { x0: 150, y0: 0, x1: 300, y1: 40 },
+      ],
+      cuts: [{ axis: 'x', atMm: 150, connector: 'boss' }],
+    });
+    const result = await buildChannelParts([glyph], PARAMS);
+    expect(result.connectorOutcomes[0]!.applied).toBe(false);
+    expect(result.connectorOutcomes[0]!.reason).toContain('back plate');
+  });
+});

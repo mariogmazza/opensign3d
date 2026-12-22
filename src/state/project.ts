@@ -38,8 +38,15 @@ export interface SignProject {
   // Build confirmations
   confirmations: { litBenchTest?: string };
   // Step 2 — split plan (Phase 2). Manual cut overrides from the touch
-  // cut editor; positions are mm from the glyph's own min corner.
-  manualCuts: { glyphIndex: number; axis: 'x' | 'y'; atMm: number }[];
+  // cut editor; positions are mm from the glyph's own min corner. The
+  // optional connector is the manual-mode override (ENG §2.3, Phase 8) —
+  // optional, so pre-Phase-8 saved projects load unchanged.
+  manualCuts: {
+    glyphIndex: number;
+    axis: 'x' | 'y';
+    atMm: number;
+    connector?: import('../splitting/planner').ConnectorId;
+  }[];
   /** Flush-to-wall mounting flips the connector matrix (ENG §2.3). */
   flushMount: boolean;
 }

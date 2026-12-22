@@ -96,6 +96,47 @@ describe('chooseConnector — ENG §2.3 matrix', () => {
     expect(CONNECTORS.dowel.dims).toContain('Ø4.6 × 12.6');
     expect(CONNECTORS['flush-key'].dims).toContain('16.6 × 5.6');
     expect(CONNECTORS.plug.dims).toContain('6 deep × 5 wide × 3.2');
+    expect(CONNECTORS.tongue.dims).toContain('2.5 proud');
+    expect(CONNECTORS.dovetail.dims).toContain('neck 6 mm');
+    expect(CONNECTORS.dovetail.dims).toContain('flare 10 mm');
+    expect(CONNECTORS.boss.dims).toContain('Ø5.0 × 5.5');
+  });
+  it('dovetail is never auto-chosen — manual mode only (ENG §2.3)', () => {
+    // Sweep the matrix space: no context may yield dovetail.
+    for (const environment of ['indoor', 'sheltered', 'exposed'] as const) {
+      for (const thicknessMm of [2, 5, 7, 10, 15]) {
+        for (const seamLengthMm of [10, 40, 80]) {
+          for (const hollow of [false, true]) {
+            for (const removable of [false, true]) {
+              for (const flushMount of [false, true]) {
+                expect(
+                  chooseConnector({ environment, thicknessMm, seamLengthMm, hollow, removable, flushMount }),
+                ).not.toBe('dovetail');
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+  it('a manual cut may carry a connector override — dovetail included', () => {
+    const glyph = squareGlyph(300);
+    const plan = planSplits([glyph], {
+      ...baseOpts,
+      usable: { x: 1000, y: 1000 },
+      hollow: true,
+      manualCuts: [{ glyphIndex: 0, axis: 'x', atMm: 150, connector: 'dovetail' }],
+    });
+    const cut = plan.cuts.find((c) => c.manual);
+    expect(cut?.connector).toBe('dovetail');
+    // Without the override the same cut takes the matrix pick.
+    const auto = planSplits([glyph], {
+      ...baseOpts,
+      usable: { x: 1000, y: 1000 },
+      hollow: true,
+      manualCuts: [{ glyphIndex: 0, axis: 'x', atMm: 150 }],
+    });
+    expect(auto.cuts.find((c) => c.manual)?.connector).toBe('bridge');
   });
 });
 

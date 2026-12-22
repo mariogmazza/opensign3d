@@ -32,6 +32,7 @@ export type ConnectorId =
   | 'dowel'
   | 'plug'
   | 'tongue'
+  | 'dovetail'
   | 'boss'
   | 'none';
 
@@ -80,6 +81,13 @@ export const CONNECTORS: Record<ConnectorId, ConnectorSpec> = {
     dims: 'Tongue 3 mm wide × 2.5 proud; groove 3.6 wide × 2.8 deep (0.3 mm/side). Runs the seam; glue too.',
     minThicknessMm: 6.5,
   },
+  dovetail: {
+    id: 'dovetail',
+    code: 'V',
+    name: 'Dovetail slide key',
+    dims: 'Trapezoid keyway across the seam on the back: neck 6 mm, flare 10 mm, 3 mm deep, up to 40 mm long; key 0.25 mm/side clearance, 1×45° entry chamfer. Slides in from the letter edge.',
+    minThicknessMm: 5,
+  },
   boss: {
     id: 'boss',
     code: 'J',
@@ -112,6 +120,11 @@ export interface ConnectorContext {
  * Connector auto-selection (ENG §2.3 matrix). Order matters — first match
  * wins. A connector that cannot be verified is never chosen; the fall-
  * through is glue-only + a warning, the planner's long-standing contract.
+ *
+ * Dovetail is deliberately NOT in this matrix: ENG §2.3 offers it as a
+ * manual-mode alternative to plug/dowel on thick solids (slide travel is
+ * too layout-dependent to choose blind). It reaches a cut only through a
+ * ManualCut.connector override from the cut editor.
  */
 export function chooseConnector(ctx: ConnectorContext): ConnectorId {
   if (ctx.environment !== 'indoor') {
@@ -434,6 +447,10 @@ export interface ManualCut {
   axis: 'x' | 'y';
   /** mm from the glyph's own min corner on that axis. */
   atMm: number;
+  /** Manual-mode connector override (ENG §2.3) — the only route to
+   *  'dovetail', and the way to force 'boss'/'tongue'/'plug'/'dowel'
+   *  where the matrix would pick something else. Absent = matrix pick. */
+  connector?: ConnectorId;
 }
 
 export interface Cut {
@@ -488,7 +505,7 @@ export function planKeyFor(parts: {
   ledKey?: string;
 }): string {
   const cuts = parts.manualCuts
-    .map((c) => `${c.glyphIndex}${c.axis}${Math.round(c.atMm * 10)}`)
+    .map((c) => `${c.glyphIndex}${c.axis}${Math.round(c.atMm * 10)}${c.connector ? `:${c.connector}` : ''}`)
     .join(',');
   return [
     parts.text,
@@ -570,14 +587,16 @@ export function planSplits(glyphs: GlyphLayout[], opts: PlanOptions): SplitPlan 
           glyphIndex,
           axis: mc.axis,
           atMm: (mc.axis === 'x' ? glyph.minX : glyph.minY) + atLocal,
-          connector: chooseConnector({
-            environment: opts.environment,
-            flushMount: opts.flushMount,
-            removable: false,
-            thicknessMm: score.minStrokeMm,
-            seamLengthMm: score.seamLengthMm,
-            hollow: opts.hollow ?? false,
-          }),
+          connector:
+            mc.connector ??
+            chooseConnector({
+              environment: opts.environment,
+              flushMount: opts.flushMount,
+              removable: false,
+              thicknessMm: score.minStrokeMm,
+              seamLengthMm: score.seamLengthMm,
+              hollow: opts.hollow ?? false,
+            }),
           manual: true,
           score,
         });
