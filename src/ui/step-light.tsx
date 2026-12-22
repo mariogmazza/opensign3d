@@ -331,10 +331,13 @@ export function StepLight() {
           wireOut: wireOutRun(featured),
           sample: {
             sample: stripSample(product),
+            // Wave 8C nit: the sample sits BELOW the letter, clear of
+            // its bbox and at the base plane — it used to float in
+            // front of the letter (z = depth + 22) and cross it.
             origin: {
               x: featuredGlyph.minX + featuredGlyph.widthMm / 2 - 60,
-              y: featuredGlyph.minY - 36,
-              z: p.depthMm + 22,
+              y: featuredGlyph.minY - 42,
+              z: 2,
             },
             color: product.kind === 'neon' ? '#FF6B57' : '#FFC53D',
           },
@@ -475,7 +478,7 @@ export function StepLight() {
           </h2>
           <p class="lede">
             Your narrowest letter, see-through — it's where light gets tight, so it's the one we
-            check. The strip sample floating in front is the real product at real size. Drag to
+            check. The strip sample below the letter is the real product at real size. Drag to
             spin.
           </p>
           <div class="chip-row" style={{ marginBottom: 12 }}>
