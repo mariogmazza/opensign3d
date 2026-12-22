@@ -143,6 +143,7 @@ export function StepSize() {
             checked={p.flushMount}
             onChange={(e) => updateProject({ flushMount: (e.target as HTMLInputElement).checked })}
           />
+          <span class="check-box" aria-hidden="true" />
           <span>My sign mounts flat against the wall (flush) — picks hidden flat connectors</span>
         </label>
       </Card>

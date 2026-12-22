@@ -98,6 +98,7 @@ export function DimensionPlate(props: DimensionPlateProps) {
         <span>{props.figLabel}</span>
         <span>Units: MM</span>
       </div>
+      <div class="plate-svg-wrap">
       <svg
         viewBox={`0 0 ${totalW} ${totalH}`}
         role="img"
@@ -128,13 +129,9 @@ export function DimensionPlate(props: DimensionPlateProps) {
           </text>
         )}
 
-        {/* height dimension (left) — tappable */}
-        <g
-          class="dim-hit"
-          onClick={() => props.onTapDimension?.('height')}
-          role="button"
-          aria-label={`Letter height ${fmt(h)}. Tap to change.`}
-        >
+        {/* height dimension (left) — the tap target is the HTML
+            overlay below, sized in px; this group is visual only */}
+        <g class="dim-hit">
           <rect x={dimX - 22} y={padT - 6} width={40} height={h + 12} fill="transparent" />
           <line x1={padL - 6} y1={padT} x2={dimX - 4} y2={padT} stroke="#3FD6FF" stroke-width="1" />
           <line x1={padL - 6} y1={padT + h} x2={dimX - 4} y2={padT + h} stroke="#3FD6FF" stroke-width="1" />
@@ -157,13 +154,8 @@ export function DimensionPlate(props: DimensionPlateProps) {
           </text>
         </g>
 
-        {/* width dimension (below) — tappable */}
-        <g
-          class="dim-hit"
-          onClick={() => props.onTapDimension?.('width')}
-          role="button"
-          aria-label={`Sign width ${fmt(w)}. Tap to change letter height.`}
-        >
+        {/* width dimension (below) — visual only, overlay taps */}
+        <g class="dim-hit">
           <rect x={padL - 6} y={dimY - 20} width={w + 12} height={38} fill="transparent" />
           <line x1={padL} y1={padT + h + 6} x2={padL} y2={dimY + 4} stroke="#3FD6FF" stroke-width="1" />
           <line x1={padL + w} y1={padT + h + 6} x2={padL + w} y2={dimY + 4} stroke="#3FD6FF" stroke-width="1" />
@@ -185,6 +177,39 @@ export function DimensionPlate(props: DimensionPlateProps) {
           </text>
         </g>
       </svg>
+      {props.onTapDimension && (
+        <>
+          {/* Dimension tap targets as HTML overlays (Phase 9 audit):
+              an SVG hit rect shrinks below 48 px whenever a long word
+              scales the drawing down, so the real targets are px-sized
+              buttons laid over the dimension lines. */}
+          <button
+            type="button"
+            class="dim-tap"
+            aria-label={`Letter height ${fmt(h)}. Tap to change.`}
+            onClick={() => props.onTapDimension?.('height')}
+            style={{
+              left: '0',
+              top: `${(padT / totalH) * 100}%`,
+              height: `${(h / totalH) * 100}%`,
+              width: `max(48px, ${((dimX + 16) / totalW) * 100}%)`,
+            }}
+          />
+          <button
+            type="button"
+            class="dim-tap"
+            aria-label={`Sign width ${fmt(w)}. Tap to change letter height.`}
+            onClick={() => props.onTapDimension?.('width')}
+            style={{
+              left: `${(padL / totalW) * 100}%`,
+              width: `${(w / totalW) * 100}%`,
+              top: `${(((dimY - 22) / totalH) * 100).toFixed(2)}%`,
+              height: `max(48px, ${(((totalH - dimY + 22) / totalH) * 100).toFixed(2)}%)`,
+            }}
+          />
+        </>
+      )}
+      </div>
       {props.note ? <p class="plate-note">{props.note}</p> : null}
     </div>
   );

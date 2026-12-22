@@ -227,6 +227,15 @@ textarea {
   text-transform: uppercase;
 }
 
+/* Keyboard/switch focus is always visible (Phase 9 a11y basics);
+   pointer taps don't need the ring. */
+button:focus-visible,
+input:focus-visible,
+[role='button']:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
 .word-input:focus {
   outline: none;
   border-color: var(--blue);
@@ -292,6 +301,27 @@ textarea {
 
 .plate .dim-hit {
   cursor: pointer;
+}
+
+.plate-svg-wrap {
+  position: relative;
+}
+
+/* Dimension tap overlays: px-sized (never below 48), invisible until
+   focused — the drawing underneath is the affordance. */
+.dim-tap {
+  position: absolute;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dim-tap:focus-visible {
+  outline: 3px solid var(--plate-check);
+  outline-offset: 1px;
+  border-radius: 6px;
 }
 
 .plate-note {
@@ -673,8 +703,14 @@ textarea {
 .size-sub, .p-maker { font-size:12.5px; color:var(--muted); font-weight:700; }
 .p-badge { margin-top:6px; align-self:flex-start; background:var(--coral-wash); color:var(--coral-dark); border-radius:999px; padding:3px 10px; font-size:12px; font-weight:800; }
 .p-badge.whole { background:var(--mint-wash); color:#0d7a5f; }
-.flush-toggle { display:flex; gap:10px; align-items:flex-start; margin-top:14px; font-weight:700; font-size:14.5px; min-height:48px; }
-.flush-toggle input { width:26px; height:26px; flex:none; margin-top:2px; }
+.flush-toggle { display:flex; gap:10px; align-items:flex-start; margin-top:14px; font-weight:700; font-size:14.5px; min-height:48px; position:relative; cursor:pointer; }
+/* The real checkbox covers the whole row (the row IS the target, >=48px
+   tall); the visible box is the .check-box span. Phase 9 audit fix. */
+.flush-toggle input { position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; cursor:pointer; }
+.flush-toggle .check-box { width:26px; height:26px; flex:none; margin-top:2px; border:2px solid var(--hairline); border-radius:8px; background:var(--surface); position:relative; }
+.flush-toggle input:checked ~ .check-box { background:var(--blue); border-color:var(--blue); }
+.flush-toggle input:checked ~ .check-box::after { content:'✓'; color:#fff; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:16px; }
+.flush-toggle input:focus-visible ~ .check-box { outline:3px solid var(--blue); outline-offset:2px; }
 .cut-list { margin:0 0 14px; padding-left:18px; font-size:14.5px; font-weight:600; }
 .cut-list li { margin-bottom:6px; }
 .piece-list { list-style:none; margin:0; padding:0; }
