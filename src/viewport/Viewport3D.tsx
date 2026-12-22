@@ -66,6 +66,8 @@ export function Viewport3D() {
 
     const state = { renderer, scene, camera, controls, signMesh: null as THREE.Mesh | null, frame: 0 };
     stateRef.current = state;
+    // Dev/diagnostic hook (used by the screenshot checks to verify framing).
+    (window as unknown as { __os3dViewport?: unknown }).__os3dViewport = state;
     const loop = () => {
       state.frame = requestAnimationFrame(loop);
       controls.update();
