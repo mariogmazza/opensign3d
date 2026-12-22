@@ -1,0 +1,43 @@
+/* OpenSign3D v2 design tokens — the B×C mix.
+   Base experience: Bright Studio (warm paper, big soft cards, coral + blue).
+   Technical views: Blueprint Atelier plates (deep blue, line work, mono).
+   Mobile first: every rule below is written for a 390px phone first;
+   tablet adapts up at 760px, desktop last at 1100px. */
+
+:root {
+  /* Bright Studio palette */
+  --paper: #fff9f1;
+  --surface: #ffffff;
+  --ink: #21303e;
+  --muted: #71808e;
+  --blue: #2e7cf6;
+  --blue-dark: #1b5fd9;
+  --blue-wash: #e7f1ff;
+  --coral: #ff6b57;
+  --coral-dark: #e04a38;
+  --coral-wash: #ffe9e4;
+  --sun: #ffc53d;
+  --mint: #2fbf9b;
+  --mint-wash: #e2f7f0;
+  --hairline: #f0e7db;
+  --shadow: 0 10px 30px rgba(33, 48, 62, 0.08), 0 2px 6px rgba(33, 48, 62, 0.05);
+
+  /* Blueprint Atelier plate palette */
+  --plate-deep: #06204a;
+  --plate: #0a2c63;
+  --plate-panel: #0d3577;
+  --plate-line: #eaf4ff;
+  --plate-cyan: #3fd6ff;
+  --plate-soft: #b9d6f7;
+  --plate-amber: #ffd98a;
+  --plate-check: #5df0a5;
+  --plate-grid: rgba(130, 185, 255, 0.16);
+
+  --radius: 24px;
+  --radius-small: 16px;
+  --font-ui: 'Nunito', ui-rounded, 'SF Pro Rounded', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Fredoka', 'Nunito', ui-rounded, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --stepbar-h: 76px;
+}

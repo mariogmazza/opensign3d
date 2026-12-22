@@ -1,0 +1,20 @@
+import { signal } from '@preact/signals';
+
+/** Which top-level surface is showing: the landing (step 0) or the wizard. */
+export const view = signal<'landing' | 'wizard'>('landing');
+
+/** Current wizard step, 1..6. */
+export const step = signal(1);
+
+export function goToStep(n: number): void {
+  step.value = Math.min(6, Math.max(1, n));
+}
+
+export function startWizard(): void {
+  view.value = 'wizard';
+  step.value = 1;
+}
+
+export function backToLanding(): void {
+  view.value = 'landing';
+}
