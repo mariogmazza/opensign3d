@@ -5,11 +5,13 @@ import {
   clampLetterHeight,
   clampDepth,
 } from '../state/project';
-import { currentLayout, building, buildError } from '../state/derived';
+import { currentLayout, currentLed, building, buildError } from '../state/derived';
 import { FONTS, fontDef } from '../text-layout/fonts';
 import { Card, StepBar, DimensionPlate, StepperSheet, STEP_NAMES } from './components';
 import { step, goToStep, backToLanding, cutEditorOpen, facesLifted } from '../state/ui';
-import { stageFocus } from '../state/preview';
+import { stageFocus, stageView } from '../state/preview';
+import { spotStrengthForVerdict } from '../viewport/scene-data';
+import type { DiffusionVerdict } from '../led/layout';
 import { StepSize } from './step-size';
 import { StepLight } from './step-light';
 import { StepPlace } from './step-place';
@@ -94,11 +96,65 @@ export function Wizard() {
 
 /* ---------------- Step 1 — Words (functional, Phase 1) ---------------- */
 
+/** §1.2 glow-evenness strip (Type B): a warm gradient bar with dots
+ *  at the real LED pitch scaled to the strip width; blur/opacity come
+ *  from the verdict table (even 0, scallop 0.35 blurred, dots 0.85). */
+function GlowStrip(props: { verdict: DiffusionVerdict; pitchMm: number; widthMm: number }) {
+  const W = 300;
+  const strength = spotStrengthForVerdict(props.verdict);
+  const spacing = props.widthMm > 0 && props.pitchMm > 0 ? (W * props.pitchMm) / props.widthMm : 0;
+  const dots: number[] = [];
+  if (strength > 0 && spacing >= 3) {
+    for (let x = spacing / 2; x < W; x += spacing) dots.push(x);
+  }
+  return (
+    <svg class="glow-strip" viewBox={`0 0 ${W} 14`} height="14" role="img" aria-label="Glow evenness preview">
+      <defs>
+        <linearGradient id="depth-glow-grad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#FFE9A8" />
+          <stop offset="0.5" stop-color="#FFC53D" />
+          <stop offset="1" stop-color="#FFE9A8" />
+        </linearGradient>
+        <filter id="depth-glow-blur" x="-20%" y="-60%" width="140%" height="220%">
+          <feGaussianBlur stdDeviation="1.8" />
+        </filter>
+      </defs>
+      <rect x="0" y="1" width={W} height="12" rx="6" fill="url(#depth-glow-grad)" />
+      {dots.map((x) => (
+        <circle
+          key={x}
+          cx={x}
+          cy="7"
+          r="3.4"
+          fill="#FFF6E0"
+          opacity={strength}
+          filter={props.verdict === 'scallop' ? 'url(#depth-glow-blur)' : undefined}
+        />
+      ))}
+    </svg>
+  );
+}
+
 function StepWords() {
   const p = project.value;
   const layout = currentLayout.value;
+  const led = currentLed.value;
   const def = fontDef(p.fontId);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // §1.2: changing depth steers the stage to the side (profile) view
+  // so the channel change is visible; the chip under the stage
+  // restores the front three-quarter view.
+  const changeDepth = (mm: number) => {
+    updateProject({ depthMm: clampDepth(mm) });
+    stageView.value = 'side';
+  };
+  const verdictWord = !led
+    ? ''
+    : led.diffusion.verdict === 'even'
+      ? 'Even glow'
+      : led.diffusion.verdict === 'scallop'
+        ? 'Slight ripple likely'
+        : 'Dots will show';
 
   return (
     <>
@@ -153,6 +209,15 @@ function StepWords() {
           >
             {facesLifted.value ? 'Put the faces back' : 'Lift the faces — see inside'}
           </button>
+          {stageView.value === 'side' && (
+            <button
+              type="button"
+              class="chip"
+              onClick={() => (stageView.value = 'three-quarter')}
+            >
+              Back to the front view
+            </button>
+          )}
         </div>
       </Card>
 
@@ -190,7 +255,7 @@ function StepWords() {
               type="button"
               class="step-btn"
               aria-label="Less deep"
-              onClick={() => updateProject({ depthMm: clampDepth(p.depthMm - 4) })}
+              onClick={() => changeDepth(p.depthMm - 4)}
             >
               −
             </button>
@@ -201,11 +266,21 @@ function StepWords() {
               type="button"
               class="step-btn"
               aria-label="Deeper"
-              onClick={() => updateProject({ depthMm: clampDepth(p.depthMm + 4) })}
+              onClick={() => changeDepth(p.depthMm + 4)}
             >
               +
             </button>
           </div>
+          {p.lightingMode !== 'none' && led && (
+            <>
+              <p class="scene-note depth-glow-line">
+                Depth {p.depthMm} mm · room for the light to spread{' '}
+                {Math.round(led.diffusion.dMm)} mm · {verdictWord}
+              </p>
+              <GlowStrip verdict={led.diffusion.verdict} pitchMm={led.diffusion.pMm} widthMm={layout?.widthMm ?? 0} />
+              <p class="scene-note">Preview — glow prediction, checked properly in Step 3</p>
+            </>
+          )}
         </div>
       </Card>
 
