@@ -15,6 +15,7 @@ export function SceneLazy(props: {
   label: string;
   legend?: string[];
   night?: boolean;
+  priority?: boolean;
 }) {
   const [Comp, setComp] = useState<SceneComponent | null>(null);
   useEffect(() => {

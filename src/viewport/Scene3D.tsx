@@ -4,6 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { currentDisplay } from '../state/derived';
 import { project } from '../state/project';
 import { reducedMotion, stageContext, stageFocus, stageView } from '../state/preview';
+import type { PresentPreset, PresentSceneId } from '../state/ui';
+import { getPresentBuilder, type PresentBuildResult } from './present-registry';
 import { meshObject } from './Viewport3D';
 import type {
   LedScene,
@@ -102,6 +104,20 @@ export interface SceneSpec {
   connectors?: { items: ConnectorSceneItem[] } | null;
   /** Increment to pulse the connector parts (§2.4 flush flip). */
   connectorPulseSeq?: number;
+  /** Wave 9 — Present my sign: a full presentation scene (room /
+   *  storefront) built by the lazy present-scenes module around the
+   *  real sign. `buildKey` changes rebuild the room; dark / preset /
+   *  spin are in-place writes (mode cross-fade, camera tween, spin
+   *  flag) applied by applyPresentUpdate — never a rebuild. */
+  present?: {
+    buildKey: string;
+    scene: PresentSceneId;
+    dark: boolean;
+    preset: PresentPreset;
+    presetSeq: number;
+    spin: boolean;
+    spinSeq: number;
+  } | null;
   /** Parts-stage camera framing override (piece focus bbox). */
   frameBox?: { cx: number; cy: number; radius: number } | null;
   /** Flip the sign over (rotate 180° around the height axis) so the
@@ -114,6 +130,10 @@ export interface SceneSpec {
   faceColor?: string;
   shellColor?: string;
   faceLifted?: boolean;
+  /** Lift height override (mm) — the Step 3 inside-letter stage uses
+   *  a half lift so the face reads as the letter's own lid, lifted
+   *  straight off its footprint (design review 2026-12-22). */
+  faceLiftMm?: number;
   faceOpacity?: number;
   faceEmissive?: number;
   shellEmissive?: number;
@@ -133,6 +153,9 @@ interface Registration {
   el: HTMLDivElement;
   spec: SceneSpec | null;
   ratio: number;
+  /** Wave 9: the full-screen Present overlay wins arbitration over
+   *  the step stages behind it (they stay "visible" to the IO). */
+  priority?: boolean;
 }
 
 const registrations = new Map<number, Registration>();
@@ -148,6 +171,27 @@ let camera: THREE.PerspectiveCamera | null = null;
 let controls: OrbitControls | null = null;
 let hemi: THREE.HemisphereLight | null = null;
 let sunLight: THREE.DirectionalLight | null = null;
+let rimLight: THREE.DirectionalLight | null = null;
+/* Wave 9 present-stage state: the built room + the in-place write
+ * bookkeeping (mode / preset / spin applied without a rebuild). */
+let builtPresent: PresentBuildResult | null = null;
+let builtPresentKey: string | null = null;
+let builtPresentScene: PresentSceneId | null = null;
+let builtPresentDark = false;
+let builtPresentPresetSeq = -1;
+let builtPresentPreset: PresentPreset = 'three-quarter';
+let builtPresentAspect = 0;
+let builtPresentSpinSeq = -1;
+let presentSpinWanted = false;
+let presentUserTouched = false;
+let presentTween: {
+  t0: number;
+  dur: number;
+  fromPos: THREE.Vector3;
+  toPos: THREE.Vector3;
+  fromTg: THREE.Vector3;
+  toTg: THREE.Vector3;
+} | null = null;
 let builtFor: { id: number; key: string } | null = null;
 let builtGroup: THREE.Group | null = null;
 /* Parts-stage in-place state (§0.2): when the incoming spec's parts
@@ -180,6 +224,11 @@ function ensureStage(): boolean {
   } catch {
     return false;
   }
+  // Wave 9: shadows on for the presentation scenes. Other stages set
+  // no castShadow flags and their lights don't cast, so this costs
+  // them nothing.
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(42, 4 / 3, 1, 40000);
@@ -193,7 +242,14 @@ function ensureStage(): boolean {
   const rim = new THREE.DirectionalLight(0x9cc2ff, 0.7);
   rim.position.set(-260, 200, 160);
   scene.add(rim);
+  rimLight = rim;
   controls = new OrbitControls(camera, renderer.domElement);
+  // Wave 9: any hands-on interaction cancels a camera-preset tween
+  // and stops the presentation auto-spin (until re-enabled by chip).
+  controls.addEventListener('start', () => {
+    presentTween = null;
+    presentUserTouched = true;
+  });
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
   controls.rotateSpeed = 0.85;
@@ -231,6 +287,18 @@ function ensureStage(): boolean {
         }
         if (t >= 1) weatherPulseStart = 0;
       }
+      // Wave 9: camera-preset tween (ease in-out, ~0.8s) + the
+      // presentation auto-spin gate (stops on first touch / tween).
+      if (presentTween) {
+        const t = Math.min(1, (performance.now() - presentTween.t0) / presentTween.dur);
+        const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        camera.position.lerpVectors(presentTween.fromPos, presentTween.toPos, e);
+        controls.target.lerpVectors(presentTween.fromTg, presentTween.toTg, e);
+        if (t >= 1) presentTween = null;
+      }
+      controls.autoRotate =
+        !!builtPresent && presentSpinWanted && !presentUserTouched && !presentTween;
+      controls.autoRotateSpeed = 0.7;
       controls.update();
       renderer.render(scene, camera);
     }
@@ -241,16 +309,22 @@ function ensureStage(): boolean {
 
 function disposeGroup(group: THREE.Group): void {
   group.traverse((obj) => {
-    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
-      obj.geometry.dispose();
-      const m = obj.material as THREE.Material | THREE.Material[];
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Sprite) {
+      const like = obj as THREE.Mesh;
+      like.geometry?.dispose();
+      const m = like.material as THREE.Material | THREE.Material[];
       (Array.isArray(m) ? m : [m]).forEach((x) => {
         const std = x as THREE.MeshStandardMaterial;
+        std.map?.dispose();
         std.emissiveMap?.dispose();
         x.dispose();
       });
     }
   });
+  builtPresent = null;
+  builtPresentKey = null;
+  builtPresentScene = null;
+  presentTween = null;
   builtPartMeshes = new Map();
   builtPartsKey = null;
   builtConnectorMeshes = [];
@@ -291,7 +365,11 @@ function viewDir(view: SceneSpec['view']): THREE.Vector3 {
     case 'bed':
       return new THREE.Vector3(0, -0.1, 1);
     case 'wall':
-      return new THREE.Vector3(0.35, -1, 0.52);
+      // Wave 9 design-review fix (wave8b REDO): the wall context is
+      // an ELEVATION — near-frontal at standing eye height (a whisper
+      // of angle + height so the shapes keep a hint of depth), never
+      // the ~50° look-down that read as a floor with decals on it.
+      return new THREE.Vector3(0.1, -1, 0.13);
     case 'three-quarter':
       return new THREE.Vector3(0.35, -1, 0.52);
     case 'back':
@@ -333,7 +411,7 @@ function frameOn(root: THREE.Object3D, spec: SceneSpec): void {
   controls.target.copy(centre);
   const dist =
     radius *
-    (spec.view === 'closeup' ? 1.45 : spec.view === 'wall' ? 2.6 : spec.view === 'bed' ? 1.9 : 2.1);
+    (spec.view === 'closeup' ? 1.45 : spec.view === 'wall' ? 1.85 : spec.view === 'bed' ? 1.9 : 2.1);
   camera.position.copy(centre).addScaledVector(viewDir(spec.view).normalize(), dist);
   camera.near = Math.max(1, radius / 60);
   camera.far = radius * 40;
@@ -378,10 +456,145 @@ function applyPartsUpdate(spec: SceneSpec): boolean {
   return true;
 }
 
+/** Prototype space (metres, Y-up, camera +z) → stage space (Z-up,
+ *  viewer at −Y): (x, y, z) → (x, −z, y). Matches the rotation the
+ *  present builders put on their root group. */
+function presentToStage(v: [number, number, number]): THREE.Vector3 {
+  return new THREE.Vector3(v[0], -v[2], v[1]);
+}
+
+/** Move the shared camera to a present preset — instantly on build /
+ *  under reduced motion, otherwise an ~0.8s eased tween. Portrait
+ *  framing rule (spec §4): FOV 68 + 1.3× pull-back under aspect 1. */
+function applyPresentCamera(preset: PresentPreset, snap: boolean): void {
+  if (!builtPresent || !camera || !controls) return;
+  builtPresentPreset = preset;
+  builtPresentAspect = camera.aspect || 1;
+  const pr = builtPresent.presets[preset];
+  const target = presentToStage(pr.target);
+  const pos = presentToStage(pr.pos);
+  const aspect = camera.aspect || 1;
+  /* Spec camera rule: portrait FOV 68, landscape 42. (An earlier
+   * 50/38 experiment fought the stale-FOV sync and lost — every
+   * scene preset in present-scenes.ts was tuned by screenshot at
+   * 68/42, so the FOV is part of the framing contract.) */
+  camera.fov = aspect < 1 ? 68 : 42;
+  camera.near = 0.05;
+  camera.far = 300;
+  camera.updateProjectionMatrix();
+  /* One scale for every stage shape: the presets are authored
+   * against the overlay's phone stage (aspect ≈ 0.87, half-HFOV
+   * tan ≈ 0.587, where the scale is 1). A taller canvas pulls the
+   * camera back, a wider one pushes it out — the subject keeps its
+   * designed frame share everywhere (design review §A). */
+  const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect;
+  const scale = THREE.MathUtils.clamp(0.587 / tanH, 0.55, 2.4);
+  const finalPos = target.clone().add(pos.sub(target).multiplyScalar(scale));
+  if (snap || reducedMotion) {
+    presentTween = null;
+    camera.position.copy(finalPos);
+    controls.target.copy(target);
+    controls.update();
+  } else {
+    presentTween = {
+      t0: performance.now(),
+      dur: 800,
+      fromPos: camera.position.clone(),
+      toPos: finalPos,
+      fromTg: controls.target.clone(),
+      toTg: target,
+    };
+  }
+}
+
+/** Present in-place update: mode cross-fade, preset tween, spin
+ *  flag — material/light/camera writes only, never a rebuild. */
+function applyPresentUpdate(spec: SceneSpec): void {
+  const P = spec.present;
+  if (!P || !builtPresent || builtPresentKey !== P.buildKey) return;
+  if (P.dark !== builtPresentDark) {
+    builtPresentDark = P.dark;
+    builtPresent.applyMode(P.dark);
+    if (scene) {
+      scene.background = new THREE.Color(P.dark ? builtPresent.bg.dark : builtPresent.bg.bright);
+    }
+  }
+  if (P.spinSeq !== builtPresentSpinSeq) {
+    builtPresentSpinSeq = P.spinSeq;
+    presentUserTouched = false;
+  }
+  presentSpinWanted = P.spin;
+  if (P.presetSeq !== builtPresentPresetSeq) {
+    builtPresentPresetSeq = P.presetSeq;
+    applyPresentCamera(P.preset, false);
+  }
+  /* The canvas reaches its overlay box asynchronously (move +
+   * resize land after the build snap), so the aspect the snap was
+   * computed with can be stale — when it drifts, re-apply the
+   * current preset with the true aspect. applyPresentCamera owns
+   * the FOV (50 portrait / 38 landscape); nothing else sets it. */
+  if (camera && Math.abs((camera.aspect || 1) - builtPresentAspect) > 0.02) {
+    applyPresentCamera(builtPresentPreset, true);
+  }
+}
+
+/** Build the presentation scene via the lazy builders module. The
+ *  stage's own lights step aside (the scene carries its own), tone
+ *  mapping switches to the prototype's ACES look, and the camera
+ *  snaps to the current preset. */
+function buildPresentRoot(spec: SceneSpec): THREE.Group | null {
+  const P = spec.present!;
+  const builder = getPresentBuilder();
+  const built = builder ? builder(P.scene) : null;
+  if (!built) return null;
+  builtPresent = built;
+  builtPresentKey = P.buildKey;
+  builtPresentScene = P.scene;
+  builtPresentDark = P.dark;
+  builtPresentPresetSeq = P.presetSeq;
+  builtPresentSpinSeq = P.spinSeq;
+  presentSpinWanted = P.spin;
+  presentUserTouched = false;
+  presentTween = null;
+  if (renderer) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+  }
+  if (scene) {
+    scene.background = new THREE.Color(P.dark ? built.bg.dark : built.bg.bright);
+  }
+  built.applyMode(P.dark);
+  if (hemi) hemi.intensity = 0;
+  if (sunLight) sunLight.intensity = 0;
+  if (rimLight) rimLight.intensity = 0;
+  if (controls) {
+    controls.minDistance = 0.3;
+    controls.maxDistance = 45;
+    controls.autoRotate = false;
+  }
+  applyPresentCamera(P.preset, true);
+  builtVisibleCount = currentDisplay.value?.length ?? 0;
+  builtSpecView = spec.view;
+  return built.group;
+}
+
 function buildGroup(spec: SceneSpec): THREE.Group | null {
   const display = currentDisplay.value;
   if (!scene) return null;
   if (!spec.parts && !display) return null;
+  // Leaving (or entering) Present restores the shared stage defaults;
+  // the present path re-applies its own below.
+  if (renderer) {
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMappingExposure = 1;
+  }
+  if (scene) scene.background = null;
+  if (controls) {
+    controls.autoRotate = false;
+    controls.minDistance = 40;
+    controls.maxDistance = 6000;
+  }
+  if (spec.present) return buildPresentRoot(spec);
   const colors = project.value.colors;
   const group = new THREE.Group();
   const wanted = display
@@ -390,10 +603,30 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       : display
     : [];
   const box = new THREE.Box3();
+  /* Wave 9 design-review fix (wave8b REDO): the wall context stands
+   * UP. Sign + door + person + wall rotate 90° about X into a true
+   * elevation — in the glyph plane the same shapes rendered as a
+   * floor with decals lying on it. The glyph-space bbox below is
+   * computed from local geometry so the §2.1 layout math (door /
+   * person placement) still works in glyph coordinates. */
+  const wallStand = spec.wallScene ? new THREE.Group() : null;
+  if (wallStand) {
+    wallStand.rotation.x = Math.PI / 2;
+    group.add(wallStand);
+    group.updateMatrixWorld(true);
+  }
+  const signParent: THREE.Object3D = wallStand ?? group;
   const add = (obj: THREE.Object3D) => {
-    group.add(obj);
+    signParent.add(obj);
     obj.updateMatrixWorld(true);
-    box.union(new THREE.Box3().setFromObject(obj));
+    if (wallStand && obj instanceof THREE.Mesh) {
+      obj.geometry.computeBoundingBox();
+      const lb = obj.geometry.boundingBox!.clone();
+      lb.translate(obj.position);
+      box.union(lb);
+    } else {
+      box.union(new THREE.Box3().setFromObject(obj));
+    }
   };
 
   if (spec.parts) {
@@ -495,7 +728,7 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
         // §2.3: the face is a diffuser — roughness + 0.05.
         (face.material as THREE.MeshStandardMaterial).roughness = spec.finishRoughness + 0.05;
       }
-      face.position.set(glyph.minX, glyph.minY, spec.faceLifted ? 34 : 0);
+      face.position.set(glyph.minX, glyph.minY, spec.faceLifted ? (spec.faceLiftMm ?? 34) : 0);
       add(face);
     }
   }
@@ -517,7 +750,7 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     doorShape.closePath();
     const door = new THREE.Mesh(new THREE.ShapeGeometry(doorShape), flatMat('#D3C9B2'));
     door.position.z = -6;
-    group.add(door);
+    signParent.add(door);
     const doorEdge = new THREE.LineLoop(
       new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(doorX1 - ws.doorW, floorY, 0),
@@ -528,10 +761,10 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       new THREE.LineBasicMaterial({ color: new THREE.Color('#8A939C') }),
     );
     doorEdge.position.z = -5;
-    group.add(doorEdge);
+    signParent.add(doorEdge);
     const handle = new THREE.Mesh(new THREE.CircleGeometry(22, 20), flatMat('#5B6670'));
     handle.position.set(doorX1 - 74, floorY + ws.doorH / 2, -5);
-    group.add(handle);
+    signParent.add(handle);
     // Person silhouette: capsule body + circle head, right of the sign.
     const personCx = box.max.x + 140 + ws.personW / 2;
     const headR = 125;
@@ -544,10 +777,10 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     body.closePath();
     const bodyMesh = new THREE.Mesh(new THREE.ShapeGeometry(body), flatMat('#8A939C'));
     bodyMesh.position.set(personCx, floorY, -6);
-    group.add(bodyMesh);
+    signParent.add(bodyMesh);
     const head = new THREE.Mesh(new THREE.CircleGeometry(headR, 24), flatMat('#8A939C'));
     head.position.set(personCx, floorY + ws.personH - headR, -6);
-    group.add(head);
+    signParent.add(head);
     // Floor strip + the wall itself, sized from the whole scene.
     const minX = Math.min(box.min.x, doorX1 - ws.doorW);
     const maxX = Math.max(box.max.x, personCx + ws.personW / 2);
@@ -557,14 +790,14 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       flatMat('#B8A888'),
     );
     floor.position.set((minX + maxX) / 2, floorY - 55, -7);
-    group.add(floor);
+    signParent.add(floor);
     const wall = new THREE.Mesh(
       new THREE.PlaneGeometry((maxX - minX) * 1.08 + 80, topY - (floorY - 110) + 80),
       flatMat('#F3EDE2'),
     );
     wall.position.set((minX + maxX) / 2, (topY + floorY - 110) / 2, -8);
     wall.userData.noFrame = true;
-    group.add(wall);
+    signParent.add(wall);
   }
 
   /* ---- Wave 8C §4.1: environment context (wall + porch roof) ---- */
@@ -1012,6 +1245,7 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
   if (sunLight) {
     sunLight.intensity = 2.0 * (spec.keyLightScale ?? 1) * (spec.contextScene?.sunScale ?? 1);
   }
+  if (rimLight) rimLight.intensity = 0.7;
   return root;
 }
 
@@ -1043,16 +1277,33 @@ function snapshotStage(): void {
     groupChildren: builtGroup
       ? builtGroup.children.map((c) => `${c.type}:${(c as THREE.Mesh).geometry?.type ?? ''}`)
       : [],
+    // Wave 9: presentation state for the Present-mode checks.
+    present: builtPresent
+      ? {
+          scene: builtPresentScene,
+          dark: builtPresentDark,
+          fitsRoom: builtPresent.fitsRoom,
+          signSizeM: builtPresent.signSizeM,
+          drawCalls: renderer?.info.render.calls ?? 0,
+          spinWanted: presentSpinWanted,
+          userTouched: presentUserTouched,
+        }
+      : null,
   };
 }
 
 function arbitrate(): void {
   let winner: { id: number; reg: Registration } | null = null;
+  let winnerP: { id: number; reg: Registration } | null = null;
   for (const [id, reg] of registrations) {
-    if (reg.ratio >= 0.2 && reg.spec && (!winner || reg.ratio > winner.reg.ratio)) {
+    if (reg.ratio < 0.2 || !reg.spec) continue;
+    if (reg.priority) {
+      if (!winnerP || reg.ratio > winnerP.reg.ratio) winnerP = { id, reg };
+    } else if (!winner || reg.ratio > winner.reg.ratio) {
       winner = { id, reg };
     }
   }
+  winner = winnerP ?? winner;
   if (!winner) return;
   if (!ensureStage() || !renderer || !scene || !camera) return;
   const { id, reg } = winner;
@@ -1115,7 +1366,44 @@ function arbitrate(): void {
       connectorPulseStart = performance.now();
     }
   }
+  // Wave 9: present mode/preset/spin changes are in-place writes on
+  // the room already on stage (spec §5 — never a rebuild).
+  if (specNow.present && builtPresent && builtPresentKey === specNow.present.buildKey) {
+    applyPresentUpdate(specNow);
+  }
   snapshotStage();
+}
+
+/**
+ * Wave 9 §6 — "Save a photo": one frame at pixel ratio 2, rendered
+ * and handed to toBlob in the same task (no preserveDrawingBuffer),
+ * downloaded as a clean PNG with no app UI in it. Restores the
+ * stage's pixel ratio immediately after.
+ */
+export function captureStagePhoto(filename: string): boolean {
+  if (!renderer || !scene || !camera || !builtGroup) return false;
+  const size = new THREE.Vector2();
+  renderer.getSize(size);
+  const prevRatio = renderer.getPixelRatio();
+  try {
+    renderer.setPixelRatio(2);
+    renderer.setSize(size.x, size.y, false);
+    renderer.render(scene, camera);
+    renderer.domElement.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }, 'image/png');
+    return true;
+  } finally {
+    renderer.setPixelRatio(prevRatio);
+    renderer.setSize(size.x, size.y, false);
+    renderer.render(scene, camera);
+  }
 }
 
 /* ---------------- the component ---------------- */
@@ -1125,6 +1413,9 @@ export function Scene3D(props: {
   label: string;
   legend?: string[];
   night?: boolean;
+  /** Wave 9: this stage wins arbitration while it is on screen
+   *  (the full-screen Present overlay). */
+  priority?: boolean;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(0);
@@ -1134,7 +1425,7 @@ export function Scene3D(props: {
     const el = boxRef.current;
     if (!el) return;
     const id = idRef.current;
-    const reg: Registration = { el, spec: props.spec, ratio: 0 };
+    const reg: Registration = { el, spec: props.spec, ratio: 0, priority: props.priority };
     registrations.set(id, reg);
     const io = new IntersectionObserver(
       (entries) => {
@@ -1149,6 +1440,9 @@ export function Scene3D(props: {
       io.disconnect();
       registrations.delete(id);
       if (builtFor?.id === id) builtFor = null;
+      // Hand the canvas back to whatever stage is on screen now
+      // (e.g. closing the Present overlay restores the step stage).
+      arbitrate();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
