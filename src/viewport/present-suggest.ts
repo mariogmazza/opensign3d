@@ -64,7 +64,7 @@ export const PRESENT_SCENES: PresentSceneMeta[] = [
       bright:
         'A small sign over the sofa, at the size it will really be — warm wood, soft wall, daylight from the side.',
       dark:
-        'Evening in. The lamp takes over, everything drops away, and the sign glows over the sofa like a nightlight for the room.',
+        'Night in. The lamp takes over, everything drops away, and the sign glows over the sofa like a nightlight for the room.',
     },
   },
   {

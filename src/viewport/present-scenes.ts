@@ -271,6 +271,7 @@ function buildSign(): SignBuild | null {
     if (base) {
       (base.material as THREE.MeshStandardMaterial).roughness = 0.6;
       base.position.set(glyph.minX, glyph.minY, 0);
+      base.castShadow = true;
       inner.add(base);
     }
     const shell = meshObject(glyph.shell, colors.shell, 1, {
@@ -280,6 +281,7 @@ function buildSign(): SignBuild | null {
     if (shell) {
       shellMats.push(shell.material as THREE.MeshStandardMaterial);
       shell.position.set(glyph.minX, glyph.minY, 0);
+      shell.castShadow = true;
       inner.add(shell);
     }
     const face = meshObject(glyph.face, colors.face, 1, {
@@ -289,8 +291,18 @@ function buildSign(): SignBuild | null {
     if (face) {
       const fm = face.material as THREE.MeshStandardMaterial;
       fm.roughness = 0.42;
+      /* Neon letter bodies are dark glass channel — the tube does
+       * the glowing. A full-brightness face under the trail turns
+       * the sign back into a front-lit one and the trail vanishes
+       * into it (Round 3 fix round, bar-neon frame). */
+      if (p.lightingMode === 'neon') fm.color.multiplyScalar(0.35);
       faceMats.push(fm);
       face.position.set(glyph.minX, glyph.minY, 0);
+      /* The letters throw a real contact shadow on the wall behind
+       * them — in daylight on a light wall that shadow is what makes
+       * a pale sign read as a solid object, not a watermark (design
+       * review Round 2, bakery-day). */
+      face.castShadow = true;
       inner.add(face);
     }
   }
@@ -302,6 +314,7 @@ function buildSign(): SignBuild | null {
    * of glowing points at the real pitch, over the coral-lit face. */
   let neonPoints: THREE.Points | null = null;
   let neonMat: THREE.PointsMaterial | null = null;
+  let neonHaloMat: THREE.PointsMaterial | null = null;
   if (p.lightingMode === 'neon' && led) {
     const product = ledProduct(p.ledProductId);
     const prod = product.kind === 'neon' ? product : ledProduct('neon-6x12');
@@ -309,7 +322,11 @@ function buildSign(): SignBuild | null {
     const pts: number[] = [];
     for (const g of led.glyphs) {
       const scene = ledScenePoints(g, prod, p.depthMm, baseMm);
-      for (const pt of scene.points) pts.push(pt.x, pt.y, pt.z);
+      /* The trail is drawn just PROUD of the face (z = depth + 3):
+       * at the true emitter depth the points sit behind the opaque
+       * diffuser and the tube is invisible — the presentation draws
+       * the same real path, worn on the face like a mounted tube. */
+      for (const pt of scene.points) pts.push(pt.x, pt.y, p.depthMm + 3);
     }
     if (pts.length > 0) {
       const geo = new THREE.BufferGeometry();
@@ -319,8 +336,8 @@ function buildSign(): SignBuild | null {
         // PointsMaterial size is a world-unit uniform — it is NOT
         // scaled by the parent group (positions are, via the model
         // matrix). The group is scaled 0.001 into metres, so the
-        // tube width is set in metres here: ~6mm of glowing core.
-        size: 0.0062,
+        // tube width is set in metres here: ~9mm of glowing core.
+        size: 0.009,
         sizeAttenuation: true,
         map: dotTexture(),
         transparent: true,
@@ -329,6 +346,20 @@ function buildSign(): SignBuild | null {
       });
       neonPoints = new THREE.Points(geo, neonMat);
       inner.add(neonPoints);
+      /* A second, larger, fainter copy of the same points is the
+       * tube's bloom — without it the 7 mm core reads as a dotted
+       * line of sparks instead of a glowing tube. */
+      neonHaloMat = new THREE.PointsMaterial({
+        color: new THREE.Color('#FF8A75'),
+        size: 0.024,
+        sizeAttenuation: true,
+        map: dotTexture(),
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      inner.add(new THREE.Points(geo, neonHaloMat));
     }
   }
 
@@ -378,12 +409,19 @@ function buildSign(): SignBuild | null {
     const emissiveCurve = 0.05 + 0.95 * k1 * k1;
     for (const m of faceMats) {
       m.emissiveIntensity = Math.min(1.05, plan.faceEmissive * emissiveCurve);
+      /* Neon: the TUBE is the light, not the letter body — dim the
+       * faces right down so the point trail reads against them
+       * (design review Round 3 gate: the trail must be SEEN). */
+      if (neonPoints) m.emissiveIntensity *= 0.22;
     }
     for (const m of shellMats) {
       m.emissiveIntensity = Math.min(0.85, plan.shellEmissive * emissiveCurve);
     }
     if (neonMat) {
       neonMat.opacity = lit ? 0.25 + 0.75 * k1 : 0;
+    }
+    if (neonHaloMat) {
+      neonHaloMat.opacity = lit ? 0.3 * k1 : 0;
     }
     if (neonPoints) neonPoints.visible = lit;
     sprite.visible = lit;
@@ -432,34 +470,71 @@ interface PresetOpts {
   cy: number;
   w: number;
   h: number;
-  /** Room-family scenes frame wider by default (furniture matters). */
-  roomy?: boolean;
-  street: PresentCameraPreset;
-  threeQuarter?: PresentCameraPreset;
+  /** Three-quarter view direction (target → camera), scene-flavoured
+   *  but always near-level: a presentation camera never Dutch-angles
+   *  the product (design review Round 2, small-sign frame). */
+  tqDir?: [number, number, number];
+  /** Frame-width share the sign takes in the three-quarter view.
+   *  Default 0.45 (Round 2 §A: hero ≥40–45% on phone AND tablet). */
+  tqSpan?: number;
+  /** How far the three-quarter target drops below the sign centre,
+   *  as a fraction of the frame's half-width at the sign — RELATIVE
+   *  to the camera distance, never absolute metres: an absolute
+   *  drop that suits a 1 m sign at 1.9 m throws a 21 cm desk sign
+   *  clean out of its own close-up frame (Round 3 fix round: the
+   *  small-sign frame was an empty wall). Default 0.15. */
+  tqDrop?: number;
+  frontSpan?: number;
+  /** Street/door view: direction + target are scene-authored, the
+   *  distance is fit-derived so the whole sign stays in frame. */
+  streetDir?: [number, number, number];
+  streetTarget?: [number, number, number];
+  streetSpan?: number;
 }
 
+/* The stage's aspect scale (Scene3D.applyPresentCamera) preserves
+ * frame share exactly at tan(half-HFOV) = 0.587 — the authored
+ * reference — on any canvas. So a distance derived from that
+ * reference holds the sign's frame share on phone and tablet alike:
+ * dist = (w/2) / (0.587 × span). Azimuth foreshortening cancels
+ * against the longer path (apparent width shrinks by cos(az) while
+ * the perpendicular distance shrinks by the same factor), so one
+ * formula serves front, three-quarter and street alike. */
+const TAN_REF = 0.587;
+const norm3 = (v: [number, number, number]): [number, number, number] => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+
 function presetsFor(o: PresetOpts): Record<PresentPreset, PresentCameraPreset> {
-  /* Design review §A: the default cameras frame the SIGN, not the
-   * set — hero ≥ ~45% of portrait frame width, dead area above the
-   * set ≤ ~10%. Distances scale off the sign's real width (portrait
-   * half-HFOV ≈ 17.3° after the stage's 1.3× pull-back), so a small
-   * desk sign gets a close camera and a long shop sign a wide one.
-   * The wide "street/door" preset carries the room context. */
-  const frontDist = clamp(o.w * 1.9, 1.5, 15);
-  const tqDist = clamp(o.w * 2.2, 1.7, 17);
+  /* Design review §A + Round 2 systematic fix: EVERY preset is
+   * fit-to-sign — the whole sign is always in frame and the default
+   * views hold it at ≥40–45% of frame width, for any sign width: a
+   * 21 cm desk sign gets a ~0.45 m camera, a 3.23 m shop sign a
+   * ~6 m one. No default camera may crop the product. */
+  const fit = (span: number) => (o.w / 2) / (TAN_REF * span);
+  const frontDist = clamp(fit(o.frontSpan ?? 0.47), 0.4, 18);
+  const tqDist = clamp(fit(o.tqSpan ?? 0.45), 0.45, 20);
+  const tqDir = norm3(o.tqDir ?? [0.36, 0.1, 0.93]);
+  const tqTarget: [number, number, number] = [
+    o.cx, o.cy - (o.tqDrop ?? 0.15) * tqDist * TAN_REF, 0.15,
+  ];
+  const cuDist = clamp(fit(0.8), 0.3, 8);
+  const stDir = norm3(o.streetDir ?? [0.16, -0.02, 0.99]);
+  const stTarget = o.streetTarget ?? [o.cx, o.cy - o.h * 0.2, 0.15];
+  const stDist = clamp(fit(o.streetSpan ?? 0.24), 1.2, 26);
+  const along = (t: [number, number, number], d: [number, number, number], dist: number) =>
+    [t[0] + d[0] * dist, t[1] + d[1] * dist, t[2] + d[2] * dist] as [number, number, number];
   return {
     front: {
-      target: [o.cx, o.cy, 0.2],
-      pos: [o.cx, o.cy + o.h * 0.05, frontDist],
+      target: [o.cx, o.cy, 0.15],
+      pos: [o.cx, o.cy + o.h * 0.03, frontDist],
     },
-    'three-quarter': o.threeQuarter ?? {
-      target: [o.cx, o.cy, 0.2],
-      pos: [o.cx + tqDist * 0.36, o.cy + o.h * 0.4 + 0.25, tqDist * 0.93],
-    },
-    street: o.street,
+    'three-quarter': { target: tqTarget, pos: along(tqTarget, tqDir, tqDist) },
+    street: { target: stTarget, pos: along(stTarget, stDir, stDist) },
     closeup: {
-      target: [o.cx, o.cy, 0.1],
-      pos: [o.cx + o.w * 0.16, o.cy + o.h * 0.12, clamp(o.w * 0.85, 1.0, 6)],
+      target: [o.cx + o.w * 0.08, o.cy, 0.1],
+      pos: along([o.cx + o.w * 0.08, o.cy, 0.1], norm3([0.16, 0.07, 0.98]), cuDist),
     },
   };
 }
@@ -521,8 +596,10 @@ function buildPlainWall(sign: SignBuild): PresentBuildResult {
   return finishRoot(root, {
     applyMode,
     presets: presetsFor({
-      cx: 0, cy, w: sign.wM, h: sign.hM, roomy: true,
-      street: { target: [0, cy, 0.2], pos: [1.2, cy + 0.3, clamp(sign.wM * 3.2, 5, 18)] },
+      cx: 0, cy, w: sign.wM, h: sign.hM,
+      streetDir: [0.14, -0.02, 0.99],
+      streetTarget: [0, cy, 0.2],
+      streetSpan: 0.2,
     }),
     bg: { bright: '#E8DFD2', dark: '#232A36' },
     fits: false,
@@ -543,8 +620,14 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
   const { hemi, sun } = baseLights(room, 1);
   const bakery = variant === 'bakery';
 
-  const brick = M(0xffffff, { map: brickTex('#E9DFCE', '#CBB99E'), rough: 0.95 });
-  box(room, 15, 5.6, 0.3, brick, 0, 2.8, -0.15, false); // wall
+  /* Brick deepened a step from the Round 1 cream (design review
+   * Round 2, bakery-day): a white/cream sign on cream brick washes
+   * out in daylight — the wall tone goes down so the product reads,
+   * with the letters' real contact shadow on top. The sign's own
+   * colours are untouched. */
+  const brick = M(0xffffff, { map: brickTex('#DCC7A2', '#AC9069'), rough: 0.95 });
+  const wallMesh = box(room, 15, 5.6, 0.3, brick, 0, 2.8, -0.15, false); // wall
+  wallMesh.receiveShadow = true;
   box(room, 15, 0.5, 0.34, M(0x51606e), 0, 5.85, -0.15); // cornice
   const ground = plane(room, 15, 6, M(0xffffff, { map: concreteTex(), rough: 1 }), 0, 0, 3);
   ground.rotation.x = -Math.PI / 2;
@@ -637,15 +720,19 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
   const bulbSprites: THREE.Sprite[] = [];
   let lanternMats: THREE.MeshStandardMaterial[] = [];
   if (bakery) {
+    /* Awning projection 0.95 m (a compact café awning): at the
+     * fit-to-sign camera distance the old 1.7 m projection put its
+     * front edge centimetres from the lens and it filled the lower
+     * frame like a striped table (Round 3 fix round, bakery-day). */
     const awnMat = M(0xffffff, { map: stripesTex('#B8452F', '#F3E7D3'), rough: 0.9 });
-    const awn = box(room, 7.6, 0.08, 1.7, awnMat, -1.6, 3.06, 0.85);
+    const awn = box(room, 7.6, 0.08, 0.95, awnMat, -1.6, 3.06, 0.475);
     awn.rotation.x = 0.32;
-    const awnSide = box(room, 7.6, 0.22, 0.06, awnMat, -1.6, 2.83, 1.68);
+    const awnSide = box(room, 7.6, 0.22, 0.06, awnMat, -1.6, 2.86, 0.93);
     awnSide.rotation.x = 0.1;
     for (let i = 0; i < 7; i++) {
       const bx = -4.9 + i * 1.1;
-      const by = 2.62 - Math.sin((i / 6) * Math.PI) * 0.12;
-      const b = ball(room, 0.055, M(0xffd9a0, { emissive: 0xffc978, ei: 0.15 }), bx, by, 1.55, 1);
+      const by = 2.8 - Math.sin((i / 6) * Math.PI) * 0.08;
+      const b = ball(room, 0.055, M(0xffd9a0, { emissive: 0xffc978, ei: 0.15 }), bx, by, 0.85, 1);
       b.castShadow = false;
       bulbs.push(b);
       /* Each bulb gets a tiny halo sprite so the string lights
@@ -653,7 +740,7 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
        * them; four faint dots don't count). Day: halos off. */
       const halo = glowSprite('#FFC978');
       halo.scale.set(0.34, 0.34, 1);
-      halo.position.set(bx, by, 1.55);
+      halo.position.set(bx, by, 0.85);
       (halo.material as THREE.SpriteMaterial).opacity = 0;
       room.add(halo);
       bulbSprites.push(halo);
@@ -707,19 +794,17 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
     applyMode,
     presets: presetsFor({
       cx: signCx, cy: signCy, w: sign.wM, h: sign.hM,
-      // Raised three-quarter: over the awning, sign-first — the
-      // first capture sat under the awning and lost the shop.
-      // Pedestrian three-quarter: eye height, looking UP at the
-      // sign — the awning reads as a thin band under it instead of
-      // a striped table filling the lower frame (first captures).
-      threeQuarter: {
-        target: [signCx, signCy - 0.55 * s, 0.2],
-        pos: [signCx + 0.95 * s, 2.65 * s, 2.9 * s],
-      },
-      street: {
-        target: [signCx * 0.6, 1.9 * s, 0],
-        pos: [signCx + 1.4 * s, 1.7 * s, clamp(9.6 * s, 6, 22)],
-      },
+      // Pedestrian three-quarter: just under sign height, looking
+      // slightly UP at it — the awning reads as a thin band under
+      // the sign instead of a striped table filling the lower frame.
+      // Distance is fit-derived (Round 2 §A): a 3.23 m sign pulls
+      // the camera back until the WHOLE sign is in frame.
+      tqDir: [0.32, -0.34, 0.9],
+      tqSpan: 0.42,
+      tqDrop: 0.1,
+      streetDir: [0.15, -0.03, 0.99],
+      streetTarget: [signCx * 0.6, 1.9 * s, 0],
+      streetSpan: 0.2,
     }),
     bg: { bright: '#BFE0EE', dark: '#2E3A5C' },
     fits,
@@ -741,8 +826,12 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
 
   const floor = plane(room, 11, 8, M(0xffffff, { map: woodTex('#B0824F', '#8A6136'), rough: 0.8 }), 0, 0, 2.5);
   floor.rotation.x = -Math.PI / 2;
-  box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex('#EFE6D8') }), 0, 2.2, -0.12, false);
-  box(room, 0.25, 4.4, 8, M(0xffffff, { map: plasterTex('#E4D8C6') }), -5.4, 2.2, 2.5, false);
+  const backWall = box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex('#EFE6D8') }), 0, 2.2, -0.12, false);
+  backWall.receiveShadow = true;
+  /* No side wall (design review Round 2): the unlit return wall
+   * rendered as a hard navy wedge in the stage corner of every
+   * living frame. The set is a single dressed wall now — the stage
+   * background beyond it reads as room darkness at night. */
   // sofa — two seat cushions with a seam gap, two back cushions,
   // two throw cushions (design review: one centred cushion reads as
   // a mistake; three boxes don't read as a sofa)
@@ -756,8 +845,12 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
   box(room, 1.42, 0.22, 0.95, sofaSoft, 0.83, 0.98, 0.92);
   box(room, 1.42, 0.52, 0.16, sofaSoft, -0.83, 1.32, 0.52).rotation.x = -0.1;
   box(room, 1.42, 0.52, 0.16, sofaSoft, 0.83, 1.32, 0.52).rotation.x = -0.1;
-  box(room, 0.55, 0.55, 0.18, M(0xe8b04b, { rough: 0.95 }), -1.25, 1.35, 0.62).rotation.x = -0.15;
-  box(room, 0.5, 0.5, 0.17, M(0xc96f4a, { rough: 0.95 }), 1.28, 1.33, 0.63).rotation.x = -0.15;
+  /* No throw cushions (design review Round 2 offered "angled,
+   * soft-edged, or removed" — the box version stood like a slab,
+   * the soft ellipsoid version read as two balls and kept landing
+   * half-cropped at the frame edges, because the sofa is wider
+   * than any fit-to-sign frame at its depth. The sofa's own seat
+   * and back cushions carry the read on their own.) */
   // rug + coffee table — a low bowl and a stack of books on top
   // (rectangles read "books"; a lone sphere read "bowling ball")
   const rug = plane(room, 4.4, 2.6, M(0xffffff, { map: rugTex(), rough: 1 }), 0, 0.012, 2.6);
@@ -769,16 +862,17 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
   box(room, 0.3, 0.045, 0.22, M(0x9b2226, { rough: 0.8 }), -0.38, 0.49, 2.42, false);
   box(room, 0.26, 0.04, 0.19, M(0x33475b, { rough: 0.8 }), -0.38, 0.53, 2.42, false).rotation.y = 0.18;
   /* Floor lamp (the night light source). Design review: never a
-   * HALF prop at the frame edge — the sign-first default camera
-   * leaves it fully out of frame; the wide "From the door" view
-   * includes it whole. It sits beside the sofa's left arm. */
-  cyl(room, 0.16, 0.2, 0.05, M(0x33475b, { metal: 0.4, rough: 0.4 }), -2.45, 0.03, 0.7);
-  cyl(room, 0.025, 0.025, 1.7, M(0x33475b, { metal: 0.4, rough: 0.4 }), -2.45, 0.88, 0.7);
+   * HALF prop at the frame edge — the fit-to-sign default cameras
+   * leave it fully out of frame; the wide "From the door" view is
+   * composed to include it whole. It sits beside the sofa's left
+   * arm, pulled in from the wall edge (Round 2: still clipped). */
+  cyl(room, 0.16, 0.2, 0.05, M(0x33475b, { metal: 0.4, rough: 0.4 }), -2.3, 0.03, 0.7);
+  cyl(room, 0.025, 0.025, 1.7, M(0x33475b, { metal: 0.4, rough: 0.4 }), -2.3, 0.88, 0.7);
   const shadeMat = M(0xffe3b3, { emissive: 0xffc978, ei: 0.25, rough: 0.9 });
-  const shade = cyl(room, 0.3, 0.38, 0.42, shadeMat, -2.45, 1.85, 0.7);
+  const shade = cyl(room, 0.3, 0.38, 0.42, shadeMat, -2.3, 1.85, 0.7);
   shade.castShadow = false;
   const lampLight = new THREE.PointLight(0xffc978, 3, 6 * s, 1.8);
-  lampLight.position.set(-2.45 * s, 1.8 * s, 0.9 * s);
+  lampLight.position.set(-2.3 * s, 1.8 * s, 0.9 * s);
   root.add(lampLight);
   // frames flanking the sign
   for (const [fx, fw, col] of [[-3.3, 0.85, 0xc96f4a], [3.35, 0.7, 0x7a9b76]] as const) {
@@ -786,39 +880,51 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
     box(room, fw, fw * 1.25, 0.03, M(col, { rough: 0.9 }), fx, 2.5, 0.05, false);
   }
 
-  const signBottom = Math.max(1.98 * s, 3.0 * s - sign.hM / 2);
+  /* Hung where a sign over a sofa actually hangs: centre ~2.55 m,
+   *  a comfortable gap over the sofa back (1.75 m) — the old 3.0 m
+   *  centre put the sign and the sofa in two different frames at
+   *  fit-to-sign distances (Round 3 fix round, living frames). */
+  const signBottom = Math.max(1.95 * s, 2.55 * s - sign.hM / 2);
   sign.mount.position.set(0, signBottom, 0.05 * s);
   root.add(sign.mount);
   const signCy = signBottom + sign.hM / 2;
 
-  /* Default-camera distance follows the sign's real width: a 21 cm
-   * desk sign gets a ~1.2 m camera, a 1 m sign ~2.9 m — the hero
-   * keeps its frame share instead of shrinking into the wall. */
-  const tqD = clamp(sign.wM * 3.4, 1.15, 2.9) * s;
+  const wallMat = backWall.material as THREE.MeshStandardMaterial;
+  const floorMat = floor.material as THREE.MeshStandardMaterial;
   const applyMode = (dark: boolean) => {
-    hemi.intensity = dark ? 0.24 : 0.9;
-    sun.intensity = dark ? 0.15 : 2.2;
-    lampLight.intensity = dark ? 13 : 3;
+    /* Night means NIGHT (design review Round 2): ambient drops
+     * until the lamp and the sign are clearly the only light
+     * sources — the old grade rendered 7 pm and called it night.
+     * The wall/floor albedos drop too: near-white plaster under a
+     * lamp point-light still read as daylight beige (Round 3). */
+    hemi.intensity = dark ? 0.09 : 0.9;
+    sun.intensity = dark ? 0.04 : 2.2;
+    lampLight.intensity = dark ? 9 : 3;
     shadeMat.emissiveIntensity = dark ? 1.1 : 0.25;
+    wallMat.color.set(dark ? 0x776c5c : 0xffffff);
+    floorMat.color.set(dark ? 0x8a7a68 : 0xffffff);
     sign.applyGlow(dark ? 1 : 0.2);
   };
   applyMode(false);
   return finishRoot(root, {
     applyMode,
     presets: presetsFor({
-      cx: 0, cy: signCy, w: sign.wM, h: sign.hM, roomy: true,
-      // Biased down-left so the sofa's cushions read under the sign
-      // (the critic's night frame showed a wall with a sofa sliver).
-      threeQuarter: {
-        target: [-0.3 * s, signCy - 0.4 * s, 0.3],
-        pos: [tqD * 0.42, signCy + 0.1 * s, tqD * 0.9],
-      },
-      street: { // "From the door" — the wide view, lamp included whole
-        target: [0, signCy - 0.4 * s, 0.3],
-        pos: [3.9 * s, 1.8 * s, 7.0 * s],
-      },
+      cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
+      // Near-level, sign-centred (Round 2 small-sign frame: the old
+      // biased target + close wide lens Dutch-angled a desk sign
+      // into the corner). Target dropped so the sofa reads under
+      // the sign; the lamp stays fully out of these frames.
+      tqDir: [0.34, 0.07, 0.94],
+      tqSpan: 0.45,
+      tqDrop: 0.45,
+      // "From the door" — the wide view, composed wide enough that
+      // the floor lamp (x −2.3, shade r 0.38) is inside the frame
+      // whole, never clipped.
+      streetDir: [0.49, -0.1, 0.84],
+      streetTarget: [-0.2 * s, signCy - 0.5 * s, 0.3],
+      streetSpan: 0.17,
     }),
-    bg: { bright: '#E8DFD2', dark: '#232A36' },
+    bg: { bright: '#E8DFD2', dark: '#161C28' },
     fits,
     sign,
   });
@@ -856,7 +962,7 @@ function buildBar(sign: SignBuild): PresentBuildResult {
   const bottleMats = glassCols.map((c) =>
     new THREE.MeshStandardMaterial({
       color: new THREE.Color(c), roughness: 0.15, metalness: 0.1,
-      emissive: new THREE.Color(c), emissiveIntensity: 0.07,
+      emissive: new THREE.Color(c), emissiveIntensity: 0.12,
     }),
   );
   /* Bottles in loose clusters of 2–3 with real gaps, three height
@@ -945,17 +1051,18 @@ function buildBar(sign: SignBuild): PresentBuildResult {
   return finishRoot(root, {
     applyMode,
     presets: presetsFor({
-      cx: 0, cy: signCy, w: sign.wM, h: sign.hM, roomy: true,
-      // Biased down so the counter front and stools share the frame
-      // (the first capture was sign + shelves over a black void).
-      threeQuarter: {
-        target: [0, signCy - 0.75 * s, 0.3],
-        pos: [1.5 * s, 1.95 * s, 4.6 * s],
-      },
-      street: { // "From the door"
-        target: [0, signCy - 0.5 * s, 0.3],
-        pos: [4.1 * s, 1.9 * s, 7.2 * s],
-      },
+      cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
+      // Round 2 verdict on this scene was PASS with one note: if
+      // the hero-framing fix touches the bar, nudge the camera in
+      // slightly — do not re-stage it. Span 0.34 (from ~0.17) is
+      // that nudge: same angle, same low target so the counter
+      // front and stools still share the frame's lower edge.
+      tqDir: [0.33, 0.02, 0.94],
+      tqSpan: 0.3,
+      tqDrop: 0.6,
+      streetDir: [0.51, -0.03, 0.86], // "From the door"
+      streetTarget: [0, signCy - 0.5 * s, 0.3],
+      streetSpan: 0.2,
     }),
     bg: { bright: '#232830', dark: '#0E1116' },
     fits,
@@ -1001,20 +1108,37 @@ function buildPlayroom(sign: SignBuild, variant: 'playroom' | 'office'): Present
   for (const [lx, lz] of [[-0.21, -0.18], [0.21, -0.18], [-0.21, 0.18], [0.21, 0.18]] as const) {
     cyl(chair, 0.024, 0.024, 0.6, M(0x9aa3ab, { metal: 0.5, rough: 0.4 }), lx, 0.3, lz, 8);
   }
-  chair.position.set(-0.5, 0, 1.42);
-  chair.rotation.y = 0.3;
+  /* The chair sits tucked INTO the desk's left bay, seat in the
+   * under-desk gap and its back rising just above the desk top
+   * beside the monitor — the one spot the sign-first camera can
+   * actually see (Round 3 fix round: a chair in front of the desk
+   * at fit-to-sign distance falls below the frame entirely, which
+   * is why the Round 2 chair "wasn't there"). */
+  chair.position.set(-1.78, 0, 0.82);
+  chair.rotation.y = 0.35;
   room.add(chair);
+  /* A bookshelf over the desk, with books (Round 2 §E: the caption
+   * promises "shelves of books beside it" — now the default frame
+   * actually contains a shelf of book spines beside the sign, not
+   * just the wide wall run only the door view can see). */
+  box(room, 1.3, 0.05, 0.3, M(0xf2efe9, { rough: 0.5 }), -1.45, 1.98, 0.2);
+  const bookCols = [0xe4572e, 0x2e7cf6, 0xffc53d, 0x2fbf9b, 0x9b5de5, 0x577590];
+  for (let i = 0; i < 6; i++) {
+    const bh = 0.26 + (i % 3) * 0.05;
+    box(room, 0.13, bh, 0.2, M(bookCols[i]!, { rough: 0.8 }), -2.02 + i * 0.185, 2.01 + bh / 2, 0.2, false);
+  }
   /* Task lamp at believable scale (~55 cm over the desk): base,
-   * post, angled arm, shade — not a floating house-shaped glyph. */
-  cyl(room, 0.09, 0.11, 0.03, M(0x33475b, { metal: 0.4, rough: 0.4 }), -2.0, 1.08, 0.35);
-  cyl(room, 0.016, 0.016, 0.3, M(0x33475b, { metal: 0.4, rough: 0.4 }), -2.0, 1.24, 0.35, 8);
-  const arm = cyl(room, 0.014, 0.014, 0.36, M(0x33475b, { metal: 0.4, rough: 0.4 }), -1.87, 1.46, 0.38, 8);
+   * post, angled arm, shade — not a floating house-shaped glyph.
+   * Pulled right so the tightened frame never clips it. */
+  cyl(room, 0.09, 0.11, 0.03, M(0x33475b, { metal: 0.4, rough: 0.4 }), -1.85, 1.08, 0.35);
+  cyl(room, 0.016, 0.016, 0.3, M(0x33475b, { metal: 0.4, rough: 0.4 }), -1.85, 1.24, 0.35, 8);
+  const arm = cyl(room, 0.014, 0.014, 0.36, M(0x33475b, { metal: 0.4, rough: 0.4 }), -1.72, 1.46, 0.38, 8);
   arm.rotation.z = -0.65;
   const dShadeMat = M(0xffc53d, { emissive: 0xffb45e, ei: 0.3 });
-  const dShade = cyl(room, 0.04, 0.09, 0.12, dShadeMat, -1.74, 1.56, 0.4);
+  const dShade = cyl(room, 0.04, 0.09, 0.12, dShadeMat, -1.59, 1.56, 0.4);
   dShade.rotation.z = -0.65;
   const deskLight = new THREE.PointLight(0xffc978, 2, 4 * s, 1.8);
-  deskLight.position.set(-1.8 * s, 1.55 * s, 0.6 * s);
+  deskLight.position.set(-1.65 * s, 1.55 * s, 0.6 * s);
   root.add(deskLight);
   if (office) {
     // wall panels + a couch where the beanbag was + a plant
@@ -1057,17 +1181,17 @@ function buildPlayroom(sign: SignBuild, variant: 'playroom' | 'office'): Present
   return finishRoot(root, {
     applyMode,
     presets: presetsFor({
-      cx: signCx, cy: signCy, w: sign.wM, h: sign.hM, roomy: true,
-      // Sign-first (design review: PLAY at ~25% of the wall competed
-      // with the monitor) — the desk stays in the lower third.
-      threeQuarter: {
-        target: [signCx, signCy - 0.3 * s, 0.3],
-        pos: [signCx + 1.0 * s, signCy + 0.05 * s, 2.3 * s],
-      },
-      street: { // "From the door"
-        target: [signCx, signCy - 0.4 * s, 0.3],
-        pos: [3.9 * s, 1.85 * s, 7.0 * s],
-      },
+      cx: signCx, cy: signCy, w: sign.wM, h: sign.hM,
+      // Sign-first (design review Round 2: the sign sat high, small
+      // and alone on a blank wall) — fit-to-sign distance, target
+      // dropped so the desk, chair and book shelf share the lower
+      // third under the hero.
+      tqDir: [0.34, 0.05, 0.94],
+      tqSpan: 0.45,
+      tqDrop: 0.5,
+      streetDir: [0.49, -0.06, 0.87], // "From the door"
+      streetTarget: [signCx, signCy - 0.45 * s, 0.3],
+      streetSpan: 0.2,
     }),
     bg: { bright: office ? '#DDE4EC' : '#DDEEDF', dark: '#1F2733' },
     fits,
