@@ -214,6 +214,29 @@ try {
 
   const sawDuringScaled = await phone.evaluate(() => window.__sawBuilding === true);
   check('building flag stayed down for the scaled-sign Present sessions', sawDuringScaled === false);
+
+  // ---- NEON sign in the bar (design review Round 3 gate: the
+  // app's signature mode must be shown to the critic) ----
+  await phone.evaluate(() => window.__os3d.updateProject({
+    text: 'OPEN', letterHeightMm: 150, lightingMode: 'neon', ledProductId: 'neon-6x12',
+  }));
+  await phone.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await phone.waitForTimeout(600);
+  await phone.getByRole('button', { name: 'See it in a room' }).click();
+  await phone.locator('.present-overlay').getByRole('button', { name: /^Bar/ }).click();
+  await waitScene(phone, 'bar');
+  const pNeon0 = await present(phone);
+  if (!pNeon0?.dark) {
+    await phone.locator('.present-overlay').getByRole('button', { name: /Night|Lights up/ }).click();
+    await waitScene(phone, 'bar', true);
+  }
+  const pNeon = await present(phone);
+  check('neon-mode sign presents in the bar at night', pNeon?.scene === 'bar' && pNeon?.dark === true, JSON.stringify(pNeon?.signSizeM));
+  await spinOff(phone);
+  await phone.waitForTimeout(400);
+  await shot(phone, 'wave9app-bar-neon.png');
+  await phone.locator('.present-overlay').getByRole('button', { name: /Back/ }).click();
+  await phone.waitForTimeout(500);
   await phone.close();
 
   // ================= Tablet =================

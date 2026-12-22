@@ -726,6 +726,32 @@ Mario's gate — nothing from this wave has been shown to him.
   ~75% of the stage with the face lift halved (12 mm, straight
   over the footprint) and the hint pill moved to the stage's
   top corner so the strip sample never runs through it.
+- Round 3 fix round (design review
+  `docs/DESIGN-REVIEW-ROUND2-2026-12-22.md`: 4 of 11 passed;
+  the 7 REDOs fixed): every Present preset is now fit-to-sign —
+  camera distance derives from the sign's real width at the
+  stage's reference half-HFOV, so the whole sign is always in
+  frame at ≥40–45% of frame width on phone and tablet, for any
+  sign (the 3.23 m EMPORIUM was cropped by its own camera; the
+  21 cm DESK sign sat at 16% in a corner at a Dutch angle).
+  Target drops are relative to distance, never absolute metres
+  (an absolute drop threw the desk sign out of its close-up).
+  Bakery brick deepened + the letters cast a real contact
+  shadow, so a pale sign reads as a solid object in daylight.
+  Living room: sign re-hung at a 2.55 m centre over the sofa,
+  "Night" is now night (ambient + wall/floor albedos down; the
+  lamp and sign are the only sources), the unlit side-wall
+  wedge is gone, throw cushions removed (the critic's third
+  option — box = slab, ellipsoid = balls at the frame edge).
+  Playroom: a book shelf with spines over the desk (the caption
+  promised them) and the chair tucked into the desk bay where
+  the camera can see it. Step 2 wall view: the sign gets its
+  own silhouette as a contact shadow on the wall — same colours
+  and opacity as "Just the sign", no longer a ghost. New gated
+  frame: `wave9app-bar-neon.png` — a neon-mode OPEN in the bar,
+  the trail drawn proud of darkened letter bodies so the glow
+  points at the real pitch actually read. The 4 Round-2 PASS
+  frames are byte-untouched.
 - Verification: vitest 177/177 (162 + 15 new `suggestScene`
   table/override/default tests); `scripts/wave9-check.mjs` —
   ALL PASS: zero page errors at 390×844 and 820×1180, Present
@@ -742,4 +768,5 @@ Mario's gate — nothing from this wave has been shown to him.
   `wave9app-{bakery-dusk,living-night}-tablet.png`,
   `wave8fix-step2-wall250-phone.png`,
   `wave8fix-step3-inside-letter-phone.png` in `../shots/` —
-  all awaiting design review.
+  the Round-3 set (7 fixed frames + the new neon frame) is
+  awaiting design review Round 3.
