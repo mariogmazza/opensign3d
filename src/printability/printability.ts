@@ -154,7 +154,43 @@ export function analyseOrientation(
       if (p[2] > z1) z1 = p[2];
     }
   }
-  const footprint = Math.max(0, (x1 - x0) * (y1 - y0));
+  // Footprint = the part's projected SOLID area on the bed plane
+  // (rasterised triangle shadows), NOT its bounding box: a hollow
+  // ring stands on its rim, and its shadow is the ring itself — the
+  // bbox would punish every counter and concave letter (ENG §1.2's
+  // rule is aimed at knife-edge contact, not at hollowness).
+  const CELL = 2;
+  const cols = Math.max(1, Math.ceil((x1 - x0) / CELL));
+  const rows = Math.max(1, Math.ceil((y1 - y0) / CELL));
+  const covered = new Set<number>();
+  const inTri = (px: number, py: number, t: Tri): boolean => {
+    const d =
+      (t.b[1] - t.c[1]) * (t.a[0] - t.c[0]) + (t.c[0] - t.b[0]) * (t.a[1] - t.c[1]);
+    if (Math.abs(d) < 1e-9) return false;
+    const a = ((t.b[1] - t.c[1]) * (px - t.c[0]) + (t.c[0] - t.b[0]) * (py - t.c[1])) / d;
+    const b = ((t.c[1] - t.a[1]) * (px - t.c[0]) + (t.a[0] - t.c[0]) * (py - t.c[1])) / d;
+    const c = 1 - a - b;
+    return a >= -1e-6 && b >= -1e-6 && c >= -1e-6;
+  };
+  for (const t of tris) {
+    const tx0 = Math.min(t.a[0], t.b[0], t.c[0]);
+    const tx1 = Math.max(t.a[0], t.b[0], t.c[0]);
+    const ty0 = Math.min(t.a[1], t.b[1], t.c[1]);
+    const ty1 = Math.max(t.a[1], t.b[1], t.c[1]);
+    if ((tx1 - tx0) * (ty1 - ty0) < 1e-6) continue; // vertical wall: no shadow
+    const c0 = Math.max(0, Math.floor((tx0 - x0) / CELL));
+    const c1 = Math.min(cols - 1, Math.floor((tx1 - x0) / CELL));
+    const r0 = Math.max(0, Math.floor((ty0 - y0) / CELL));
+    const r1 = Math.min(rows - 1, Math.floor((ty1 - y0) / CELL));
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const px = x0 + (c + 0.5) * CELL;
+        const py = y0 + (r + 0.5) * CELL;
+        if (inTri(px, py, t)) covered.add(r * cols + c);
+      }
+    }
+  }
+  const footprint = covered.size * CELL * CELL;
   const totalSurface = tris.reduce((s, t) => s + t.area, 0);
 
   // Bed face: triangles facing straight down (−Z within 1°) resting on
