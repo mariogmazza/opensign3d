@@ -65,7 +65,8 @@ export function StepPlace() {
       ? {
           key: `weather-${p.environment}-${p.depthMm}-${weather.totalDrains}-${weather.glandGlyphIndex}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
           glyphs: 'all',
-          view: 'lowback',
+          view: 'front',
+          flipBack: true,
           weather: weatherScene(weather, led.glyphs),
           depthMm: p.depthMm,
         }
@@ -77,7 +78,8 @@ export function StepPlace() {
     ? {
         key: `wiring-${p.psuLocation}-${p.depthMm}-${power?.psu.watts ?? 0}-${weather?.glandGlyphIndex ?? ''}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
         glyphs: 'all',
-        view: 'back',
+        view: 'front',
+        flipBack: true,
         wiring,
         depthMm: p.depthMm,
       }
@@ -171,7 +173,7 @@ export function StepPlace() {
             What the weather kit changed
           </h2>
           <p class="lede">
-            See it from behind and below — the blue dots are the weep holes, the orange piece is
+            See it from behind and below — the teal dots are the weep holes, the orange piece is
             where the cable enters. These are shapes in your print files, not advice — the
             checks below verify every one of them.
           </p>
@@ -179,7 +181,7 @@ export function StepPlace() {
             spec={weatherSpec}
             label="The back of your sign from below: weep holes and the cable gland"
             legend={[
-              `Blue dots = ${weather.totalDrains} weep holes at the low points`,
+              `Teal dots = ${weather.totalDrains} weep holes at the low points`,
               'Orange = cable gland, entry from below',
             ]}
           />

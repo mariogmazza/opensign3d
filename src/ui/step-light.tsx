@@ -407,7 +407,11 @@ export function StepLight() {
                   : mode === 'none'
                     ? 'No lights — a plain, handsome sign'
                     : 'The faces glow',
-            showDots ? 'Dots showing — that is the honest night prediction' : 'Smooth glow',
+            showDots
+              ? 'Dots showing — that is the honest night prediction'
+              : led?.diffusion.verdict === 'scallop'
+                ? 'Slight ripple expected at night'
+                : 'Smooth glow',
           ]}
         />
       </Card>

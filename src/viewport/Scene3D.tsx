@@ -31,6 +31,10 @@ export interface SceneSpec {
   key: string;
   glyphs: number[] | 'all';
   view: 'front' | 'back' | 'lowback' | 'closeup';
+  /** Flip the sign over (rotate 180° around the height axis) so the
+   *  BACK faces the camera — letters read mirrored, as a real back
+   *  view should. For the wiring + weather stages. */
+  flipBack?: boolean;
   night?: boolean;
   wall?: { color: string; haloColor?: string } | null;
   shellOpacity?: number;
@@ -186,6 +190,7 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       wallMat,
     );
     wall.position.set(centre.x, centre.y, -8);
+    wall.userData.noFrame = true;
     group.add(wall);
     if (spec.wall.haloColor) {
       const glow = new THREE.Mesh(
@@ -199,6 +204,7 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
         }),
       );
       glow.position.set(centre.x, centre.y, -5);
+      glow.userData.noFrame = true;
       group.add(glow);
     }
   }
@@ -267,15 +273,20 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     cap.position.set(psu.centre.x, psu.centre.y, psu.centre.z + psu.dims[2] / 2 + 1);
     group.add(cap);
     for (const run of runs) {
-      group.add(cylinderBetween(run.from, run.to, 1.7, run.isGland ? '#FF6B57' : '#E8A100'));
+      group.add(cylinderBetween(run.from, run.to, 2.2, run.isGland ? '#FF6B57' : '#E8A100'));
     }
   }
 
   if (spec.weather) {
     for (const d of spec.weather.drains) {
       const disc = new THREE.Mesh(
-        new THREE.CylinderGeometry(d.diameterMm / 2, d.diameterMm / 2, 2.4, 14),
-        new THREE.MeshStandardMaterial({ color: new THREE.Color('#2E7CF6'), roughness: 0.4 }),
+        new THREE.CylinderGeometry(Math.max(3, d.diameterMm / 2), Math.max(3, d.diameterMm / 2), 2.4, 14),
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color('#35E0C8'),
+          emissive: new THREE.Color('#35E0C8'),
+          emissiveIntensity: 0.35,
+          roughness: 0.4,
+        }),
       );
       disc.rotation.x = Math.PI / 2;
       disc.position.set(d.x, d.y, 1);
@@ -297,17 +308,20 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       const mat = new THREE.MeshBasicMaterial({
         color: new THREE.Color('#FFB020'),
         transparent: true,
-        opacity: 0.32,
+        opacity: 0.5,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
+      // The sheet extends well past the letter on every side — a plane
+      // that stops at the outline would hide inside the solid letter,
+      // and at whole-sign zoom a small lip is only a couple of pixels.
       let plane: THREE.Mesh;
       if (cut.axis === 'x') {
-        plane = new THREE.Mesh(new THREE.PlaneGeometry(cut.heightMm, spec.depthMm), mat);
+        plane = new THREE.Mesh(new THREE.PlaneGeometry(cut.heightMm + 60, spec.depthMm + 48), mat);
         plane.rotation.y = Math.PI / 2;
         plane.position.set(cut.atMm, cut.minY + cut.heightMm / 2, spec.depthMm / 2);
       } else {
-        plane = new THREE.Mesh(new THREE.PlaneGeometry(cut.widthMm, spec.depthMm), mat);
+        plane = new THREE.Mesh(new THREE.PlaneGeometry(cut.widthMm + 60, spec.depthMm + 48), mat);
         plane.rotation.x = Math.PI / 2;
         plane.position.set(cut.minX + cut.widthMm / 2, cut.atMm, spec.depthMm / 2);
       }
@@ -380,19 +394,40 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     box.union(new THREE.Box3().setFromObject(sg));
   }
 
-  // Frame the whole group.
+  // Optional flip: rotate the whole sign 180° around the height axis
+  // (through the letters' centre) so the back faces the camera.
+  let root: THREE.Group = group;
+  if (spec.flipBack) {
+    const c = new THREE.Vector3();
+    box.getCenter(c);
+    const outer = new THREE.Group();
+    group.rotation.y = Math.PI;
+    group.position.set(2 * c.x, 0, 2 * c.z);
+    outer.add(group);
+    root = outer;
+  }
+
+  // Frame the whole group — including the PSU, wires and sample, which
+  // can sit outside the letters' own bounds (but not the wall planes,
+  // which are scenery sized FROM the letters).
   if (scene && camera && controls) {
+    const frameBox = new THREE.Box3();
+    root.updateMatrixWorld(true);
+    for (const child of root.children) {
+      if (child.userData.noFrame) continue;
+      frameBox.union(new THREE.Box3().setFromObject(child));
+    }
     const centre = new THREE.Vector3();
-    box.getCenter(centre);
+    frameBox.getCenter(centre);
     const size = new THREE.Vector3();
-    box.getSize(size);
+    frameBox.getSize(size);
     const radius = Math.max(size.x, size.y, size.z) * 0.72 + 40;
     controls.target.copy(centre);
     const dir =
       spec.view === 'back'
         ? new THREE.Vector3(-0.35, 1, 0.52)
         : spec.view === 'lowback'
-          ? new THREE.Vector3(0.55, 0.9, 0.2)
+          ? new THREE.Vector3(0.55, 0.9, 0.38)
           : spec.view === 'closeup'
             ? new THREE.Vector3(0.3, -1, 0.38)
             : new THREE.Vector3(0.35, -1, 0.52);
@@ -405,10 +440,10 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     controls.update();
   }
   if (hemi) hemi.intensity = spec.night ? 0.3 : 1.15;
-  return group;
+  return root;
 }
 
-function arbitrate(): void {
+function snapshotStage(): void {
   // Dev/diagnostic hook (same precedent as __os3dViewport).
   (window as unknown as { __os3dStage?: unknown }).__os3dStage = {
     regs: [...registrations.entries()].map(([id, r]) => ({
@@ -418,8 +453,16 @@ function arbitrate(): void {
       key: r.spec?.key,
     })),
     builtFor,
+    camPos: camera ? camera.position.toArray().map((v) => Math.round(v)) : null,
+    camTarget: controls ? controls.target.toArray().map((v) => Math.round(v)) : null,
     canvasParent: renderer?.domElement.parentElement?.className ?? null,
+    groupChildren: builtGroup
+      ? builtGroup.children.map((c) => `${c.type}:${(c as THREE.Mesh).geometry?.type ?? ''}`)
+      : [],
   };
+}
+
+function arbitrate(): void {
   let winner: { id: number; reg: Registration } | null = null;
   for (const [id, reg] of registrations) {
     if (reg.ratio >= 0.2 && reg.spec && (!winner || reg.ratio > winner.reg.ratio)) {
@@ -458,6 +501,7 @@ function arbitrate(): void {
     if (builtGroup) scene.add(builtGroup);
     builtFor = { id, key: reg.spec!.key };
   }
+  snapshotStage();
 }
 
 /* ---------------- the component ---------------- */
