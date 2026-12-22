@@ -346,3 +346,49 @@ TECH-PLAN Phase 8 (remaining connectors + full landing) and Phase 9
   offline cold-reload re-verified; clean-checkout build proven
   (clone → `npm ci` → build → tests green). The remaining gate is
   physical: `docs/DEVICE-GATE.md`, Mario's iPad + Pencil pass.
+
+## Wave 7 — Friendly 3D, not blueprints (2026-12-22)
+
+Mario's direction: the section/wiring plates felt like engineering
+drawings; selections should be SAMPLES you can spin. The blueprint
+plates are gone from the wizard:
+
+- **Scene3D stage** (`src/viewport/Scene3D.tsx`) — one shared WebGL
+  canvas for the whole app, arbitrated to whichever stage is on
+  screen (mobile context limits are real); stages take a plain-data
+  `SceneSpec` (glyphs, view, wall, emissives, overlays) built by the
+  pure, unit-tested helpers in `src/viewport/scene-data.ts`. All
+  overlay geometry is REAL data: LED points at the glyphs' true
+  pathPoints (z from the same base/emitter constants the old FIG. 3
+  plate used), wire runs PSU→wireHole with the real PSU brick dims,
+  drains at the planned low points, cut planes at the planner's real
+  cut positions. Coordinate spaces are documented in scene-data.ts.
+- **Step 3** — FIG. 3 replaced by a see-through 3D narrowest letter
+  (face lifted, glowing LED path, green wire out the back, Day/Night
+  drives the scene) + a real-scale strip sample (dots at real pitch,
+  coral cut marks at real cutEveryMm, modules as blocks, neon as a
+  tube). New "See it like this" glow stage: the whole sign on a wall,
+  lit per the selected mode (front/halo/sides/front+sides/neon/none),
+  Day/Night + Dark room / Living room / Outside wall contexts; at
+  night with a "dots" diffusion verdict and the standard quality
+  target, the face shows the predicted dots. Mode/product cards got
+  animated SVG minis (never WebGL). Depth edits via the friendly
+  "Room for the light to spread: N mm" chip (same StepperSheet).
+- **Step 4** — FIG. 5 → 3D back-of-sign (sign flipped over: PSU box
+  at its planned position, one fused wire per letter, gland letter's
+  wire orange); FIG. 4 → 3D weather view (teal drain markers at the
+  real low points, orange gland at the wire hole).
+- **Step 2** — 3D split view with translucent amber cut planes at the
+  real cuts; the flat bed plan lives behind a "See the flat bed plan"
+  disclosure (open ≥760px, closed below).
+- **Step 1 + landing** — DimensionPlate restyled soft/light: "Your
+  sign, to scale", measurement pills ("↕ 150 mm — tap to change"),
+  the 48px HTML tap overlays unchanged. BedPlate/CutEditor restyled
+  to match; "FIG. 3 — CUT EDITOR" is now "Move the cut — letter X";
+  "Drafter is…" copy is now "Building…"/"Checking…".
+- Verification: vitest 117/117 (14 new scene-data tests), Playwright
+  zero page errors at 390×844 + 820×1180 across all 6 steps
+  (`scripts/wave7-check.mjs`), touch audit clean (all ≥48px), offline
+  cold-reload OK. Initial bundle 116.4 KB gzip JS + 3.9 KB CSS
+  (Three stays in its lazy chunk; Scene3D adds a 3.7 KB gzip chunk).
+  Shots: `../shots/wave7-*.png`.
