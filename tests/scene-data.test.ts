@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest';
+import {
+  cutPlanes,
+  emitterCentreZ,
+  ledScenePoints,
+  lightRoomMm,
+  pieceNumbersByGlyph,
+  stripSample,
+  weatherScene,
+  wireOutRun,
+  wiringScene,
+} from '../src/viewport/scene-data';
+import { ledProduct } from '../src/led/products';
+import { FACE_T_MM } from '../src/kernel/part-set';
+import type { GlyphLedLayout } from '../src/led/layout';
+import type { PowerPlan } from '../src/led/power';
+import type { WeatherResolution } from '../src/weather/weatherproof';
+import type { SplitPlan } from '../src/splitting/planner';
+
+function glyph(over: Partial<GlyphLedLayout> = {}): GlyphLedLayout {
+  return {
+    glyphIndex: 0,
+    char: 'Y',
+    runs: [],
+    totalLengthMm: 0,
+    fittedLengthMm: 0,
+    offcutMm: 0,
+    watts: 0,
+    moduleCount: 0,
+    narrowestStrokeMm: 20,
+    minClearWidthMm: 14,
+    maxClearWidthMm: 30,
+    innerWidthMm: 100,
+    innerHeightMm: 140,
+    wireHole: { x: 50, y: 12, diameterMm: 5 },
+    joints: 0,
+    pathPoints: [
+      [10, 20],
+      [30, 20],
+      [50, 20],
+    ],
+    section: null,
+    ...over,
+  } as GlyphLedLayout;
+}
+
+describe('emitter z + light room (same constants as the old section plate)', () => {
+  const strip = ledProduct('strip-10mm-120-24v');
+  const neon = ledProduct('neon-6x12');
+  it('strip sits on the base', () => {
+    expect(emitterCentreZ(strip, 40, 3)).toBe(3 + strip.heightMm / 2);
+  });
+  it('neon tube hangs near the face', () => {
+    expect(emitterCentreZ(neon, 40, 3)).toBe(40 - FACE_T_MM - neon.heightMm / 2);
+  });
+  it('light room matches the plate formula (screenshot case: depth 40)', () => {
+    // diffuser inner face 38, strip top 3+2=5 → 33… plate showed 34 with
+    // base 2: use base 2 to mirror the screenshot numbers exactly.
+    expect(lightRoomMm(strip, 40, 2)).toBe(40 - FACE_T_MM - (2 + strip.heightMm));
+    expect(lightRoomMm(neon, 40, 3)).toBe(neon.heightMm);
+  });
+});
+
+describe('ledScenePoints', () => {
+  it('keeps sign-space x/y and puts z at the emitter centre', () => {
+    const s = ledScenePoints(glyph(), ledProduct('strip-10mm-120-24v'), 40, 3);
+    expect(s.totalPoints).toBe(3);
+    expect(s.points[0]).toEqual({ x: 10, y: 20, z: 3 + 1 });
+    expect(s.isNeon).toBe(false);
+  });
+  it('stride-samples a long path but never invents points', () => {
+    const many: Array<[number, number]> = Array.from({ length: 5000 }, (_, i) => [i, i % 7]);
+    const s = ledScenePoints(glyph({ pathPoints: many }), ledProduct('strip-10mm-120-24v'), 40, 3);
+    expect(s.totalPoints).toBe(5000);
+    expect(s.points.length).toBeLessThanOrEqual(420);
+    expect(s.points.every((p) => many.some(([x, y]) => x === p.x && y === p.y))).toBe(true);
+  });
+});
+
+describe('wireOutRun', () => {
+  it('goes through the back from the real hole', () => {
+    const run = wireOutRun(glyph());
+    expect(run?.from).toEqual({ x: 50, y: 12, z: 0 });
+    expect(run?.to.z).toBeLessThan(0);
+    expect(run?.diameterMm).toBe(5);
+  });
+  it('is null when the letter has no hole', () => {
+    expect(wireOutRun(glyph({ wireHole: null }))).toBeNull();
+  });
+});
+
+describe('wiringScene', () => {
+  const power = {
+    lit: true,
+    voltage: 24,
+    branches: [
+      { glyphIndex: 0, char: 'Y', fuseA: 3 },
+      { glyphIndex: 1, char: 'A', fuseA: 3 },
+    ],
+    psu: { watts: 60, dims: [110, 50, 32] },
+    psuPos: { x: 100, y: -45 },
+  } as unknown as PowerPlan;
+  it('uses the real psu dims and one run per letter hole', () => {
+    const glyphs = [glyph(), glyph({ glyphIndex: 1, char: 'A', wireHole: { x: 160, y: 10, diameterMm: 5 } })];
+    const s = wiringScene(power, glyphs, 1, 40, 'external');
+    expect(s.psu.dims).toEqual([110, 50, 32]);
+    expect(s.psu.centre.z).toBe(-32 / 2 - 4); // behind the sign
+    expect(s.runs).toHaveLength(2);
+    expect(s.runs[1]?.isGland).toBe(true);
+    expect(s.runs[0]?.isGland).toBe(false);
+    expect(s.commonFuseA).toBe(3);
+  });
+  it('inside-letter psu sits mid-depth', () => {
+    const s = wiringScene(power, [glyph()], null, 40, 'inside-largest-letter');
+    expect(s.psu.centre.z).toBe(20);
+  });
+});
+
+describe('weatherScene', () => {
+  it('flattens the real drains (sign space) and finds the gland at the wire hole', () => {
+    const weather = {
+      drainsPerGlyph: [[{ x: 20, y: 4, diameterMm: 4 }], []],
+      glandGlyphIndex: 0,
+    } as unknown as WeatherResolution;
+    const s = weatherScene(weather, [glyph(), glyph({ glyphIndex: 1 })]);
+    expect(s.drains).toEqual([{ x: 20, y: 4, z: 0, glyphIndex: 0, diameterMm: 4 }]);
+    expect(s.gland?.pos).toEqual({ x: 50, y: 12, z: -7 });
+  });
+});
+
+describe('cutPlanes + piece numbers', () => {
+  const plan = {
+    cuts: [{ id: 'c1', glyphIndex: 0, axis: 'x', atMm: 210, connector: 'bridge', manual: false }],
+    pieces: [
+      { number: 1, glyphIndex: 0 },
+      { number: 2, glyphIndex: 0 },
+      { number: 3, glyphIndex: 1 },
+    ],
+  } as unknown as SplitPlan;
+  it('spans the real glyph bounds at the real cut position', () => {
+    const planes = cutPlanes(plan, [
+      { minX: 160, minY: 0, widthMm: 100, heightMm: 150 },
+      { minX: 270, minY: 0, widthMm: 90, heightMm: 150 },
+    ]);
+    expect(planes[0]).toMatchObject({ axis: 'x', atMm: 210, minX: 160, widthMm: 100 });
+  });
+  it('groups piece numbers by glyph', () => {
+    expect(pieceNumbersByGlyph(plan).get(0)).toEqual([1, 2]);
+  });
+});
+
+describe('stripSample (real scale)', () => {
+  it('dots at the real pitch, cut marks at the real cut interval', () => {
+    const strip = ledProduct('strip-10mm-120-24v'); // 120 LED/m → 8.33mm pitch, cut 25mm?
+    const s = stripSample(strip, 120);
+    const pitch = 1000 / strip.ledsPerM;
+    expect(s.emitterXs[0]).toBeCloseTo(pitch / 2);
+    expect(s.emitterXs[1]! - s.emitterXs[0]!).toBeCloseTo(pitch);
+    expect(s.cutXs.every((x) => x % strip.cutEveryMm === 0)).toBe(true);
+    expect(s.widthMm).toBe(strip.widthMm);
+  });
+  it('modules are blocks at module pitch; neon has no dots', () => {
+    const mod = ledProduct('module-3led');
+    const sm = stripSample(mod, 240);
+    expect(sm.isModule).toBe(true);
+    expect(sm.emitterXs.length).toBeGreaterThan(0);
+    expect(sm.emitterXs[1]! - sm.emitterXs[0]!).toBeCloseTo(mod.modulePitchMm!);
+    const sn = stripSample(ledProduct('neon-6x12'), 120);
+    expect(sn.isNeon).toBe(true);
+    expect(sn.emitterXs).toHaveLength(0);
+    expect(sn.cutXs).toHaveLength(0);
+  });
+});

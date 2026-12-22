@@ -112,7 +112,12 @@ export function Viewport3D() {
   );
 }
 
-function meshObject(mesh: BuiltMesh, color: string, opacity = 1): THREE.Mesh | null {
+export function meshObject(
+  mesh: BuiltMesh,
+  color: string,
+  opacity = 1,
+  opts: { emissive?: string; emissiveIntensity?: number } = {},
+): THREE.Mesh | null {
   if (mesh.triVerts.length === 0) return null;
   const stride = mesh.numProp;
   const count = mesh.vertProperties.length / stride;
@@ -133,6 +138,8 @@ function meshObject(mesh: BuiltMesh, color: string, opacity = 1): THREE.Mesh | n
     metalness: 0.04,
     transparent: opacity < 1,
     opacity,
+    emissive: opts.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
+    emissiveIntensity: opts.emissiveIntensity ?? 0,
   });
   return new THREE.Mesh(geometry, material);
 }
