@@ -1,5 +1,11 @@
 import { buildExtrusion, type BuiltMesh } from './build-solid';
-import type { BuildRequest, BuildResponse } from './geometry-worker';
+import {
+  buildChannelParts,
+  type ChannelParams,
+  type GlyphPartsInput,
+  type PartsBuildResult,
+} from './build-parts';
+import type { WorkerRequest, WorkerResponse } from './geometry-worker';
 import type { Ring } from '../text-layout/layout';
 
 /**
@@ -14,7 +20,7 @@ let workerBroken = false;
 let nextId = 1;
 const pending = new Map<
   number,
-  { resolve: (m: BuiltMesh) => void; reject: (e: Error) => void }
+  { resolve: (m: never) => void; reject: (e: Error) => void }
 >();
 
 function ensureWorker(): Worker | null {
@@ -24,20 +30,24 @@ function ensureWorker(): Worker | null {
     worker = new Worker(new URL('./geometry-worker.ts', import.meta.url), {
       type: 'module',
     });
-    worker.onmessage = (e: MessageEvent<BuildResponse>) => {
+    worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
       const res = e.data;
       const entry = pending.get(res.id);
       if (!entry) return;
       pending.delete(res.id);
-      if (res.ok && res.vertProperties && res.triVerts) {
+      if (!res.ok) {
+        entry.reject(new Error(res.error ?? 'Geometry worker failed'));
+      } else if (res.partsResult) {
+        entry.resolve(res.partsResult as never);
+      } else if (res.vertProperties && res.triVerts) {
         entry.resolve({
           vertProperties: res.vertProperties,
           triVerts: res.triVerts,
           numProp: res.numProp ?? 3,
           volumeMm3: res.volumeMm3 ?? 0,
-        });
+        } as never);
       } else {
-        entry.reject(new Error(res.error ?? 'Geometry worker failed'));
+        entry.reject(new Error('Geometry worker returned an empty result'));
       }
     };
     worker.onerror = () => {
@@ -54,27 +64,25 @@ function ensureWorker(): Worker | null {
   }
 }
 
-async function buildViaWorker(rings: Ring[], depthMm: number): Promise<BuiltMesh> {
+function callWorker<T>(req: WorkerRequest, timeoutMs: number): Promise<T> {
   const w = ensureWorker();
   if (!w) throw new Error('No geometry worker');
-  const id = nextId++;
-  return new Promise<BuiltMesh>((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
-      pending.delete(id);
+      pending.delete(req.id);
       workerBroken = true;
       reject(new Error('Geometry worker timed out'));
-    }, 15000);
-    pending.set(id, {
-      resolve: (m) => {
+    }, timeoutMs);
+    pending.set(req.id, {
+      resolve: (m: never) => {
         clearTimeout(timer);
-        resolve(m);
+        resolve(m as T);
       },
       reject: (e) => {
         clearTimeout(timer);
         reject(e);
       },
     });
-    const req: BuildRequest = { id, type: 'build', rings, depthMm };
     w.postMessage(req);
   });
 }
@@ -82,7 +90,10 @@ async function buildViaWorker(rings: Ring[], depthMm: number): Promise<BuiltMesh
 export async function buildSignSolid(rings: Ring[], depthMm: number): Promise<BuiltMesh> {
   if (!workerBroken) {
     try {
-      return await buildViaWorker(rings, depthMm);
+      return await callWorker<BuiltMesh>(
+        { id: nextId++, type: 'build', rings, depthMm },
+        15000,
+      );
     } catch (err) {
       // Fall through to the main-thread path — same kernel, same result.
       console.warn('[opensign3d] geometry worker unavailable, using main thread:', err);
@@ -90,6 +101,26 @@ export async function buildSignSolid(rings: Ring[], depthMm: number): Promise<Bu
     }
   }
   return buildExtrusion(rings, depthMm);
+}
+
+/** Phase 4: build the real channel-letter parts (shell/base/face, split
+ *  pieces, connector geometry) in the worker, main-thread fallback. */
+export async function buildSignParts(
+  glyphs: GlyphPartsInput[],
+  params: ChannelParams,
+): Promise<PartsBuildResult> {
+  if (!workerBroken) {
+    try {
+      return await callWorker<PartsBuildResult>(
+        { id: nextId++, type: 'parts', glyphs, params },
+        60000,
+      );
+    } catch (err) {
+      console.warn('[opensign3d] geometry worker unavailable, using main thread:', err);
+      workerBroken = true;
+    }
+  }
+  return buildChannelParts(glyphs, params);
 }
 
 export function geometryRunsInWorker(): boolean {

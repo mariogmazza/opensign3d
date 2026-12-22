@@ -512,6 +512,10 @@ interface PlanOptions {
   planKey: string;
   /** Phase 3: LED centreline points per glyph index (ledPath cost). */
   ledPaths?: Map<number, Array<[number, number]>>;
+  /** Phase 4: letters are hollow channel letters now (kernel builds
+   *  shell/base/face), so the connector matrix takes its hollow branch —
+   *  the rear bridge is the default, per ENG §2.3. */
+  hollow?: boolean;
 }
 
 interface Node {
@@ -572,7 +576,7 @@ export function planSplits(glyphs: GlyphLayout[], opts: PlanOptions): SplitPlan 
             removable: false,
             thicknessMm: score.minStrokeMm,
             seamLengthMm: score.seamLengthMm,
-            hollow: false,
+            hollow: opts.hollow ?? false,
           }),
           manual: true,
           score,
@@ -673,7 +677,7 @@ export function planSplits(glyphs: GlyphLayout[], opts: PlanOptions): SplitPlan 
         removable: false,
         thicknessMm: best.score.minStrokeMm,
         seamLengthMm: best.score.seamLengthMm,
-        hollow: false,
+        hollow: opts.hollow ?? false,
       });
       if (connector === 'none') {
         warnings.push(
