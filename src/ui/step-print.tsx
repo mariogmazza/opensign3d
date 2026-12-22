@@ -1,8 +1,29 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { project } from '../state/project';
-import { currentAssessment, currentParts, currentPermit, building } from '../state/derived';
-import { assemblyT, reducedMotion } from '../state/preview';
-import { buildPartsScene, finishFor, timelineVisibility } from '../viewport/scene-data';
+import {
+  currentAssessment,
+  currentLayout,
+  currentLed,
+  currentParts,
+  currentPermit,
+  currentPlan,
+  currentPower,
+  currentWeather,
+  building,
+} from '../state/derived';
+import { assemblyT, reducedMotion, stageFocus } from '../state/preview';
+import {
+  buildPartsScene,
+  buyItemAnchor,
+  cutPlanes,
+  finishFor,
+  stripPointLayer,
+  timelineVisibility,
+  weatherScene,
+  wiringScene,
+  type BuyItemKey,
+} from '../viewport/scene-data';
+import { ledProduct } from '../led/products';
 import type { SceneSpec } from '../viewport/Scene3D';
 import { SceneLazy } from './scene-lazy';
 import { totalGrams } from '../kernel/part-set';
@@ -105,24 +126,85 @@ export function StepPrint() {
   }, [k]);
 
   const finish = finishFor(p.material);
+
+  /* ---- §6.2 buy-list anchors: tap an item, see where it goes ---- */
+  const led = currentLed.value;
+  const power = currentPower.value;
+  const weather = currentWeather.value;
+  const plan = currentPlan.value;
+  const [anchorKey, setAnchorKey] = useState<BuyItemKey | null>(null);
+  const anchorCtx = { power, led, weather, parts, plan };
+  const anchor = anchorKey ? buyItemAnchor(anchorKey, anchorCtx) : null;
+  const toggleAnchor = (key: BuyItemKey) => {
+    const next = anchorKey === key ? null : key;
+    setAnchorKey(next);
+    if (!next) {
+      stageFocus.value = { kind: 'none' };
+      return;
+    }
+    const a = buyItemAnchor(key, anchorCtx);
+    if (!a) return;
+    stageFocus.value =
+      a.focusKind === 'psu'
+        ? { kind: 'psu' }
+        : a.focusKind === 'glyph'
+          ? { kind: 'glyph', glyphIndex: a.glyphIndex! }
+          : a.focusKind === 'parts'
+            ? { kind: 'parts', partIds: a.partIds! }
+            : { kind: 'none' };
+  };
+  const anchorFocus =
+    anchor?.focusKind === 'parts'
+      ? ({ kind: 'parts', partIds: anchor.partIds! } as const)
+      : anchor?.focusKind === 'glyph'
+        ? ({ kind: 'glyph', glyphIndex: anchor.glyphIndex! } as const)
+        : ({ kind: 'none' } as const);
   const partsScene =
     parts && !building.value
       ? buildPartsScene(ordered, {
           colors: p.colors,
           finish,
-          focus: { kind: 'none' },
-          visibleOrders: timelineVisibility(ordered, N ? k / N : 1),
-          newestOrder: k > 0 ? k : null,
+          focus: anchor ? anchorFocus : { kind: 'none' },
+          dimOpacity: anchorKey === 'seams' ? 0.4 : 0.15,
+          faceLifted: anchorKey === 'strip',
+          visibleOrders: anchor ? null : timelineVisibility(ordered, N ? k / N : 1),
+          newestOrder: anchor ? null : k > 0 ? k : null,
           dropT,
         })
       : null;
+  // Anchors that need stage overlays (wiring, gland, cuts, strip
+  // points) ride a fresh stage build — same parts data, no kernel.
+  const overlayAnchor =
+    anchorKey === 'psu' || anchorKey === 'strip' || anchorKey === 'gland' ||
+    anchorKey === 'fuses' || anchorKey === 'seams';
+  if (partsScene && overlayAnchor) partsScene.buildKey += `-ov${anchorKey}`;
+  const stripPts =
+    anchorKey === 'strip' && led
+      ? stripPointLayer(led.glyphs, ledProduct(p.ledProductId), p.depthMm, material(p.material).adhesion.baseMinMm)
+      : null;
+  const anchorWiring =
+    (anchorKey === 'psu' || anchorKey === 'fuses') && power && led
+      ? wiringScene(power, led.glyphs, weather?.glandGlyphIndex ?? null, p.depthMm, p.psuLocation)
+      : null;
   const buildSpec: SceneSpec | null = partsScene
     ? {
-        key: `build-${partsScene.buildKey}-k${k}-d${Math.round(dropT * 24)}`,
+        key: `build-${partsScene.buildKey}-k${anchor ? 'all' : k}-d${Math.round(dropT * 24)}`,
         glyphs: 'all',
-        view: 'three-quarter',
+        view: anchor ? anchor.view : 'three-quarter',
         parts: partsScene,
         keyLightScale: finish.lightBoost,
+        wiring: anchorWiring,
+        wiringOpacity: anchorKey === 'psu' ? 0.25 : 1,
+        psuDimmed: anchorKey === 'fuses',
+        psuPulseSeq: anchorKey === 'psu' ? 1 : undefined,
+        weather:
+          anchorKey === 'gland' && weather && led ? weatherScene(weather, led.glyphs) : null,
+        cuts:
+          anchorKey === 'seams' && plan && currentLayout.value
+            ? cutPlanes(plan, currentLayout.value.glyphs)
+            : null,
+        depthMm: p.depthMm,
+        stripPoints: stripPts,
       }
     : null;
   const newest = ordered.find((pt) => pt.printOrder === k);
@@ -150,6 +232,43 @@ export function StepPrint() {
           place.
         </p>
         <span class="honesty-chip">Exact — your real shapes</span>
+        {p.lightingMode !== 'none' && (
+          <div class="chip-row focus-chip-row" role="group" aria-label="See where each buy-list item goes">
+            {(
+              [
+                ['psu', 'Power supply'],
+                ['strip', 'LED strip'],
+                ['gland', 'Cable gland'],
+                ['gasket', 'Gasket'],
+                ['fuses', 'Fuses & wire'],
+                ['seams', 'Seams'],
+                ['joints', 'Joints'],
+              ] as Array<[BuyItemKey, string]>
+            ).map(([key, label]) =>
+              buyItemAnchor(key, anchorCtx) ? (
+                <button
+                  key={key}
+                  type="button"
+                  class="chip buy-chip"
+                  aria-pressed={anchorKey === key}
+                  onClick={() => toggleAnchor(key)}
+                >
+                  {label}
+                </button>
+              ) : null,
+            )}
+            {anchorKey && (
+              <button type="button" class="chip" onClick={() => toggleAnchor(anchorKey)}>
+                Show everything
+              </button>
+            )}
+          </div>
+        )}
+        {anchorKey === 'fuses' && permit && (
+          <p class="scene-note fuse-legend">
+            {permit.power.partsList.find((i) => i.label.toLowerCase().includes('fuse'))?.note ?? ''}
+          </p>
+        )}
         <div style={{ marginTop: 10 }}>
           <SceneLazy
             spec={buildSpec}
@@ -291,35 +410,88 @@ export function StepPrint() {
             plan the checks approved.
           </p>
           <ul class="num-list">
-            {permit.power.partsList.map((i) => (
-              <li key={i.label}>
-                <b>{i.label}</b> — {i.qty}
-                {i.note ? ` · ${i.note}` : ''}
-              </li>
-            ))}
-            {p.environment !== 'indoor' && permit.weather.glandGlyphIndex != null && (
-              <li>
-                <b>Cable gland M12×1.5 / PG7</b> — 1 · for the printed boss on letter{' '}
-                {permit.layout.glyphs[permit.weather.glandGlyphIndex]?.char ?? ''}
-              </li>
-            )}
-            {p.environment !== 'indoor' && (
-              <li>
-                <b>Neutral-cure silicone / MS-polymer sealant</b> — 1 tube · for the inside seam
-                beads (never acetoxy near electronics)
-              </li>
-            )}
             {(() => {
+              const product = ledProduct(p.ledProductId);
               const bossSeams = permit.kernel.connectorOutcomes.filter(
                 (o) => o.connector === 'boss' && o.applied,
               ).length;
-              return bossSeams > 0 ? (
-                <li>
-                  <b>M3 heat-set inserts + M3 × 12 socket screws</b> — {bossSeams} pair
-                  {bossSeams > 1 ? 's' : ''} · one pair per screw-boss seam (the reversible
-                  joints on your assembly map)
-                </li>
-              ) : null;
+              type Row = { label: string; qty: string; note?: string; anchor?: BuyItemKey };
+              const rows: Row[] = [
+                ...permit.power.partsList.map((i): Row => {
+                  const l = i.label.toLowerCase();
+                  return {
+                    label: i.label,
+                    qty: i.qty,
+                    note: i.note,
+                    anchor: l.includes('power supply')
+                      ? 'psu'
+                      : l.includes('fuse') || l.includes('wire')
+                        ? 'fuses'
+                        : undefined,
+                  };
+                }),
+                {
+                  label: `LED strip — ${product.name}`,
+                  qty: `${(permit.led.fittedLengthMm / 1000).toFixed(2)} m`,
+                  note: `Cut every ${product.cutEveryMm} mm — fitted inside your letters in Step 3`,
+                  anchor: 'strip' as BuyItemKey,
+                },
+                ...(p.environment !== 'indoor' && permit.weather.glandGlyphIndex != null
+                  ? [
+                      {
+                        label: 'Cable gland M12×1.5 / PG7',
+                        qty: '1',
+                        note: `for the printed boss on letter ${permit.layout.glyphs[permit.weather.glandGlyphIndex]?.char ?? ''}`,
+                        anchor: 'gland' as BuyItemKey,
+                      },
+                    ]
+                  : []),
+                ...(p.environment !== 'indoor'
+                  ? [
+                      {
+                        label: 'Neutral-cure silicone / MS-polymer sealant',
+                        qty: '1 tube',
+                        note: 'for the inside seam beads (never acetoxy near electronics)',
+                        anchor: 'seams' as BuyItemKey,
+                      },
+                    ]
+                  : []),
+                ...(bossSeams > 0
+                  ? [
+                      {
+                        label: 'M3 heat-set inserts + M3 × 12 socket screws',
+                        qty: `${bossSeams} pair${bossSeams > 1 ? 's' : ''}`,
+                        note: 'one pair per screw-boss seam (the reversible joints on your assembly map)',
+                        anchor: 'joints' as BuyItemKey,
+                      },
+                    ]
+                  : []),
+              ];
+              return rows.map((r) => {
+                const tappable = r.anchor && buyItemAnchor(r.anchor, anchorCtx);
+                const body = (
+                  <>
+                    <b>{r.label}</b> — {r.qty}
+                    {r.note ? ` · ${r.note}` : ''}
+                  </>
+                );
+                return (
+                  <li key={r.label}>
+                    {tappable ? (
+                      <button
+                        type="button"
+                        class="buy-rowbtn"
+                        aria-pressed={anchorKey === r.anchor}
+                        onClick={() => toggleAnchor(r.anchor!)}
+                      >
+                        {body}
+                      </button>
+                    ) : (
+                      body
+                    )}
+                  </li>
+                );
+              });
             })()}
           </ul>
         </Card>
