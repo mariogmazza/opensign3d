@@ -704,3 +704,34 @@ export function connectorVisibility(
   }
   return out;
 }
+
+/* ---- Step 2 context scene specs (plain data for Scene3D) ---- */
+
+export interface BedSlab {
+  number: number;
+  /** Usable-space position (mm from the usable area's min corner). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: string;
+  isFitTest: boolean;
+}
+
+export interface BedSceneData {
+  /** Full bed size (the dashed outline), mm. */
+  bedX: number;
+  bedY: number;
+  usableX: number;
+  usableY: number;
+  /** Margin band width on each side, mm. */
+  margin: number;
+  slabs: BedSlab[];
+}
+
+export interface ConnectorSceneItem {
+  id: string;
+  mesh: BuiltMesh;
+  glyphMin: [number, number];
+  color: string;
+}

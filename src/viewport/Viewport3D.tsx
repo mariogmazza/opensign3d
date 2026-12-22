@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { currentDisplay, building, type DisplayGlyph } from '../state/derived';
 import { project } from '../state/project';
 import { facesLifted } from '../state/ui';
+import { stageView } from '../state/preview';
 import type { BuiltMesh } from '../kernel/build-solid';
 
 /**
@@ -90,9 +91,14 @@ export function Viewport3D() {
     const display = currentDisplay.value;
     const colors = project.value.colors;
     const lifted = facesLifted.value;
+    // Wave 8B §1.2: the depth stepper steers this stage to the side
+    // (profile) preset via the shared stageView signal; the "Back to
+    // the front view" chip restores three-quarter. Camera jumps —
+    // this viewport has no tween support.
+    const view = stageView.value;
     const state = stateRef.current;
     if (!state || !display) return;
-    applyDisplay(state, display, colors, lifted);
+    applyDisplay(state, display, colors, lifted, view);
   });
 
   const totalVolume = (currentDisplay.value ?? []).reduce(
@@ -159,6 +165,7 @@ function applyDisplay(
   display: DisplayGlyph[],
   colors: { shell: string; base: string; face: string },
   lifted: boolean,
+  view: string = 'three-quarter',
 ): void {
   if (state.signMesh) {
     state.scene.remove(state.signMesh);
@@ -201,7 +208,13 @@ function applyDisplay(
   box.getSize(size);
   const radius = Math.max(size.x, size.y, size.z) * 0.72 + 40;
   state.controls.target.copy(centre);
-  const dir = new THREE.Vector3(0.35, -1, 0.52).normalize();
+  const dir = (
+    view === 'side'
+      ? new THREE.Vector3(1, 0, 0.28)
+      : view === 'front'
+        ? new THREE.Vector3(0, -1, 0.3)
+        : new THREE.Vector3(0.35, -1, 0.52)
+  ).normalize();
   state.camera.position.copy(centre).addScaledVector(dir, radius * 2.1);
   state.camera.near = Math.max(1, radius / 50);
   state.camera.far = radius * 30;

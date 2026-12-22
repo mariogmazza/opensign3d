@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { currentDisplay } from '../state/derived';
 import { project } from '../state/project';
-import { stageFocus, stageView } from '../state/preview';
+import { reducedMotion, stageFocus, stageView } from '../state/preview';
 import { meshObject } from './Viewport3D';
 import type {
   LedScene,
@@ -13,6 +13,9 @@ import type {
   CutPlaneItem,
   StripSample,
   PartsSceneData,
+  WallScene,
+  BedSceneData,
+  ConnectorSceneItem,
 } from './scene-data';
 
 /**
@@ -60,6 +63,19 @@ export interface SceneSpec {
   parts?: PartsSceneData | null;
   /** Key-light intensity scale from the material finish (§5.1). */
   keyLightScale?: number;
+  /** Wave 8B §2.3: finish roughness for the whole-glyph stage
+   *  (face parts get +0.05, they are diffusers). */
+  finishRoughness?: number;
+  /** Wave 8B §2.1: true-scale wall context (door + person silhouettes,
+   *  sign centre mounted at wallScene.mountCentreMm). Disables cuts. */
+  wallScene?: WallScene | null;
+  /** Wave 8B §2.2: bed plate + shelf-packed piece footprint slabs. */
+  bedScene?: BedSceneData | null;
+  /** Wave 8B §2.4: connector KitParts at assembled positions, drawn
+   *  over the whole-glyph sign in the back view. */
+  connectors?: { items: ConnectorSceneItem[] } | null;
+  /** Increment to pulse the connector parts (§2.4 flush flip). */
+  connectorPulseSeq?: number;
   /** Parts-stage camera framing override (piece focus bbox). */
   frameBox?: { cx: number; cy: number; radius: number } | null;
   /** Flip the sign over (rotate 180° around the height axis) so the
@@ -114,6 +130,13 @@ let builtGroup: THREE.Group | null = null;
 let builtPartsKey: string | null = null;
 let builtPartMeshes = new Map<string, THREE.Mesh>();
 let builtVisibleCount = 0;
+/* Wave 8B: connector meshes on stage (for the §2.4 pulse), the shell
+ * roughness actually applied (debug hook), and the §2.4 pulse state. */
+let builtConnectorMeshes: THREE.Mesh[] = [];
+let builtShellRoughness: number | null = null;
+let builtSpecView: string | null = null;
+let connectorPulseSeqSeen = -1;
+let connectorPulseStart = 0;
 let lastFrameKey = '';
 let raf = 0;
 let resizeObs: ResizeObserver | null = null;
@@ -151,6 +174,17 @@ function ensureStage(): boolean {
     // is hidden (the IntersectionObserver ratios drive `stageOnScreen`).
     if (document.hidden || !stageOnScreen()) return;
     if (controls && renderer && scene && camera && builtGroup) {
+      // §2.4 connector pulse: opacity 1 → 0.4 → 1 over 600ms after a
+      // flush-toggle flip in back view (never started under reduced
+      // motion — the seq handler below skips it there).
+      if (connectorPulseStart > 0) {
+        const t = (performance.now() - connectorPulseStart) / 600;
+        const opacity = t >= 1 ? 1 : 1 - 0.6 * Math.sin(Math.PI * t);
+        for (const m of builtConnectorMeshes) {
+          (m.material as THREE.MeshStandardMaterial).opacity = opacity;
+        }
+        if (t >= 1) connectorPulseStart = 0;
+      }
       controls.update();
       renderer.render(scene, camera);
     }
@@ -173,6 +207,8 @@ function disposeGroup(group: THREE.Group): void {
   });
   builtPartMeshes = new Map();
   builtPartsKey = null;
+  builtConnectorMeshes = [];
+  connectorPulseStart = 0;
 }
 
 function cylinderBetween(a: Vec3, b: Vec3, radius: number, color: string): THREE.Mesh {
@@ -374,6 +410,9 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
   for (const glyph of wanted) {
     const base = meshObject(glyph.base, colors.base, 1);
     if (base) {
+      if (spec.finishRoughness != null) {
+        (base.material as THREE.MeshStandardMaterial).roughness = spec.finishRoughness;
+      }
       base.position.set(glyph.minX, glyph.minY, 0);
       add(base);
     }
@@ -382,6 +421,10 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       emissiveIntensity: spec.shellEmissive ?? 0,
     });
     if (shell) {
+      if (spec.finishRoughness != null) {
+        (shell.material as THREE.MeshStandardMaterial).roughness = spec.finishRoughness;
+        builtShellRoughness = spec.finishRoughness;
+      }
       shell.position.set(glyph.minX, glyph.minY, 0);
       add(shell);
     }
@@ -391,8 +434,127 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       emissiveIntensity: spec.faceEmissive ?? 0,
     });
     if (face) {
+      if (spec.finishRoughness != null) {
+        // §2.3: the face is a diffuser — roughness + 0.05.
+        (face.material as THREE.MeshStandardMaterial).roughness = spec.finishRoughness + 0.05;
+      }
       face.position.set(glyph.minX, glyph.minY, spec.faceLifted ? 34 : 0);
       add(face);
+    }
+  }
+
+  /* ---- Wave 8B §2.1: wall context (door + person at true heights) ---- */
+  if (spec.wallScene && !box.isEmpty()) {
+    const ws = spec.wallScene;
+    const signCy = (box.min.y + box.max.y) / 2;
+    const floorY = signCy - ws.mountCentreMm;
+    const flatMat = (color: string) =>
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.95 });
+    // Door slab: plain rectangle + handle dot, left of the sign.
+    const doorX1 = box.min.x - 140;
+    const doorShape = new THREE.Shape();
+    doorShape.moveTo(doorX1 - ws.doorW, floorY);
+    doorShape.lineTo(doorX1, floorY);
+    doorShape.lineTo(doorX1, floorY + ws.doorH);
+    doorShape.lineTo(doorX1 - ws.doorW, floorY + ws.doorH);
+    doorShape.closePath();
+    const door = new THREE.Mesh(new THREE.ShapeGeometry(doorShape), flatMat('#D9D2C2'));
+    door.position.z = -6;
+    group.add(door);
+    const handle = new THREE.Mesh(new THREE.CircleGeometry(20, 20), flatMat('#8A939C'));
+    handle.position.set(doorX1 - 74, floorY + ws.doorH / 2, -5);
+    group.add(handle);
+    // Person silhouette: capsule body + circle head, right of the sign.
+    const personCx = box.max.x + 140 + ws.personW / 2;
+    const headR = 125;
+    const bodyTop = ws.personH - headR * 2;
+    const body = new THREE.Shape();
+    body.moveTo(-ws.personW / 2, 0);
+    body.lineTo(-ws.personW / 2, bodyTop - ws.personW / 2);
+    body.absarc(0, bodyTop - ws.personW / 2, ws.personW / 2, Math.PI, 0, true);
+    body.lineTo(ws.personW / 2, 0);
+    body.closePath();
+    const bodyMesh = new THREE.Mesh(new THREE.ShapeGeometry(body), flatMat('#8A939C'));
+    bodyMesh.position.set(personCx, floorY, -6);
+    group.add(bodyMesh);
+    const head = new THREE.Mesh(new THREE.CircleGeometry(headR, 24), flatMat('#8A939C'));
+    head.position.set(personCx, floorY + ws.personH - headR, -6);
+    group.add(head);
+    // Floor strip + the wall itself, sized from the whole scene.
+    const minX = Math.min(box.min.x, doorX1 - ws.doorW);
+    const maxX = Math.max(box.max.x, personCx + ws.personW / 2);
+    const topY = Math.max(box.max.y, floorY + ws.doorH, floorY + ws.personH);
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(maxX - minX, 110),
+      flatMat('#D9CFBC'),
+    );
+    floor.position.set((minX + maxX) / 2, floorY - 55, -7);
+    group.add(floor);
+    const wall = new THREE.Mesh(
+      new THREE.PlaneGeometry((maxX - minX) * 1.08 + 80, topY - (floorY - 110) + 80),
+      flatMat('#F3EDE2'),
+    );
+    wall.position.set((minX + maxX) / 2, (topY + floorY - 110) / 2, -8);
+    wall.userData.noFrame = true;
+    group.add(wall);
+  }
+
+  /* ---- Wave 8B §2.2: bed plate + piece footprint slabs ---- */
+  if (spec.bedScene) {
+    const bs = spec.bedScene;
+    const bedGroup = new THREE.Group();
+    const band = new THREE.Mesh(
+      new THREE.PlaneGeometry(bs.bedX, bs.bedY),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color('#DFE5EB'), roughness: 1 }),
+    );
+    band.position.set(bs.bedX / 2, bs.bedY / 2, -1);
+    bedGroup.add(band);
+    const usablePlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(bs.usableX, bs.usableY),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color('#F7F9FB'), roughness: 1 }),
+    );
+    usablePlane.position.set(bs.margin + bs.usableX / 2, bs.margin + bs.usableY / 2, 0);
+    bedGroup.add(usablePlane);
+    const rectPoints = (x0: number, y0: number, x1: number, y1: number, z: number) =>
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(x0, y0, z),
+        new THREE.Vector3(x1, y0, z),
+        new THREE.Vector3(x1, y1, z),
+        new THREE.Vector3(x0, y1, z),
+      ]);
+    const fullOutline = new THREE.LineLoop(
+      rectPoints(0, 0, bs.bedX, bs.bedY, 0.6),
+      new THREE.LineDashedMaterial({ color: new THREE.Color('#71808E'), dashSize: 14, gapSize: 9 }),
+    );
+    fullOutline.computeLineDistances();
+    bedGroup.add(fullOutline);
+    bedGroup.add(
+      new THREE.LineLoop(
+        rectPoints(bs.margin, bs.margin, bs.margin + bs.usableX, bs.margin + bs.usableY, 0.6),
+        new THREE.LineBasicMaterial({ color: new THREE.Color('#2E7CF6') }),
+      ),
+    );
+    for (const slab of bs.slabs) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(slab.w, slab.h, 6),
+        new THREE.MeshStandardMaterial({ color: new THREE.Color(slab.color), roughness: 0.6 }),
+      );
+      m.position.set(bs.margin + slab.x + slab.w / 2, bs.margin + slab.y + slab.h / 2, 3);
+      bedGroup.add(m);
+    }
+    add(bedGroup);
+  }
+
+  /* ---- Wave 8B §2.4: connector parts over the whole-glyph sign ---- */
+  if (spec.connectors) {
+    builtConnectorMeshes = [];
+    for (const item of spec.connectors.items) {
+      const obj = meshObject(item.mesh, item.color, 1);
+      if (!obj) continue;
+      (obj.material as THREE.MeshStandardMaterial).transparent = true;
+      obj.position.set(item.glyphMin[0], item.glyphMin[1], 0);
+      builtConnectorMeshes.push(obj);
+      add(obj);
     }
   }
   if (group.children.length === 0) return null;
@@ -634,6 +796,34 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
   // which are scenery sized FROM the letters).
   frameOn(root, spec);
   lastFrameKey = frameKeyFor(spec);
+  builtSpecView = spec.view;
+  if (spec.parts) {
+    const shellItem = spec.parts.items.find((i) => i.role === 'shell');
+    builtShellRoughness = shellItem ? shellItem.roughness : spec.parts.items[0]?.roughness ?? null;
+  }
+  // Wave 8B orbit clamps: wall context stays in front of the wall
+  // (§2.1); bed context is a locked-azimuth top view (§2.2).
+  if (controls) {
+    if (spec.view === 'wall') {
+      controls.enableRotate = true;
+      controls.minPolarAngle = (60 * Math.PI) / 180;
+      controls.maxPolarAngle = (110 * Math.PI) / 180;
+      controls.minAzimuthAngle = (-50 * Math.PI) / 180;
+      controls.maxAzimuthAngle = (50 * Math.PI) / 180;
+    } else if (spec.view === 'bed') {
+      controls.enableRotate = false;
+      controls.minPolarAngle = 0;
+      controls.maxPolarAngle = Math.PI;
+      controls.minAzimuthAngle = -Infinity;
+      controls.maxAzimuthAngle = Infinity;
+    } else {
+      controls.enableRotate = true;
+      controls.minPolarAngle = 0;
+      controls.maxPolarAngle = Math.PI;
+      controls.minAzimuthAngle = -Infinity;
+      controls.maxAzimuthAngle = Infinity;
+    }
+  }
   if (!spec.parts) builtVisibleCount = wanted.length;
   if (hemi) hemi.intensity = spec.night ? 0.3 : 1.15;
   if (sunLight) sunLight.intensity = 2.0 * (spec.keyLightScale ?? 1);
@@ -654,6 +844,10 @@ function snapshotStage(): void {
     view: stageView.value,
     focusKind: stageFocus.value.kind,
     visiblePartCount: builtVisibleCount,
+    // Wave 8B: material info (the shell roughness actually on stage).
+    specView: builtSpecView,
+    shellRoughness: builtShellRoughness,
+    finishRoughness: builtShellRoughness,
     cameraTarget: controls ? controls.target.toArray().map((v) => Math.round(v)) : null,
     camPos: camera ? camera.position.toArray().map((v) => Math.round(v)) : null,
     camTarget: controls ? controls.target.toArray().map((v) => Math.round(v)) : null,
@@ -712,6 +906,18 @@ function arbitrate(): void {
       if (builtGroup) scene.add(builtGroup);
     }
     builtFor = { id, key: spec.key };
+  }
+  // §2.4: a fresh pulse seq (flush flip while in back view) starts
+  // the connector pulse — instant (skipped) under reduced motion.
+  const specNow = reg.spec!;
+  if (
+    specNow.connectorPulseSeq != null &&
+    specNow.connectorPulseSeq !== connectorPulseSeqSeen
+  ) {
+    connectorPulseSeqSeen = specNow.connectorPulseSeq;
+    if (!reducedMotion && builtConnectorMeshes.length > 0) {
+      connectorPulseStart = performance.now();
+    }
   }
   snapshotStage();
 }
