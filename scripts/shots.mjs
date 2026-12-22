@@ -372,6 +372,71 @@ try {
   console.log('shot: wave5-kit-phone.png (Step 6 outdoor kit, 390x844)');
   await w5kit.close();
 
+  // --- Wave 6, phone: the FINAL landing (Phase 8 full build) ---
+  const w6phone = await newPage(browser, 390, 844);
+  await w6phone.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w6phone);
+  await w6phone.waitForTimeout(600);
+  await w6phone.screenshot({ path: path.join(outDir, 'wave6-phone.png') });
+  console.log('shot: wave6-phone.png (final landing, 390x844)');
+  await w6phone.close();
+
+  // --- Wave 6, tablet: final Step 6 — kit, downloads, buy list ---
+  const w6tablet = await newPage(browser, 820, 1180);
+  await w6tablet.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w6tablet);
+  await w6tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await w6tablet.waitForTimeout(400);
+  await w6tablet.getByRole('button', { name: /^6 Print$/ }).click();
+  await w6tablet.waitForFunction(
+    () => document.body.textContent?.includes('Everything checked and ready'),
+    { timeout: 60000 },
+  );
+  await w6tablet.waitForTimeout(600);
+  await w6tablet.evaluate(() => {
+    const el = [...document.querySelectorAll('h2')].find((n) =>
+      n.textContent?.includes('buy list'),
+    );
+    el?.closest('.card')?.scrollIntoView({ block: 'start' });
+  });
+  await w6tablet.waitForTimeout(500);
+  await w6tablet.screenshot({ path: path.join(outDir, 'wave6-tablet.png') });
+  console.log('shot: wave6-tablet.png (final Step 6, buy list, 820x1180)');
+  await w6tablet.close();
+
+  // --- Wave 6, phone: final Step 5 guided inspection ---
+  const w6step5 = await newPage(browser, 390, 844);
+  await w6step5.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w6step5);
+  await w6step5.getByRole('button', { name: /Start my sign/ }).click();
+  await w6step5.waitForTimeout(400);
+  await w6step5.getByRole('button', { name: /^5 Look$/ }).click();
+  await w6step5.waitForFunction(
+    () => document.body.textContent?.includes('The guided inspection'),
+    { timeout: 45000 },
+  );
+  await w6step5.waitForTimeout(600);
+  await w6step5.evaluate(() => {
+    const el = [...document.querySelectorAll('h2')].find((n) =>
+      n.textContent?.includes('guided inspection'),
+    );
+    el?.closest('.card')?.scrollIntoView({ block: 'start' });
+  });
+  await w6step5.waitForTimeout(500);
+  await w6step5.screenshot({ path: path.join(outDir, 'wave6-step5-phone.png') });
+  console.log('shot: wave6-step5-phone.png (final Step 5 inspection, 390x844)');
+  await w6step5.close();
+
+  // --- Wave 6, desktop sanity: 1280 wide, landing + Step 1 render ---
+  const w6desk = await newPage(browser, 1280, 900);
+  await w6desk.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w6desk);
+  await w6desk.getByRole('button', { name: /Start my sign/ }).click();
+  await w6desk.waitForSelector('.viewport-box canvas', { timeout: 20000 });
+  await w6desk.waitForTimeout(800);
+  console.log('desktop 1280 sanity: landing + Step 1 3D rendered, errors counted globally');
+  await w6desk.close();
+
   await browser.close();
 } finally {
   server.kill('SIGTERM');

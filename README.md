@@ -18,7 +18,8 @@ engineering and UX specs in `../../opensign3d-reimagined/docs/`.
 ## Run it
 
 ```sh
-npm install
+npm ci             # clean-checkout install (verified 2026-12-22:
+                   # clone → npm ci → build → 103/103 tests green)
 npm run dev        # dev server
 npm run build      # typecheck + static build into dist/
 npm run preview    # serve dist/ locally (any static host works)
@@ -30,12 +31,20 @@ under any base path. There is no backend.
 ## Test it
 
 ```sh
-npm test           # Vitest: text-layout measurement, state defaults,
-                   # Manifold kernel extrusion volumes (13 tests)
-npm run shots      # Playwright: landing + Step 1 at 390×844 and
-                   # 820×1180, zero page errors, screenshots to ../shots/
+npm test           # Vitest: 103 tests — layout, state, splitting,
+                   # kernel volumes/witnesses, LED + power + weather
+                   # gates, printability, exporters
+npm run shots      # Playwright: full walk at 390×844, 820×1180 and a
+                   # 1280 desktop sanity, zero page errors,
+                   # screenshots to ../shots/
+node scripts/touch-audit.mjs   # every interactive element ≥ 48 px at
+                   # phone size, no title= tooltips (Phase 9)
 npm run test:offline   # service-worker check: cold reload fully offline
 ```
+
+Release additionally requires the physical pass in
+`docs/DEVICE-GATE.md` (real iPad + Pencil) — emulation alone never
+ships.
 
 Playwright uses the locally installed Chromium via a fixed
 `executablePath` in `scripts/shots.mjs` (`playwright install` downloads
@@ -62,17 +71,16 @@ are unreliable in this environment).
   Three.js viewport with finger-tuned touch orbit, dimension plate with
   real measurements, letter-height stepper sheet, depth stepper.
   Designs autosave to IndexedDB and survive reload.
-- **Steps 2, 3, 5, 6** — functional (see the phase notes below).
-  Step 4 (Place & power) remains an honest placeholder labelled with
-  its phases (5–7); the outdoor choice stays unselectable until the
-  weatherproof geometry exists. No fake functionality anywhere.
+- **All 6 steps** — functional (see the phase notes below). No fake
+  functionality anywhere: a control exists only when the geometry and
+  checks behind it are real.
 
 ## Known debt / deviations (recorded, not hidden)
 
-- Three.js and the Manifold glue ride in the main bundle for now
-  (~750 KB, 205 KB gzip); the plan's lazy-loading split is Phase 9
-  hardening. The main-thread kernel fallback is why the glue is in the
-  main chunk at all.
+- ~~Three.js and the Manifold glue ride in the main bundle~~ — retired
+  in Phase 9: Three.js is a lazy chunk behind the wizard, the Manifold
+  main-thread fallback is dynamic-imported, and the initial load is
+  119.8 kB gzip (was 259.3). See the Phase 9 notes.
 - UI fonts (Fredoka, Nunito, IBM Plex Mono) load from Google Fonts as
   progressive enhancement with strong system fallbacks; self-hosting
   them belongs with the offline-polish work.
@@ -261,3 +269,80 @@ drain/gland/gasket volume fixtures incl. the gland witness refusal,
 WP-01/WP-05 gate blocks, and an end-to-end outdoor CAFE whose kit
 contains the weather geometry), Playwright zero page errors at phone
 + tablet, offline check OK.
+
+## Phases 8 + 9 (final wave, Wave V2-6)
+
+TECH-PLAN Phase 8 (remaining connectors + full landing) and Phase 9
+(STEP decision, touch hardening, bundle diet, release readiness).
+
+- **Dovetail slide key** (ENG §2.3) — real. The spec keyway is cut into
+  ≥ 5 mm of solid; a channel letter's back plate is 2.4–3 mm, so the
+  keyway is *formed*: two trapezoid rails printed on the outer back
+  face (the gland-boss precedent) leave the spec channel between them
+  — neck 6 mm, flare 10 mm, 3 mm deep, ≤ 40 mm long. The key is the
+  spec profile shrunk 0.25 mm/side with a 1×45° entry chamfer, a
+  separate printed part. Witnesses: plate run ≥ 22 mm with the seam
+  ≥ 6 mm from an edge, straight-exit curvature probe (±5 mm samples,
+  > 4 mm drift refuses), rail-band backing ≥ 85 %, key collision vs
+  rails and the gland boss. Manual-mode only — the planner matrix
+  never picks it blind (spec), the cut editor's connector picker is
+  its route.
+- **Screw bosses + M3 heat-sets** — real where the backing allows.
+  Two Ø9 posts stand on the back plate's inner face, faces meeting at
+  the seam; Ø5.0 × 5.5 insert pocket in one, Ø3.4 screw clearance in
+  the other (spec dims, spec reversible joint). Footprint (≥ 90 % of
+  the post disc on its own plate — the operative form of the "≥ 6 mm
+  from any edge/hole" rule), containment and pocket witnesses decide;
+  a channel under 9 mm deep or a post over the wire hole gets the
+  honest PR-10 refusal, exactly as before. Assembly cards gain the
+  insert/bolt steps (hand-tight ≤ 0.4 N·m); Step 6's buy list gains
+  the inserts + screws line when a boss seam was applied.
+- **Tongue-and-groove** — groove depth corrected to the spec's exact
+  2.8 mm (was ≈3.1 mm through the shared plug path); a volume test
+  proves 2.8 deep / 2.5 proud. Planner seams are straight by
+  construction, so the radius < 50 mm rejection is structural.
+- **Landing, full build** (UX §5) — `?words=` / `#words=` deep-link
+  lands with the words in the hero and Start carries them into
+  Step 1; a quiet "Continue your last sign" chip appears when an
+  autosaved design is in progress; How-it-works in the 6 steps; an
+  honest capability card (fit/light/nothing-in-the-air checks;
+  outdoor weather = design intent, **not** a certified IP rating;
+  offline, no account). No testimonials, no invented stats.
+- **STEP export — CUT, with reason** (the TECH-PLAN §1.3/§6 quarantine
+  outcome; the Step 6 button is absent, not broken). Genuine effort,
+  2026-12-22: (1) `opencascade.js@2.0.0-beta` — the published package
+  is missing its main `opencascade.wasm` (only modular TK*.wasm
+  pieces ship) and its ESM entry crashes on load; (2)
+  `opencascade.js@1.1.4` — the package entry assumes a webpack-style
+  asset import of the .wasm binary, and the raw Emscripten glue
+  references `__dirname`, so it cannot run as an ES module in the
+  browser worker or Node without deep shims of an unmaintained (2021)
+  build; (3) the wasm alone is 63 MB — an unreasonable opt-in
+  download for a format 3MF/STL/DXF/SVG already cover for printing
+  and laser/CNC hand-off. Revisit if a maintained, modular OCCT WASM
+  build appears.
+- **Touch hardening** — `scripts/touch-audit.mjs` walks the landing,
+  all 6 steps, the cut editor and its sheet at 390×844: 158
+  interactive elements, all ≥ 48×48 px after two fixes — the
+  dimension plates' SVG hit rects rendered as thin as 29 px on long
+  words (SVG units scale down), replaced by px-sized HTML overlay
+  buttons (the landing's dimension groups were `role="button"` with
+  no handler at all — fake targets, now honestly visual there); and
+  the Step 2 flush checkbox's 26 px input now covers its whole label
+  row with a custom visual box. Global `:focus-visible` ring added.
+  No `title=` tooltips anywhere (the StepperSheet `title` hits are a
+  visible-heading prop, not tooltips). Palm rejection re-verified in
+  the cut editor walk.
+- **Bundle diet** — Three.js lazy behind the wizard (122.5 kB gzip
+  chunk, same-size placeholder, no layout jump); the Manifold
+  main-thread fallback is dynamic-imported (19.2 kB gzip chunk, only
+  on worker failure); `FACE_T_MM` moved to the light part-set module
+  (it was dragging the kernel into the entry graph). Initial load:
+  **259.3 → 119.8 kB gzip** (entry JS 255.0 → 115.6, CSS 3.5, HTML
+  0.8). The geometry worker + Manifold wasm were already async
+  worker assets, never in the initial load.
+- **Release readiness** — vitest 103/103; Playwright matrix phone
+  390×844 + tablet 820×1180 + desktop 1280 sanity, zero page errors;
+  offline cold-reload re-verified; clean-checkout build proven
+  (clone → `npm ci` → build → tests green). The remaining gate is
+  physical: `docs/DEVICE-GATE.md`, Mario's iPad + Pencil pass.
