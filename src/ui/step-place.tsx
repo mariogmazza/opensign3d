@@ -12,6 +12,7 @@ import {
 } from '../state/derived';
 import { MATERIALS, material, type MaterialId } from '../data/materials';
 import { Card } from './components';
+import { FinishStrip } from './minis';
 import { SceneLazy } from './scene-lazy';
 import type { SceneSpec } from '../viewport/Scene3D';
 import { weatherScene, wiringScene } from '../viewport/scene-data';
@@ -152,7 +153,11 @@ export function StepPlace() {
                 onClick={() => updateProject({ material: id })}
               >
                 <span class="mode-name">{m.name}</span>
+                <span class="finish-line">
+                  <FinishStrip materialId={id} />
+                </span>
                 <span class="mode-sub">
+                  {m.finish.label} finish ·{' '}
                   {plaBlocked
                     ? 'Blocked in open weather — it softens in sun (from ~52 °C)'
                     : v === 'block'

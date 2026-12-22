@@ -888,3 +888,14 @@ input:focus-visible,
 .piece-rowbtn.bad {
   color: var(--coral-dark);
 }
+
+/* ---------- Wave 8B: context chips, bed loads, finish minis ---------- */
+.context-row { margin-bottom: 12px; }
+.bed-load-row { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.bed-load-label { font-weight: 800; font-size: 15px; }
+.finish-wrap { display: inline-flex; align-items: center; gap: 8px; }
+.finish-label { font-weight: 800; font-size: 13px; color: var(--muted); }
+.mat-chip { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 5px; border-radius: 16px; padding: 10px 14px; }
+.printer-card .bed-mini { margin-top: 6px; }
+.finish-line { display: inline-flex; margin-top: 4px; }
+.glow-strip { display: block; width: 100%; margin-top: 8px; }
