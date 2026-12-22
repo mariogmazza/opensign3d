@@ -676,3 +676,70 @@ fb28e18 bundle diet + check fixes):
   `wave8c-landing-{night,gallery}-phone.png`,
   `wave8c-step3-inside-letter-phone.png`,
   `wave8c-step4-env-exposed-tablet.png` in `../shots/`.
+
+## Wave 9 — Present my sign (2026-12-22)
+
+Implements `docs/WAVE9-PRESENTATION-SPEC.md` (prototype:
+`../prototypes/wave9-presentation/`), plus the fixes from
+`docs/DESIGN-REVIEW-2026-12-22.md` — the independent design
+critic's REDO list for the prototype scenes and two Wave 8
+screens. Local commits on `opensign3d-v2` only; not pushed,
+not deployed. **Screenshots are awaiting design review** under
+Mario's gate — nothing from this wave has been shown to him.
+
+- Present mode: full-screen overlay from Step 6 ("Present my
+  sign") and Step 5 ("See it in a room") on the ONE shared
+  Scene3D canvas (a priority stage registration — no second
+  WebGL context; Three stays lazy; the present scenes module
+  loads on first launch). The sign on stage is the user's real
+  `currentDisplay` — real geometry, colours, glow mode incl.
+  the neon point trail at the real LED pitch — at true scale;
+  each room scales around the sign, and a sign too wide for a
+  room (scale > 2.5×) gets an honest plain-wall fallback.
+- Six scenes (bakery + retail storefronts, living room, bar,
+  playroom, office) chosen by a pure `suggestScene` helper
+  (words keywords in table order, then size/environment
+  overrides, then defaults) with the suggestion first in the
+  picker and badged "Picked for your words". Per-scene two
+  states (Day/Dusk, Day/Night, Lights up/Night), four camera
+  presets with eased moves, gentle auto-spin until first touch,
+  "Save a photo" (one frame at pixel ratio 2, render-then-
+  capture in the same task — no preserveDrawingBuffer), and
+  the honesty caption ("Preview — how it should look").
+- Design-review fixes folded in: one shared glow recipe
+  (feathered elliptical halo with no visible edge, capped peak,
+  zero halo in day states); bakery windows are shadow-boxes
+  with real interiors day AND dusk (dark glass + streaks by
+  day, silhouettes against warm light at dusk) and a door with
+  frame, handle and step; bar bottles are lathe-turned in
+  loose clusters of three heights, stools stand on disc bases
+  with footrings, the counter front is panelled with a brass
+  rail; the living-room sofa has seamed cushions and the lamp
+  is never half-in-frame in the hero view; the playroom chair
+  has seat, back and four legs, turned like someone just left
+  it; cameras frame the sign first (aspect-compensated so the
+  subject keeps its frame share on phone and tablet stages).
+- Wave 8 REDO fixes (same branch): Step 2's wall context now
+  STANDS UP — sign, door, person and wall rotate into a true
+  elevation shot near-frontally (it rendered as a floor with
+  decals); Step 3's inside-letter stage frames the letter at
+  ~75% of the stage with the face lift halved (12 mm, straight
+  over the footprint) and the hint pill moved to the stage's
+  top corner so the strip sample never runs through it.
+- Verification: vitest 177/177 (162 + 15 new `suggestScene`
+  table/override/default tests); `scripts/wave9-check.mjs` —
+  ALL PASS: zero page errors at 390×844 and 820×1180, Present
+  opened from Steps 6 and 5, all six scenes, both modes,
+  all four presets, photo download verified (PNG > 50 KB,
+  spec filename), `building` never flips during Present
+  interactions, long sign (3.23 m) and desk sign (0.21 m)
+  scaling sessions. wave7/wave8a/wave8b/wave8c checks re-run
+  clean; touch audit clean; offline OK. Initial bundle
+  124.33 KB gzip JS (budget ≤125 — tight; the wave's code is
+  in lazy chunks: present overlay 1.76 KB, scenes 7.41 KB).
+  Shots: `wave9app-{bakery-day,bakery-dusk,living-night,
+  bar-night,playroom-day,long-sign,small-sign}.png`,
+  `wave9app-{bakery-dusk,living-night}-tablet.png`,
+  `wave8fix-step2-wall250-phone.png`,
+  `wave8fix-step3-inside-letter-phone.png` in `../shots/` —
+  all awaiting design review.
