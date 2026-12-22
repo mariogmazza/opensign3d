@@ -409,6 +409,17 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
 }
 
 function arbitrate(): void {
+  // Dev/diagnostic hook (same precedent as __os3dViewport).
+  (window as unknown as { __os3dStage?: unknown }).__os3dStage = {
+    regs: [...registrations.entries()].map(([id, r]) => ({
+      id,
+      ratio: Math.round(r.ratio * 100) / 100,
+      hasSpec: !!r.spec,
+      key: r.spec?.key,
+    })),
+    builtFor,
+    canvasParent: renderer?.domElement.parentElement?.className ?? null,
+  };
   let winner: { id: number; reg: Registration } | null = null;
   for (const [id, reg] of registrations) {
     if (reg.ratio >= 0.2 && reg.spec && (!winner || reg.ratio > winner.reg.ratio)) {
@@ -492,22 +503,22 @@ export function Scene3D(props: {
     }
   });
 
-  if (!props.spec) {
-    return (
-      <div class="scene-box scene-placeholder" role="status" aria-label={props.label}>
-        <p class="scene-building">Building your letter…</p>
-      </div>
-    );
-  }
+  // ONE stable box element for the component's whole life (the stage
+  // manager registers this exact node) — the building placeholder is
+  // content inside it, never a different element.
   return (
     <div class="scene-wrap">
       <div
-        class={`scene-box ${props.night ? 'night' : ''}`}
+        class={`scene-box ${props.night ? 'night' : ''} ${!props.spec ? 'scene-placeholder' : ''}`}
         ref={boxRef}
-        role="img"
+        role={props.spec ? 'img' : 'status'}
         aria-label={props.label}
       >
-        <span class="viewport-status">Drag to spin · pinch to zoom</span>
+        {props.spec ? (
+          <span class="viewport-status">Drag to spin · pinch to zoom</span>
+        ) : (
+          <p class="scene-building">Building your letter…</p>
+        )}
       </div>
       {props.legend && props.legend.length > 0 && (
         <div class="chip-row scene-legend" aria-hidden="true">
