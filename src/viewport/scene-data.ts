@@ -19,7 +19,7 @@ import type { DiffusionVerdict } from '../led/layout';
 import { PRINTERS, resolvePrinter, usableBed, type Printer } from '../data/printers';
 import { planSplits, type ConnectorId, type ManualCut } from '../splitting/planner';
 import type { GlyphLayout } from '../text-layout/layout';
-import { shelfPack, type PackedPiece } from '../ui/bedplate';
+import { shelfPack, type PackedPiece } from '../ui/shelf-pack';
 
 /** Same union as project.lightingMode (kept local so this module does
  *  not import the state layer). */
@@ -765,44 +765,25 @@ export interface ContextScene {
  *  scene — only the storytelling layer around them (roof, light,
  *  rain zone) does. The pipeline's real weather geometry is already
  *  in the meshes. */
+const CONTEXT_SCENES: Record<EnvId, ContextScene> = {
+  indoor: {
+    roof: false, rainZone: 'none', rainSlantDeg: 0, hemiGround: 0xffe8c8,
+    hemiIntensity: 1.15, sunScale: 1, wallMul: 1,
+    caption: 'Preview — a dry room. Your sign needs no weather kit indoors.',
+  },
+  sheltered: {
+    roof: true, rainZone: 'gutters', rainSlantDeg: -10, hemiGround: 0xdfe8f0,
+    hemiIntensity: 1.05, sunScale: 0.9, wallMul: 1,
+    caption: 'Preview — under a porch. Rain mostly kept off; your sign still gets drains and a gland.',
+  },
+  exposed: {
+    roof: false, rainZone: 'full', rainSlantDeg: -4, hemiGround: 0xcfd8e2,
+    hemiIntensity: 0.95, sunScale: 1.3, wallMul: 0.8,
+    caption: 'Preview — full sun and rain. The weather kit in your sign is real geometry; the rain is just a picture.',
+  },
+};
 export function contextScene(env: EnvId): ContextScene {
-  switch (env) {
-    case 'indoor':
-      return {
-        roof: false,
-        rainZone: 'none',
-        rainSlantDeg: 0,
-        hemiGround: 0xffe8c8,
-        hemiIntensity: 1.15,
-        sunScale: 1,
-        wallMul: 1,
-        caption: 'Preview — a dry room. Your sign needs no weather kit indoors.',
-      };
-    case 'sheltered':
-      return {
-        roof: true,
-        rainZone: 'gutters',
-        rainSlantDeg: -10,
-        hemiGround: 0xdfe8f0,
-        hemiIntensity: 1.05,
-        sunScale: 0.9,
-        wallMul: 1,
-        caption:
-          'Preview — under a porch. Rain mostly kept off; your sign still gets drains and a gland.',
-      };
-    case 'exposed':
-      return {
-        roof: false,
-        rainZone: 'full',
-        rainSlantDeg: -4,
-        hemiGround: 0xcfd8e2,
-        hemiIntensity: 0.95,
-        sunScale: 1.3,
-        wallMul: 0.8,
-        caption:
-          'Preview — full sun and rain. The weather kit in your sign is real geometry; the rain is just a picture.',
-      };
-  }
+  return CONTEXT_SCENES[env];
 }
 
 export interface GlyphBoundsLike {
@@ -828,7 +809,7 @@ export function psuSceneFocus(
   glyphs: GlyphBoundsLike[],
 ): PsuSceneFocus {
   if (location === 'remote') {
-    return { target: { x: power.psuPos.x, y: power.psuPos.y }, radius: 120, view: 'back' };
+    return { target: { ...power.psuPos }, radius: 120, view: 'back' };
   }
   if (location === 'inside-largest-letter' && power.psuHost) {
     const g = glyphs[power.psuHost.hostGlyphIndex];
@@ -840,17 +821,11 @@ export function psuSceneFocus(
       };
     }
   }
-  let x0 = Infinity;
-  let y0 = Infinity;
-  let x1 = -Infinity;
-  let y1 = -Infinity;
-  for (const g of glyphs) {
-    x0 = Math.min(x0, g.minX);
-    y0 = Math.min(y0, g.minY);
-    x1 = Math.max(x1, g.minX + g.widthMm);
-    y1 = Math.max(y1, g.minY + g.heightMm);
-  }
-  if (!Number.isFinite(x0)) return { target: { x: power.psuPos.x, y: power.psuPos.y }, radius: null, view: 'back' };
+  if (glyphs.length === 0) return { target: { ...power.psuPos }, radius: null, view: 'back' };
+  const x0 = Math.min(...glyphs.map((g) => g.minX));
+  const y0 = Math.min(...glyphs.map((g) => g.minY));
+  const x1 = Math.max(...glyphs.map((g) => g.minX + g.widthMm));
+  const y1 = Math.max(...glyphs.map((g) => g.minY + g.heightMm));
   return { target: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, radius: null, view: 'back' };
 }
 
@@ -904,37 +879,31 @@ export interface BuyAnchorCtx {
  *  truth does: no gland indoors, no gasket parts indoors, joints
  *  only where a seam actually chose the boss connector. */
 export function buyItemAnchor(key: BuyItemKey, ctx: BuyAnchorCtx): BuyAnchor | null {
-  const parts = ctx.parts ?? [];
+  const ids = (f: (pt: KitPart) => boolean) => (ctx.parts ?? []).filter(f).map((pt) => pt.id);
   switch (key) {
     case 'psu':
       return ctx.power?.lit ? { key, view: 'back', focusKind: 'psu' } : null;
     case 'strip':
-      return ctx.led && ctx.led.glyphs.some((g) => g.pathPoints.length > 0)
+      return ctx.led?.glyphs.some((g) => g.pathPoints.length > 0)
         ? { key, view: 'three-quarter', focusKind: 'strip' }
         : null;
     case 'gland': {
       const gi = ctx.weather?.glandGlyphIndex;
-      if (gi == null) return null;
-      if (!ctx.led?.glyphs[gi]?.wireHole) return null;
-      return { key, view: 'back', focusKind: 'glyph', glyphIndex: gi };
+      return gi != null && ctx.led?.glyphs[gi]?.wireHole
+        ? { key, view: 'back', focusKind: 'glyph', glyphIndex: gi }
+        : null;
     }
     case 'gasket': {
-      const ids = parts.filter((pt) => pt.role === 'gasket').map((pt) => pt.id);
-      return ids.length > 0 ? { key, view: 'three-quarter', focusKind: 'parts', partIds: ids } : null;
+      const partIds = ids((pt) => pt.role === 'gasket');
+      return partIds.length ? { key, view: 'three-quarter', focusKind: 'parts', partIds } : null;
     }
     case 'fuses':
-      return ctx.power && ctx.power.branches.length > 0
-        ? { key, view: 'back', focusKind: 'fuses' }
-        : null;
+      return ctx.power?.branches.length ? { key, view: 'back', focusKind: 'fuses' } : null;
     case 'seams':
-      return ctx.plan && ctx.plan.cuts.length > 0
-        ? { key, view: 'three-quarter', focusKind: 'seams' }
-        : null;
+      return ctx.plan?.cuts.length ? { key, view: 'three-quarter', focusKind: 'seams' } : null;
     case 'joints': {
-      const ids = parts
-        .filter((pt) => pt.role === 'connector' && pt.connector === 'boss')
-        .map((pt) => pt.id);
-      return ids.length > 0 ? { key, view: 'back', focusKind: 'parts', partIds: ids } : null;
+      const partIds = ids((pt) => pt.role === 'connector' && pt.connector === 'boss');
+      return partIds.length ? { key, view: 'back', focusKind: 'parts', partIds } : null;
     }
   }
 }

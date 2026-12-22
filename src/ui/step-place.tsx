@@ -12,7 +12,7 @@ import {
 } from '../state/derived';
 import { MATERIALS, material, type MaterialId } from '../data/materials';
 import { Card } from './components';
-import { EnvMini, FinishStrip, PsuMini } from './minis';
+import { FinishStrip } from './minis';
 import { SceneLazy } from './scene-lazy';
 import type { SceneSpec } from '../viewport/Scene3D';
 import {
@@ -22,10 +22,9 @@ import {
   weatherScene,
   wiringScene,
 } from '../viewport/scene-data';
-import { reducedMotion, stageContext, stageFocus, stageView } from '../state/preview';
+import { stageContext, stageFocus, stageView } from '../state/preview';
 import { ringsToSvgPath } from '../text-layout/layout';
-import { planPower } from '../led/power';
-import { ledProduct } from '../led/products';
+
 import { FixButtons } from './fix-buttons';
 import type { Environment } from '../weather/weatherproof';
 
@@ -57,75 +56,6 @@ const PSU_CARDS: Array<{
 ];
 
 
-/** §4.1 Type C rain overlay: one 2D canvas over the env stage.
- *  ~60 streaks falling ~1,200px/s, 30fps cap via timestamp gate,
- *  pauses when hidden/offscreen, pointer-events:none so orbit works
- *  through it. Reduced motion → one static frame at 40% opacity. */
-function RainOverlay(props: { zone: 'gutters' | 'full'; slantDeg: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const W = (canvas.width = canvas.clientWidth || 320);
-    const H = (canvas.height = canvas.clientHeight || 240);
-    interface Streak { x: number; y: number; len: number; speed: number }
-    const inZone = () =>
-      props.zone === 'full' ? Math.random() * W : Math.random() < 0.5 ? Math.random() * W * 0.18 : W * 0.82 + Math.random() * W * 0.18;
-    const streaks: Streak[] = Array.from({ length: 60 }, () => ({
-      x: inZone(),
-      y: Math.random() * H,
-      len: 10 + Math.random() * 6,
-      speed: 1200 * (0.85 + Math.random() * 0.3),
-    }));
-    const slant = Math.tan((props.slantDeg * Math.PI) / 180);
-    const draw = (alpha: number) => {
-      ctx.clearRect(0, 0, W, H);
-      ctx.strokeStyle = `rgba(120,170,220,${alpha})`;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      for (const st of streaks) {
-        ctx.moveTo(st.x, st.y);
-        ctx.lineTo(st.x + st.len * slant, st.y + st.len);
-      }
-      ctx.stroke();
-    };
-    if (reducedMotion) {
-      draw(0.4);
-      return;
-    }
-    let raf = 0;
-    let last = 0;
-    let prev = performance.now();
-    const loop = (t: number) => {
-      raf = requestAnimationFrame(loop);
-      if (document.hidden) { prev = t; return; }
-      const dt = Math.min(0.05, (t - prev) / 1000);
-      prev = t;
-      for (const st of streaks) {
-        st.y += st.speed * dt;
-        st.x += st.speed * dt * slant;
-        if (st.y > H + 20) { st.y = -20; st.x = inZone(); }
-      }
-      if (t - last >= 33) { // 30fps cap
-        last = t;
-        draw(0.85);
-      }
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [props.zone, props.slantDeg]);
-  return (
-    <canvas
-      ref={ref}
-      class="rain-canvas"
-      data-anim={reducedMotion ? 'static' : 'live'}
-      aria-hidden="true"
-    />
-  );
-}
-
 export function StepPlace() {
   const p = project.value;
   const power = currentPower.value;
@@ -135,6 +65,13 @@ export function StepPlace() {
   const layout = currentLayout.value;
   const assessment = currentAssessment.value;
   const [envNote, setEnvNote] = useState<string | null>(null);
+  // Wave 8C minis + rain overlay ride their own lazy chunk (bundle cap).
+  const [m8, setM8] = useState<typeof import('./minis8c') | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('./minis8c').then((m) => { if (live) setM8(m); });
+    return () => { live = false; };
+  }, []);
   const [weatherPulseSeq, setWeatherPulseSeq] = useState(0);
 
   const verdicts = (assessment?.verdicts ?? []).filter((v) => v.step === 4);
@@ -207,7 +144,7 @@ export function StepPlace() {
       : null;
   const wiringSpec: SceneSpec | null = wiring
     ? {
-        key: `wiring-${p.psuLocation}-${p.depthMm}-${power?.psu.watts ?? 0}-${weather?.glandGlyphIndex ?? ''}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}-f${focus.kind}${exitFocus ?? ''}${psuDoesntFit ? '-nofit' : ''}`,
+        key: `wiring-${p.psuLocation}-${p.depthMm}-${power?.psu.watts ?? 0}-${power?.psuPos.x ?? ''},${power?.psuPos.y ?? ''}-${weather?.glandGlyphIndex ?? ''}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}-f${focus.kind}${exitFocus ?? ''}${psuDoesntFit ? '-nofit' : ''}`,
         glyphs: 'all',
         view: psuFocus || exitFocus != null ? (psuPlan?.view ?? 'back') : 'front',
         flipBack: !(psuFocus || exitFocus != null),
@@ -254,33 +191,20 @@ export function StepPlace() {
           ? `The cable leaves through the M12 gland on letter ${layout.glyphs[exitFocus]!.char} — it enters from below, so rain can't follow it in`
           : `The cable leaves through letter ${layout.glyphs[exitFocus]!.char}`
       : null;
-  /* Per-location PSU positions for the card minis — planPower is a
-   *  pure function of the same LED layout, run per location. */
-  const miniPlans =
-    led && layout
-      ? (() => {
-          const bounds = {
-            minX: Math.min(...layout.glyphs.map((g) => g.minX)),
-            minY: Math.min(...layout.glyphs.map((g) => g.minY)),
-            widthMm: layout.widthMm,
-            heightMm: layout.heightMm,
-          };
-          const holes = led.glyphs.map((g) => g.wireHole);
-          const product = ledProduct(p.ledProductId);
-          return PSU_CARDS.map((c) => ({
-            id: c.id,
-            plan: planPower({
-              product,
-              led,
-              holes,
-              bounds,
-              psuLocation: c.id,
-              depthMm: p.depthMm,
-            }),
-          }));
-        })()
-      : [];
-
+  /* Per-location PSU positions for the card minis — the same
+   *  formulas planPower uses (host letter's wire hole / sign centre
+   *  below / off-sign lower-left), read from the current plan. */
+  const psuPosFor = (loc: (typeof PSU_CARDS)[number]['id']): { x: number; y: number } => {
+    if (!layout || !power) return { x: 0, y: 0 };
+    const minX = Math.min(...layout.glyphs.map((g) => g.minX));
+    const minY = Math.min(...layout.glyphs.map((g) => g.minY));
+    const cx = minX + layout.widthMm / 2;
+    if (loc === 'remote') return { x: minX - 60, y: minY - 45 };
+    if (loc === 'inside-largest-letter' && power.psuHost) {
+      return led?.glyphs[power.psuHost.hostGlyphIndex]?.wireHole ?? { x: cx, y: minY + layout.heightMm / 2 };
+    }
+    return { x: cx, y: minY - 45 };
+  };
   const pickEnvironment = (env: Environment) => {
     stageContext.value = env === 'indoor' ? 'indoor' : env;
     if (env !== 'indoor') setWeatherPulseSeq((n) => n + 1);
@@ -323,7 +247,7 @@ export function StepPlace() {
               onClick={() => pickEnvironment(c.id)}
             >
               <span class="mode-name">{c.name}</span>
-              <EnvMini env={c.id} />
+              {m8 && <m8.EnvMini env={c.id} />}
               <span class="mode-sub">{c.sub}</span>
             </button>
           ))}
@@ -339,8 +263,8 @@ export function StepPlace() {
             label="Your sign in the place it will live"
             legend={['Your sign, unchanged — only the place around it changes']}
           />
-          {ctxScene.rainZone !== 'none' && (
-            <RainOverlay zone={ctxScene.rainZone} slantDeg={ctxScene.rainSlantDeg} />
+          {ctxScene.rainZone !== 'none' && m8 && (
+            <m8.RainOverlay zone={ctxScene.rainZone} slantDeg={ctxScene.rainSlantDeg} />
           )}
         </div>
         <span class="honesty-chip preview" style={{ marginTop: 10 }}>Preview — how it should look</span>
@@ -458,12 +382,12 @@ export function StepPlace() {
                   }}
                 >
                   <span class="mode-name">{c.name}</span>
-                  {layout && led && (
-                    <PsuMini
+                  {layout && led && m8 && (
+                    <m8.PsuMini
                       ringsPath={ringsToSvgPath(layout.rings, layout.heightMm)}
                       heightMm={layout.heightMm}
                       widthMm={layout.widthMm}
-                      psuPos={miniPlans.find((m) => m.id === c.id)?.plan.psuPos ?? { x: 0, y: 0 }}
+                      psuPos={psuPosFor(c.id)}
                       dims={led.psu.dims}
                       holes={led.glyphs.map((g) => g.wireHole)}
                       disabled={blockedOutdoor}

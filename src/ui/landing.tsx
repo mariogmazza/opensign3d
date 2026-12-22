@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { project, updateProject } from '../state/project';
 import { currentLayout, building } from '../state/derived';
-import { fontDef, loadFont } from '../text-layout/fonts';
-import { layoutText, ringsToSvgPath, type TextLayoutResult } from '../text-layout/layout';
-import { galleryCaptionWidthMm } from '../viewport/scene-data';
+import { fontDef } from '../text-layout/fonts';
 import { BigButton, Card, DimensionPlate } from './components';
 import { startWizard } from '../state/ui';
 
@@ -29,105 +27,19 @@ const HOW_IT_WORKS: Array<[string, string]> = [
 ];
 
 
-/** §7.2 gallery minis: real pipeline layouts (loadFont + layoutText
- *  at 100mm, ringsToSvgPath) rendered lazily on first scroll into
- *  view — no WebGL, no kernel, no hand-typed numbers. */
-const GALLERY: Array<{
-  word: string;
-  fontId: string;
-  style: 'front' | 'halo' | 'night' | 'colour';
-  label: string;
-}> = [
-  { word: 'OPEN', fontId: 'anton', style: 'front', label: 'Front glow' },
-  { word: 'CAFE', fontId: 'poppins-bold', style: 'halo', label: 'Halo' },
-  { word: 'BAKERY', fontId: 'archivo-black', style: 'night', label: 'Night' },
-  { word: 'PIZZA', fontId: 'anton', style: 'colour', label: 'Colour' },
-];
 
-function Gallery() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [layouts, setLayouts] = useState<Map<string, TextLayoutResult> | null>(null);
+/** §7.2 gallery, lazy-loaded (its own chunk) so the landing's
+ *  initial bundle stays lean — the gallery is below the fold. */
+type GalleryComponent = typeof import('./minis8c').GalleryMinis;
+function GalleryLazy() {
+  const [Comp, setComp] = useState<GalleryComponent | null>(null);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        io.disconnect();
-        void (async () => {
-          const map = new Map<string, TextLayoutResult>();
-          for (const g of GALLERY) {
-            const font = await loadFont(g.fontId);
-            map.set(g.word, layoutText(font, g.word, 100));
-          }
-          setLayouts(map);
-        })();
-      },
-      { rootMargin: '120px' },
-    );
-    io.observe(el);
-    return () => io.disconnect();
+    let live = true;
+    void import('./minis8c').then((m) => { if (live) setComp(() => m.GalleryMinis); });
+    return () => { live = false; };
   }, []);
-  return (
-    <div ref={ref}>
-      <p class="lede">Previews — tap one to make it yours; the glow is drawn properly in Step 3.</p>
-      <div class="gallery-row">
-        {GALLERY.map((g) => {
-          const layout = layouts?.get(g.word);
-          const path = layout ? ringsToSvgPath(layout.rings, layout.heightMm) : '';
-          const w = layout?.widthMm ?? 100;
-          const h = layout?.heightMm ?? 100;
-          const face =
-            g.style === 'halo' ? '#21303E' : g.style === 'colour' ? '#FF6B57' : '#FFF3D6';
-          const glowColor = g.style === 'colour' ? '#2FBF9B' : '#FFC53D';
-          return (
-            <button
-              key={g.word}
-              type="button"
-              class="gallery-mini"
-              aria-label={`Make the ${g.word} sign (${g.label})`}
-              onClick={() => {
-                updateProject({ text: g.word, fontId: g.fontId });
-                startWizard();
-              }}
-            >
-              <svg viewBox={`-8 -8 ${w + 16} ${h + 16}`} role="img" aria-label={`${g.word} in the ${g.label} style`}>
-                {g.style === 'night' && (
-                  <rect x="-8" y="-8" width={w + 16} height={h + 16} rx="6" fill="#0A1A2C" />
-                )}
-                {layout && (
-                  <>
-                    {(g.style === 'front' || g.style === 'halo' || g.style === 'night') && (
-                      <path
-                        d={path}
-                        fill={glowColor}
-                        fill-rule="evenodd"
-                        opacity="0.85"
-                        style={{ filter: 'blur(4px)' }}
-                        transform="translate(0 0)"
-                      />
-                    )}
-                    <path
-                      d={path}
-                      fill={face}
-                      fill-rule="evenodd"
-                      stroke={g.style === 'colour' ? '#2FBF9B' : 'none'}
-                      stroke-width={g.style === 'colour' ? 3 : 0}
-                    />
-                  </>
-                )}
-              </svg>
-              <span class="gallery-caption">
-                {layout
-                  ? `${layout.glyphCount} letters · ${galleryCaptionWidthMm(layout.widthMm)} mm wide at 150 mm tall`
-                  : '…'}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
+  if (!Comp) return <p class="lede">Previews — tap one to make it yours; the glow is drawn properly in Step 3.</p>;
+  return <Comp />;
 }
 
 export function Landing() {
@@ -248,7 +160,7 @@ export function Landing() {
         <h2 class="question" style={{ fontSize: 22 }}>
           See what's possible
         </h2>
-        <Gallery />
+        <GalleryLazy />
       </Card>
 
       <Card>

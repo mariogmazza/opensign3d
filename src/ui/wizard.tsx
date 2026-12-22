@@ -17,7 +17,19 @@ import { StepLight } from './step-light';
 import { StepPlace } from './step-place';
 import { StepLook } from './step-look';
 import { StepPrint } from './step-print';
-import { CutEditor } from './cut-editor';
+type CutEditorComponent = typeof import('./cut-editor').CutEditor;
+/** The cut editor rides its own chunk (bundle cap) — it opens only
+ *  from Step 2's "Adjust the cuts". */
+function CutEditorLazy() {
+  const [Comp, setComp] = useState<CutEditorComponent | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('./cut-editor').then((m) => { if (live) setComp(() => m.CutEditor); });
+    return () => { live = false; };
+  }, []);
+  if (!Comp) return <p class="lede">Loading the cut editor…</p>;
+  return <Comp />;
+}
 
 /**
  * Three.js is the heaviest thing in the app and the landing + Step 1
@@ -71,7 +83,7 @@ export function Wizard() {
       </div>
 
       {cutEditorOpen.value && s === 2 ? (
-        <CutEditor />
+        <CutEditorLazy />
       ) : (
         <>
           {s === 1 && <StepWords />}

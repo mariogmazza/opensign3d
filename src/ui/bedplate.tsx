@@ -5,6 +5,8 @@ import type { SplitPlan } from '../splitting/planner';
 import { CONNECTORS } from '../splitting/planner';
 import type { Printer } from '../data/printers';
 import { usableBed } from '../data/printers';
+import { shelfPack } from './shelf-pack';
+export { shelfPack, type PackedPiece } from './shelf-pack';
 
 /**
  * BedPlate — the C-style blueprint plate for Step 2. Two drawings in one:
@@ -12,49 +14,6 @@ import { usableBed } from '../data/printers';
  * connector markers) and the pieces shelf-packed onto true-scale bed
  * bands, so "it fits" is something you SEE, not something you trust.
  */
-
-export interface PackedPiece {
-  number: number;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  band: number;
-  isFitTest: boolean;
-}
-
-/** Exported (Wave 8 §0.6/§2.2) so the 3D bed scene packs pieces with
- *  exactly the same algorithm as this flat plate — they never disagree. */
-export function shelfPack(
-  plan: SplitPlan,
-  usable: { x: number; y: number },
-): { packed: PackedPiece[]; bands: number } {
-  const packed: PackedPiece[] = [];
-  let band = 0;
-  let cx = 0;
-  let cy = 0;
-  let rowH = 0;
-  const sorted = [...plan.pieces].sort((a, b) => a.number - b.number);
-  for (const piece of sorted) {
-    const w = piece.rotated ? piece.heightMm : piece.widthMm;
-    const h = piece.rotated ? piece.widthMm : piece.heightMm;
-    if (cx + w > usable.x + 1e-9) {
-      cx = 0;
-      cy += rowH;
-      rowH = 0;
-    }
-    if (cy + h > usable.y + 1e-9) {
-      band += 1;
-      cx = 0;
-      cy = 0;
-      rowH = 0;
-    }
-    packed.push({ number: piece.number, x: cx, y: cy, w, h, band, isFitTest: piece.isFitTest });
-    cx += w;
-    rowH = Math.max(rowH, h);
-  }
-  return { packed, bands: band + 1 };
-}
 
 export function BedPlate(props: {
   layout: TextLayoutResult | null;

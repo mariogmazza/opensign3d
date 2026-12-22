@@ -12,7 +12,19 @@ import { MATERIALS, MATERIAL_IDS, material } from '../data/materials';
 import { assessStep2 } from '../checks/step2';
 import { CONNECTORS, type SplitPlan } from '../splitting/planner';
 import { Card, BigButton, StepperSheet } from './components';
-import { BedPlate } from './bedplate';
+type BedPlateComponent = typeof import('./bedplate').BedPlate;
+/** The flat bed plan rides its own chunk (bundle cap) — it is a
+ *  below-the-stage detail view; a same-size note shows while it lands. */
+function BedPlateLazy(props: Parameters<BedPlateComponent>[0]) {
+  const [Comp, setComp] = useState<BedPlateComponent | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('./bedplate').then((m) => { if (live) setComp(() => m.BedPlate); });
+    return () => { live = false; };
+  }, []);
+  if (!Comp) return <p class="lede">Loading the flat bed plan…</p>;
+  return <Comp {...props} />;
+}
 import { SceneLazy } from './scene-lazy';
 import type { SceneSpec } from '../viewport/Scene3D';
 import {
@@ -445,7 +457,7 @@ export function StepSize() {
             if ((e.target as Element).closest('.plate')) setSheetOpen(true);
           }}
         >
-          <BedPlate
+          <BedPlateLazy
             layout={layout}
             plan={plan}
             printer={printer}

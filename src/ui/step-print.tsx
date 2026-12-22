@@ -46,6 +46,13 @@ export function StepPrint() {
   const assessment = currentAssessment.value;
   const mat = material(p.material);
   const [note, setNote] = useState<string | null>(null);
+  // Wave 8C buy-list UI (chips + tappable rows) rides the lazy minis chunk.
+  const [m8, setM8] = useState<typeof import('./minis8c') | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('./minis8c').then((m) => { if (live) setM8(m); });
+    return () => { live = false; };
+  }, []);
 
   const firstError = assessment?.verdicts.find((v) => v.level === 'error');
   const blocked = !permit;
@@ -232,42 +239,8 @@ export function StepPrint() {
           place.
         </p>
         <span class="honesty-chip">Exact — your real shapes</span>
-        {p.lightingMode !== 'none' && (
-          <div class="chip-row focus-chip-row" role="group" aria-label="See where each buy-list item goes">
-            {(
-              [
-                ['psu', 'Power supply'],
-                ['strip', 'LED strip'],
-                ['gland', 'Cable gland'],
-                ['gasket', 'Gasket'],
-                ['fuses', 'Fuses & wire'],
-                ['seams', 'Seams'],
-                ['joints', 'Joints'],
-              ] as Array<[BuyItemKey, string]>
-            ).map(([key, label]) =>
-              buyItemAnchor(key, anchorCtx) ? (
-                <button
-                  key={key}
-                  type="button"
-                  class="chip buy-chip"
-                  aria-pressed={anchorKey === key}
-                  onClick={() => toggleAnchor(key)}
-                >
-                  {label}
-                </button>
-              ) : null,
-            )}
-            {anchorKey && (
-              <button type="button" class="chip" onClick={() => toggleAnchor(anchorKey)}>
-                Show everything
-              </button>
-            )}
-          </div>
-        )}
-        {anchorKey === 'fuses' && permit && (
-          <p class="scene-note fuse-legend">
-            {permit.power.partsList.find((i) => i.label.toLowerCase().includes('fuse'))?.note ?? ''}
-          </p>
+        {p.lightingMode !== 'none' && m8 && (
+          <m8.BuyFocusChips ctx={anchorCtx} active={anchorKey} onToggle={toggleAnchor} fuseNote={anchorKey === 'fuses' && permit ? (permit.power.partsList.find((i) => i.label.toLowerCase().includes('fuse'))?.note ?? '') : ''} />
         )}
         <div style={{ marginTop: 10 }}>
           <SceneLazy
@@ -409,91 +382,7 @@ export function StepPrint() {
             What the kit can't print — the same list that's in START-HERE.txt, from the wiring
             plan the checks approved.
           </p>
-          <ul class="num-list">
-            {(() => {
-              const product = ledProduct(p.ledProductId);
-              const bossSeams = permit.kernel.connectorOutcomes.filter(
-                (o) => o.connector === 'boss' && o.applied,
-              ).length;
-              type Row = { label: string; qty: string; note?: string; anchor?: BuyItemKey };
-              const rows: Row[] = [
-                ...permit.power.partsList.map((i): Row => {
-                  const l = i.label.toLowerCase();
-                  return {
-                    label: i.label,
-                    qty: i.qty,
-                    note: i.note,
-                    anchor: l.includes('power supply')
-                      ? 'psu'
-                      : l.includes('fuse') || l.includes('wire')
-                        ? 'fuses'
-                        : undefined,
-                  };
-                }),
-                {
-                  label: `LED strip — ${product.name}`,
-                  qty: `${(permit.led.fittedLengthMm / 1000).toFixed(2)} m`,
-                  note: `Cut every ${product.cutEveryMm} mm — fitted inside your letters in Step 3`,
-                  anchor: 'strip' as BuyItemKey,
-                },
-                ...(p.environment !== 'indoor' && permit.weather.glandGlyphIndex != null
-                  ? [
-                      {
-                        label: 'Cable gland M12×1.5 / PG7',
-                        qty: '1',
-                        note: `for the printed boss on letter ${permit.layout.glyphs[permit.weather.glandGlyphIndex]?.char ?? ''}`,
-                        anchor: 'gland' as BuyItemKey,
-                      },
-                    ]
-                  : []),
-                ...(p.environment !== 'indoor'
-                  ? [
-                      {
-                        label: 'Neutral-cure silicone / MS-polymer sealant',
-                        qty: '1 tube',
-                        note: 'for the inside seam beads (never acetoxy near electronics)',
-                        anchor: 'seams' as BuyItemKey,
-                      },
-                    ]
-                  : []),
-                ...(bossSeams > 0
-                  ? [
-                      {
-                        label: 'M3 heat-set inserts + M3 × 12 socket screws',
-                        qty: `${bossSeams} pair${bossSeams > 1 ? 's' : ''}`,
-                        note: 'one pair per screw-boss seam (the reversible joints on your assembly map)',
-                        anchor: 'joints' as BuyItemKey,
-                      },
-                    ]
-                  : []),
-              ];
-              return rows.map((r) => {
-                const tappable = r.anchor && buyItemAnchor(r.anchor, anchorCtx);
-                const body = (
-                  <>
-                    <b>{r.label}</b> — {r.qty}
-                    {r.note ? ` · ${r.note}` : ''}
-                  </>
-                );
-                return (
-                  <li key={r.label}>
-                    {tappable ? (
-                      <button
-                        type="button"
-                        class="buy-rowbtn"
-                        aria-pressed={anchorKey === r.anchor}
-                        onClick={() => toggleAnchor(r.anchor!)}
-                      >
-                        {body}
-                      </button>
-                    ) : (
-                      body
-                    )}
-                  </li>
-                );
-              });
-            })()}
-          </ul>
+          {m8 && <m8.BuyRows permit={permit} env={p.environment} ctx={anchorCtx} active={anchorKey} onToggle={toggleAnchor} />}
         </Card>
       )}
     </>

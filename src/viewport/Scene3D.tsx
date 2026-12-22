@@ -589,6 +589,9 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       new THREE.MeshStandardMaterial({ color: new THREE.Color(0xb8a888).multiplyScalar(cs.wallMul), roughness: 1 }),
     );
     floor.position.set(centre.x, floorY - 55, -7);
+    // The floor sits 1,500mm below the sign centre — scenery, not
+    // framing (the porch roof IS framed: it is the sheltered story).
+    floor.userData.noFrame = true;
     group.add(floor);
     if (cs.roof) {
       // Porch roof slab: 600mm out from the wall, at 2,600mm height.
@@ -597,6 +600,10 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
         new THREE.MeshStandardMaterial({ color: new THREE.Color(0x8a6f4d), roughness: 0.9 }),
       );
       roof.position.set(centre.x, floorY + 2600, 284);
+      // Scenery, not framing: at its true 2,600mm height the roof
+      // would shrink the sign to a speck in frame (the §4.1 sheltered
+      // story is the dry sign + edge rain; the roof shows on orbit).
+      roof.userData.noFrame = true;
       group.add(roof);
     }
   }

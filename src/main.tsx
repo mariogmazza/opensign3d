@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { App } from './app';
 import { loadSavedProject, project, updateProject } from './state/project';
-import { building, currentLayout, currentPlan, startDerived } from './state/derived';
+import { building, currentLayout, currentLed, currentPlan, currentPower, currentWeather, startDerived } from './state/derived';
 import { assemblyT, stageFocus, stageNight, stageView } from './state/preview';
 import './ui/app.css';
 
@@ -23,6 +23,11 @@ import './ui/app.css';
   // against the pipeline's own numbers, never by eye.
   layout: () => currentLayout.value,
   plan: () => currentPlan.value,
+  // Wave 8C: real power/led/weather plans for the Step 4 + Step 6
+  // focus checks (camera target vs psuPos, gland indoors vs out).
+  power: () => currentPower.value,
+  led: () => currentLed.value,
+  weather: () => currentWeather.value,
 };
 
 async function boot(): Promise<void> {
