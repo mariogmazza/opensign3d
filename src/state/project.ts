@@ -37,6 +37,11 @@ export interface SignProject {
   colors: { shell: string; base: string; face: string };
   // Build confirmations
   confirmations: { litBenchTest?: string };
+  // Step 2 — split plan (Phase 2). Manual cut overrides from the touch
+  // cut editor; positions are mm from the glyph's own min corner.
+  manualCuts: { glyphIndex: number; axis: 'x' | 'y'; atMm: number }[];
+  /** Flush-to-wall mounting flips the connector matrix (ENG §2.3). */
+  flushMount: boolean;
 }
 
 function uuid(): string {
@@ -70,6 +75,8 @@ export function defaultProject(text = 'OPEN'): SignProject {
     cableExit: { letterIndex: 0, u: 0.5, v: 0.15 },
     colors: { shell: '#2E7CF6', base: '#21303E', face: '#FFF6E0' },
     confirmations: {},
+    manualCuts: [],
+    flushMount: false,
   };
 }
 
@@ -115,9 +122,13 @@ export function scheduleAutosave(): void {
 export async function loadSavedProject(): Promise<SignProject | null> {
   if (typeof indexedDB === 'undefined') return null;
   try {
-    const saved = await get<SignProject>(SAVE_KEY);
-    if (saved && saved.schemaVersion === 1 && typeof saved.text === 'string') {
-      return saved;
+    const saved = await get<unknown>(SAVE_KEY);
+    if (saved) {
+      // Lazy import keeps the Node test graph free of the migration chain's
+      // module cycle (migrate.ts imports this file's defaults factory).
+      const { migrateProject } = await import('./migrate');
+      const result = migrateProject(saved);
+      if (result.ok) return result.project;
     }
   } catch {
     /* unreadable store — start fresh */

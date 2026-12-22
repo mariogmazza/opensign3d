@@ -6,6 +6,9 @@ export const view = signal<'landing' | 'wizard'>('landing');
 /** Current wizard step, 1..6. */
 export const step = signal(1);
 
+/** Touch cut editor overlay (Step 2, Phase 2). */
+export const cutEditorOpen = signal(false);
+
 export function goToStep(n: number): void {
   step.value = Math.min(6, Math.max(1, n));
 }
