@@ -10,7 +10,7 @@ import { filamentGrams, type Material } from '../data/materials';
  * REAL kernel volumes × the material table's density.
  */
 
-export type PartRole = 'base' | 'shell' | 'face' | 'connector';
+export type PartRole = 'base' | 'shell' | 'face' | 'connector' | 'gasket';
 
 export interface KitPart {
   id: string;
@@ -30,6 +30,9 @@ export interface KitPart {
   sizeMm: [number, number, number];
   /** Planner placement: piece sits rotated 90° on the bed. */
   preRotZ: 0 | 90;
+  /** Base parts of the cable-exit letter carry the gland boss below
+   *  z=0 — the printability chain offers them a boss-up pose. */
+  hasGlandBoss?: boolean;
   printOrder: number;
   /** Glyph-local piece rectangle (split pieces only) — the printability
    *  engine uses it for seam-face zones and the re-split fix. */
@@ -68,7 +71,11 @@ const ROLE_NAMES: Record<Exclude<PartRole, 'connector'>, string> = {
   base: 'back plate',
   shell: 'letter shell',
   face: 'front face',
+  gasket: 'face gasket cord — print in TPU 95A',
 };
+
+/** The gasket cord is TPU whatever the sign is printed in (ENG §4.2). */
+export const TPU_DENSITY = 1.21;
 
 export interface GlyphPieceMap {
   glyphIndex: number;
@@ -84,6 +91,8 @@ export function assemblePartSet(args: {
   glyphMaps: GlyphPieceMap[];
   result: PartsBuildResult;
   material: Material;
+  /** Glyph hosting the cable gland boss (weather), if any. */
+  glandGlyphIndex?: number | null;
 }): KitPart[] {
   const { glyphMaps, result, material } = args;
   const byKey = new Map(result.parts.map((p) => [p.key, p] as const));
@@ -94,7 +103,7 @@ export function assemblePartSet(args: {
 
   for (const gm of glyphMaps) {
     gm.pieces.forEach((piece, inputIdx) => {
-      for (const role of ['base', 'shell', 'face'] as const) {
+      for (const role of ['base', 'shell', 'face', 'gasket'] as const) {
         const mesh = byKey.get(`g${gm.glyphIndex}:p${inputIdx}:${role}`);
         if (!mesh || mesh.volumeMm3 <= 0) continue;
         const id = `${pad(piece.number)}-${slug(piece.char)}-${role}`;
@@ -108,7 +117,14 @@ export function assemblePartSet(args: {
           file: `parts/${id}.stl`,
           mesh,
           volumeMm3: mesh.volumeMm3,
-          grams: filamentGrams(material, mesh.volumeMm3),
+          grams:
+            role === 'gasket'
+              ? (mesh.volumeMm3 / 1000) * TPU_DENSITY
+              : filamentGrams(material, mesh.volumeMm3),
+          hasGlandBoss:
+            role === 'base' && args.glandGlyphIndex != null && args.glandGlyphIndex === gm.glyphIndex
+              ? true
+              : undefined,
           sizeMm: meshSizeMm(mesh),
           preRotZ: piece.rotated ? 90 : 0,
           printOrder: 0,
@@ -150,7 +166,7 @@ export function assemblePartSet(args: {
   // Print order (ENG §2.5 + R19): the fit-test piece's parts first (so
   // the user can dry-fit a joint + strip before committing filament),
   // then bases, shells, connectors, faces — each by piece number.
-  const roleRank: Record<PartRole, number> = { base: 0, shell: 1, connector: 2, face: 3 };
+  const roleRank: Record<PartRole, number> = { base: 0, shell: 1, connector: 2, face: 3, gasket: 4 };
   const fitTestNumber = glyphMaps
     .flatMap((g) => g.pieces)
     .find((p) => p.isFitTest)?.number;

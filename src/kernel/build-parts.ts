@@ -2,6 +2,7 @@ import type ManifoldModule from 'manifold-3d';
 import type { Ring } from '../text-layout/layout';
 import { seamIntervals } from '../splitting/planner';
 import type { ConnectorId } from '../splitting/planner';
+import { GLAND, GASKET, type DrainPoint, type ScrewPoint } from '../weather/weatherproof';
 import { initKernel, type BuiltMesh } from './build-solid';
 
 /**
@@ -44,6 +45,28 @@ export interface GlyphPartsInput {
   pieces: Array<{ x0: number; y0: number; x1: number; y1: number }>;
   /** Planner cuts for this glyph; atMm is absolute sign space. */
   cuts: Array<{ axis: 'x' | 'y'; atMm: number; connector: ConnectorId }>;
+  /** Weather deltas (ENG §4.2), resolved by weather/weatherproof.ts —
+   *  points in sign space, like the wire hole. Absent = indoor sign. */
+  drains?: DrainPoint[];
+  /** This glyph hosts the sign's cable exit: its wire hole becomes a
+   *  gland boss (OD 20 × 6 proud, Ø12.5 through) if the witness passes. */
+  glandBoss?: boolean;
+  /** Cut the face gasket groove into the shell rim + emit the cord. */
+  gasket?: boolean;
+  /** Face-screw candidates on the wall centreline (witness-probed). */
+  screwPoints?: ScrewPoint[];
+}
+
+/** What the weather deltas actually did, per glyph — the WP checks
+ *  read this, so a delta that failed its witness is reported, never
+ *  silently claimed (the connector contract, applied to weather). */
+export interface WeatherOutcome {
+  glyphIndex: number;
+  drainsApplied: number;
+  glandApplied: boolean;
+  glandReason?: string;
+  gasketApplied: boolean;
+  screwsApplied: number;
 }
 
 export interface PartMeshOut extends BuiltMesh {
@@ -66,11 +89,12 @@ export interface PartsBuildResult {
   /** Glyphs whose channel was too fine to hollow (PR-06 fallback). */
   fallbacks: Array<{ glyphIndex: number; kind: 'hollow' }>;
   connectorOutcomes: ConnectorOutcome[];
+  weather: WeatherOutcome[];
   /** PR-11: per glyph/role, source volume vs Σ piece volumes BEFORE
    *  connector cuts/unions change the totals. */
   conservation: Array<{
     glyphIndex: number;
-    role: 'shell' | 'base' | 'face';
+    role: 'shell' | 'base' | 'face' | 'gasket';
     sourceMm3: number;
     piecesMm3: number;
   }>;
@@ -105,6 +129,7 @@ export async function buildChannelParts(
   const parts: PartMeshOut[] = [];
   const fallbacks: PartsBuildResult['fallbacks'] = [];
   const connectorOutcomes: ConnectorOutcome[] = [];
+  const weather: WeatherOutcome[] = [];
   const conservation: PartsBuildResult['conservation'] = [];
 
   const boxAt = (
@@ -131,7 +156,7 @@ export async function buildChannelParts(
     const hollow = !inner.isEmpty() && inner.area() > 0.5;
     if (!hollow) fallbacks.push({ glyphIndex, kind: 'hollow' });
     const shellCS: CrossSectionObj = hollow ? CrossSection.difference(outer, inner) : outer;
-    const shellWhole = shellCS.extrude(shellH).translate([0, 0, baseMm]);
+    let shellWhole = shellCS.extrude(shellH).translate([0, 0, baseMm]);
 
     // --- base plate with the planned wire hole ---
     let baseWhole = outer.extrude(baseMm);
@@ -145,28 +170,129 @@ export async function buildChannelParts(
     }
 
     // --- face plate ---
-    const faceWhole = outer.extrude(faceMm).translate([0, 0, depthMm - faceMm]);
+    let faceWhole = outer.extrude(faceMm).translate([0, 0, depthMm - faceMm]);
+
+    /* --- weather deltas (ENG §4.2) — applied to the WHOLE solids, so
+       the split pieces inherit them by intersection and PR-11
+       conservation still compares like with like. --- */
+    const wOutcome: WeatherOutcome = {
+      glyphIndex,
+      drainsApplied: 0,
+      glandApplied: false,
+      gasketApplied: false,
+      screwsApplied: 0,
+    };
+    weather.push(wOutcome);
+    const rimTop = baseMm + shellH;
+
+    // Drainage: weep holes at the letter's true low points, vertical
+    // through the flat base (no overhang, ENG §4.2).
+    for (const drain of glyph.drains ?? []) {
+      const cyl = Manifold.cylinder(baseMm + 2, drain.diameterMm / 2, drain.diameterMm / 2, 20)
+        .translate([drain.x - glyph.minX, drain.y - glyph.minY, -1]);
+      const hits = Manifold.intersection(baseWhole, cyl).volume();
+      if (hits > 0.01) {
+        baseWhole = baseWhole.subtract(cyl);
+        wOutcome.drainsApplied += 1;
+      }
+      cyl.delete();
+    }
+
+    // Cable gland boss at the sign exit (this glyph's wire hole):
+    // witness ≥ 80 % of the boss footprint disc must be solid plate,
+    // i.e. ≥ 3 mm of solid around the boss (ENG §4.2) — else no boss.
+    if (glyph.glandBoss) {
+      if (!glyph.wireHole) {
+        wOutcome.glandReason = 'The exit letter has no wire-hole point to boss — its channel is too thin everywhere.';
+      } else {
+        const hx = glyph.wireHole.x - glyph.minX;
+        const hy = glyph.wireHole.y - glyph.minY;
+        const disc = Manifold.cylinder(baseMm, GLAND.odMm / 2, GLAND.odMm / 2, 32)
+          .translate([hx, hy, 0]);
+        const discVol = Math.PI * (GLAND.odMm / 2) ** 2 * baseMm;
+        const solid = Manifold.intersection(baseWhole, disc).volume();
+        disc.delete();
+        if (solid < 0.8 * discVol) {
+          wOutcome.glandReason = 'There is not enough solid back plate around the cable exit for the gland boss — it would break out of the letter.';
+        } else {
+          const boss = Manifold.cylinder(baseMm + GLAND.heightMm, GLAND.odMm / 2, GLAND.odMm / 2, 32)
+            .translate([hx, hy, -GLAND.heightMm]);
+          baseWhole = Manifold.union([baseWhole, boss]);
+          boss.delete();
+          const through = Manifold.cylinder(baseMm + GLAND.heightMm + 2, GLAND.holeMm / 2, GLAND.holeMm / 2, 28)
+            .translate([hx, hy, -GLAND.heightMm - 1]);
+          baseWhole = baseWhole.subtract(through);
+          through.delete();
+          wOutcome.glandApplied = true;
+        }
+      }
+    }
+
+    // Face gasket: groove cut into the shell's front rim + the cord
+    // itself as its own printable part (TPU, ENG §4.2).
+    let gasketWhole: ManifoldObj | null = null;
+    if (glyph.gasket && hollow) {
+      const grooveW = Math.min(GASKET.grooveWidthMm, wallMm - 0.8);
+      if (grooveW > 0.8) {
+        const bandOuter = outer.offset(-(wallMm / 2 - grooveW / 2), 'Round', 2, 6);
+        const bandInner = outer.offset(-(wallMm / 2 + grooveW / 2), 'Round', 2, 6);
+        if (!bandOuter.isEmpty() && !bandInner.isEmpty()) {
+          const band = CrossSection.difference(bandOuter, bandInner);
+          const groove = band.extrude(GASKET.grooveDepthMm).translate([0, 0, rimTop - GASKET.grooveDepthMm]);
+          shellWhole = shellWhole.subtract(groove);
+          groove.delete();
+          gasketWhole = band.extrude(GASKET.cordHeightMm).translate([0, 0, rimTop - GASKET.grooveDepthMm]);
+          wOutcome.gasketApplied = true;
+        }
+        bandOuter.delete();
+        bandInner.delete();
+      }
+    }
+
+    // Face screws: pilot holes witness-probed into the shell rim, with
+    // matching clearance holes through the face (ENG §4.2 / WP-04 —
+    // a gasket face is screwed down, never snap-only).
+    for (const sp of glyph.screwPoints ?? []) {
+      const px = sp.x - glyph.minX;
+      const py = sp.y - glyph.minY;
+      const pilotVol = Math.PI * 1.25 * 1.25 * 5.5;
+      const pilot = Manifold.cylinder(5.5, 1.25, 1.25, 16).translate([px, py, rimTop - 5.5]);
+      const inside = Manifold.intersection(shellWhole, pilot).volume();
+      if (inside >= 0.75 * pilotVol) {
+        shellWhole = shellWhole.subtract(pilot);
+        const clear = Manifold.cylinder(faceMm + 1, 1.7, 1.7, 16)
+          .translate([px, py, depthMm - faceMm - 0.5]);
+        faceWhole = faceWhole.subtract(clear);
+        clear.delete();
+        wOutcome.screwsApplied += 1;
+      }
+      pilot.delete();
+    }
 
     whole.push({ shell: toBuilt(shellWhole), base: toBuilt(baseWhole), face: toBuilt(faceWhole) });
 
     // --- split pieces: intersect each role solid with each piece rect ---
-    const roles = [
-      { role: 'shell' as const, solid: shellWhole },
-      { role: 'base' as const, solid: baseWhole },
-      { role: 'face' as const, solid: faceWhole },
+    const roles: Array<{ role: 'shell' | 'base' | 'face' | 'gasket'; solid: ManifoldObj }> = [
+      { role: 'shell', solid: shellWhole },
+      { role: 'base', solid: baseWhole },
+      { role: 'face', solid: faceWhole },
     ];
+    if (gasketWhole) roles.push({ role: 'gasket', solid: gasketWhole });
     // Mutable piece solids per role (connector ops rewrite entries).
-    const pieceSolids: Record<'shell' | 'base' | 'face', ManifoldObj[]> = {
+    const pieceSolids: Record<'shell' | 'base' | 'face' | 'gasket', ManifoldObj[]> = {
       shell: [],
       base: [],
       face: [],
+      gasket: [],
     };
     for (const { role, solid } of roles) {
       let piecesSum = 0;
       glyph.pieces.forEach((rect, pieceIdx) => {
         const w = rect.x1 - rect.x0;
         const h = rect.y1 - rect.y0;
-        const clip = boxAt((rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2, depthMm / 2, w, h, depthMm + 4);
+        // Clip spans z −12…depth+4 so the gland boss (6 mm proud of
+        // the base's outer face) survives into its piece.
+        const clip = boxAt((rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2, depthMm / 2 - 4, w, h, depthMm + 16);
         const piece = Manifold.intersection(solid, clip);
         clip.delete();
         pieceSolids[role].push(piece);
@@ -399,7 +525,7 @@ export async function buildChannelParts(
     });
 
     // Mesh out the final piece solids.
-    (Object.keys(pieceSolids) as Array<'shell' | 'base' | 'face'>).forEach((role) => {
+    (Object.keys(pieceSolids) as Array<'shell' | 'base' | 'face' | 'gasket'>).forEach((role) => {
       pieceSolids[role].forEach((solid, pieceIdx) => {
         parts.push({ key: `g${glyphIndex}:p${pieceIdx}:${role}`, ...toBuilt(solid) });
       });
@@ -409,5 +535,5 @@ export async function buildChannelParts(
     inner.delete();
   });
 
-  return { whole, parts, fallbacks, connectorOutcomes, conservation };
+  return { whole, parts, fallbacks, connectorOutcomes, weather, conservation };
 }

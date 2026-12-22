@@ -60,10 +60,21 @@ export interface PrintabilityReport {
   verdicts: PrintVerdict[];
 }
 
-export function orientationCandidates(part: Pick<KitPart, 'role'>): OrientationChoice[] {
+export function orientationCandidates(
+  part: Pick<KitPart, 'role' | 'hasGlandBoss'>,
+): OrientationChoice[] {
   switch (part.role) {
     case 'base':
-      return [{ name: 'Back down', rotDeg: [0, 0, 0] }];
+      // A gland boss (ENG §4.2) stands 6 mm proud of the back face, so
+      // back-down would balance the plate on the boss disc. Boss-up
+      // rests the plate on its flat inner face instead — the chain
+      // tries back-down first and rotates only when it must.
+      return part.hasGlandBoss
+        ? [
+            { name: 'Back down', rotDeg: [0, 0, 0] },
+            { name: 'Boss up', rotDeg: [180, 0, 0] },
+          ]
+        : [{ name: 'Back down', rotDeg: [0, 0, 0] }];
     case 'shell':
       return [{ name: 'Open side up', rotDeg: [0, 0, 0] }];
     case 'face':
@@ -72,6 +83,7 @@ export function orientationCandidates(part: Pick<KitPart, 'role'>): OrientationC
         { name: 'Face up', rotDeg: [0, 0, 0], faceDown: false },
       ];
     case 'connector':
+    case 'gasket':
       return [{ name: 'Flat on the bed', rotDeg: [0, 0, 0] }];
   }
 }
@@ -594,6 +606,7 @@ export function assessPrintability(
   // PR-09 — ASA large-flat warp risk.
   if (ctx.material.id === 'asa') {
     for (const part of parts) {
+      if (part.role === 'gasket') continue; // the cord prints in TPU, not ASA
       const diag = Math.hypot(part.sizeMm[0], part.sizeMm[1]);
       if (diag > 180) {
         verdicts.push({

@@ -122,6 +122,58 @@ export function FixButtons(props: { verdict: GateVerdict }) {
           Put the supply outside
         </button>
       );
+    case 'use-asa':
+      return (
+        <button type="button" class="fix-btn" onClick={() => updateProject({ material: 'asa' })}>
+          Switch to ASA (the outdoor material)
+        </button>
+      );
+    case 'use-petg':
+      return (
+        <button type="button" class="fix-btn" onClick={() => updateProject({ material: 'petg' })}>
+          Switch to PETG
+        </button>
+      );
+    case 'psu-remote':
+      return (
+        <button type="button" class="fix-btn" onClick={() => updateProject({ psuLocation: 'remote' })}>
+          Keep the supply indoors (remote)
+        </button>
+      );
+    case 'move-exit': {
+      // Move the cable exit to the next letter that has a wire hole —
+      // the roomiest letters are the likeliest gland hosts.
+      const count = Math.max(1, (p.text.replace(/\s/g, '').length || 1));
+      const next = (p.cableExit.letterIndex + 1) % count;
+      return (
+        <button
+          type="button"
+          class="fix-btn"
+          onClick={() => updateProject({ cableExit: { ...p.cableExit, letterIndex: next } })}
+        >
+          Move the cable exit to another letter
+        </button>
+      );
+    }
+    case 'standoffs':
+      return (
+        <button type="button" class="fix-btn" onClick={() => updateProject({ flushMount: false })}>
+          Use standoff mounts (10 mm gap)
+        </button>
+      );
+    case 'use-24v': {
+      const v24 = LED_PRODUCTS.find((c) => c.kind === 'strip' && c.voltage === 24);
+      if (!v24) return null;
+      return (
+        <button
+          type="button"
+          class="fix-btn"
+          onClick={() => updateProject({ ledProductId: v24.id, voltage: 24 })}
+        >
+          Switch to the 24 V strip
+        </button>
+      );
+    }
     case 'match-voltage':
       return (
         <button type="button" class="fix-btn" onClick={() => updateProject({ voltage: product.voltage })}>

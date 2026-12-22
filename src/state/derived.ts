@@ -15,6 +15,12 @@ import { planKeyFor, planSplits, type SplitPlan } from '../splitting/planner';
 import { material } from '../data/materials';
 import { ledProduct } from '../led/products';
 import { layoutLeds, type LedLayoutResult } from '../led/layout';
+import { planPower, type PowerPlan } from '../led/power';
+import {
+  resolveWeather,
+  resolveWallMm,
+  type WeatherResolution,
+} from '../weather/weatherproof';
 import {
   assessAll,
   issueExportPermit,
@@ -37,6 +43,8 @@ import type { PrintabilityContext } from '../printability/printability';
 export const currentLayout = signal<TextLayoutResult | null>(null);
 export const currentPlan = signal<SplitPlan | null>(null);
 export const currentLed = signal<LedLayoutResult | null>(null);
+export const currentPower = signal<PowerPlan | null>(null);
+export const currentWeather = signal<WeatherResolution | null>(null);
 export const currentParts = signal<KitPart[] | null>(null);
 export const currentKernel = signal<PartsBuildResult | null>(null);
 export const currentAssessment = signal<Assessment | null>(null);
@@ -70,9 +78,14 @@ function computePlan(layout: TextLayoutResult): void {
   // planner's seam cost charges seams that run under the strip
   // (ledPath, ENG §2.2).
   const mat = material(p.material);
+  // ONE wall for the whole pipeline (weather module): the LED layout's
+  // clear widths, the kernel's shell ring and PR-05 all use this
+  // number. Outdoors it carries the profile's line floor — and the
+  // gasket groove's 4 mm floor when a gasket is cut (ENG §4.1/§4.2).
+  const wallMm = resolveWallMm(p.environment, mat, printer.nozzle);
   const led = layoutLeds(layout.glyphs, {
     product: ledProduct(p.ledProductId),
-    wallMm: mat.adhesion.defaultWallMm,
+    wallMm,
     baseMm: mat.adhesion.baseMinMm,
     depthMm: p.depthMm,
     psuOverrideW: p.psuOverrideW,
@@ -103,6 +116,34 @@ function computePlan(layout: TextLayoutResult): void {
     ledPaths,
     hollow: true,
   });
+
+  // Phase 5/6 plans, resolved from the same snapshot: the weather plan
+  // (drains at true low points — needs the split pieces; gland host —
+  // the cable-exit letter; face-screw candidates) and the power plan
+  // (fused parallel branches from the supply, ENG §3.4/§3.5).
+  const plan = currentPlan.value;
+  const piecesPerGlyph = layout.glyphs.map((_, gi) =>
+    plan.pieces.filter((pc) => pc.glyphIndex === gi).map((pc) => ({ ...pc.rect })),
+  );
+  currentWeather.value = resolveWeather({
+    env: p.environment,
+    mat,
+    nozzleMm: printer.nozzle,
+    glyphs: layout.glyphs,
+    wireHoles: led.glyphs.map((g) => g.wireHole),
+    piecesPerGlyph,
+    cableExitLetterIndex: p.cableExit.letterIndex,
+  });
+  const minX = Math.min(...layout.glyphs.map((g) => g.minX), 0);
+  const minY = Math.min(...layout.glyphs.map((g) => g.minY), 0);
+  currentPower.value = planPower({
+    product: ledProduct(p.ledProductId),
+    led,
+    holes: led.glyphs.map((g) => g.wireHole),
+    bounds: { minX, minY, widthMm: layout.widthMm, heightMm: layout.heightMm },
+    psuLocation: p.psuLocation,
+    depthMm: p.depthMm,
+  });
 }
 
 /** Build the channel-letter parts for the current layout+plan+led, then
@@ -111,11 +152,13 @@ async function computeParts(layout: TextLayoutResult): Promise<void> {
   const p = project.value;
   const plan = currentPlan.value;
   const led = currentLed.value;
-  if (!plan || !led) return;
+  const weather = currentWeather.value;
+  const power = currentPower.value;
+  if (!plan || !led || !weather || !power) return;
   const mat = material(p.material);
   const params = {
     depthMm: p.depthMm,
-    wallMm: mat.adhesion.defaultWallMm,
+    wallMm: weather.wallMm,
     baseMm: mat.adhesion.baseMinMm,
     faceMm: FACE_T_MM,
   };
@@ -140,12 +183,21 @@ async function computeParts(layout: TextLayoutResult): Promise<void> {
       cuts: plan.cuts
         .filter((c) => c.glyphIndex === glyphIndex)
         .map((c) => ({ axis: c.axis, atMm: c.atMm, connector: c.connector })),
+      drains: weather.drainsPerGlyph[glyphIndex],
+      glandBoss: weather.glandGlyphIndex === glyphIndex,
+      gasket: weather.profile.faceGasket,
+      screwPoints: weather.screwPointsPerGlyph[glyphIndex],
     };
   });
 
   const result = await buildSignParts(glyphInputs, params);
   currentKernel.value = result;
-  const parts = assemblePartSet({ glyphMaps, result, material: mat });
+  const parts = assemblePartSet({
+    glyphMaps,
+    result,
+    material: mat,
+    glandGlyphIndex: weather.glandGlyphIndex,
+  });
   currentParts.value = parts;
   currentDisplay.value = layout.glyphs.map((glyph, glyphIndex) => ({
     glyphIndex,
@@ -173,6 +225,8 @@ async function computeParts(layout: TextLayoutResult): Promise<void> {
     layout,
     plan,
     led,
+    power,
+    weather,
     parts,
     printCtx,
   });
@@ -184,6 +238,9 @@ async function computeParts(layout: TextLayoutResult): Promise<void> {
     layout,
     plan,
     kernel: result,
+    led,
+    power,
+    weather,
     projectName: p.name,
   });
 }
@@ -234,6 +291,7 @@ export function startDerived(): void {
     void project.value.ledProductId;
     void project.value.psuLocation;
     void project.value.psuOverrideW;
+    void project.value.cableExit;
     void project.value.voltage;
     void project.value.qualityTarget;
     scheduleAutosave();

@@ -11,6 +11,9 @@ import {
 } from '../printability/printability';
 import { assessStep2 } from './step2';
 import { assessStep3 } from './step3';
+import { assessStep4 } from './step4';
+import type { PowerPlan } from '../led/power';
+import type { WeatherResolution } from '../weather/weatherproof';
 
 /**
  * checks (TECH-PLAN §2 module 9) — the single gate. Every engine's
@@ -25,10 +28,10 @@ import { assessStep3 } from './step3';
  */
 
 export interface GateVerdict {
-  /** Check id: EL-01…, PR-01…, S2 (step-2 notes). */
+  /** Check id: EL-01…, PR-01…, PW/WP (step 4), S2 (step-2 notes). */
   id: string;
-  /** Wizard step the verdict belongs to (2, 3, or 5 for printability). */
-  step: 2 | 3 | 5;
+  /** Wizard step the verdict belongs to (5 = printability). */
+  step: 2 | 3 | 4 | 5;
   level: 'ready' | 'warning' | 'error';
   message: string;
   fix?: string;
@@ -48,6 +51,9 @@ export interface AssessInput {
   layout: TextLayoutResult | null;
   plan: SplitPlan | null;
   led: LedLayoutResult | null;
+  /** Phase 5/6: the power plan and the resolved weather plan. */
+  power: PowerPlan | null;
+  weather: WeatherResolution | null;
   /** Kit parts from the kernel; null while the parts build is running. */
   parts: KitPart[] | null;
   printCtx: PrintabilityContext | null;
@@ -63,6 +69,21 @@ export function assessAll(input: AssessInput): Assessment {
     verdicts.push({
       id: v.id,
       step: 3,
+      level: v.level,
+      message: v.message,
+      fix: v.fix,
+    });
+  }
+  for (const v of assessStep4({
+    project: input.project,
+    led: input.led,
+    power: input.power,
+    weather: input.weather,
+    kernel: input.printCtx?.kernel ?? null,
+  })) {
+    verdicts.push({
+      id: v.id,
+      step: 4,
       level: v.level,
       message: v.message,
       fix: v.fix,
@@ -119,6 +140,11 @@ export interface ExportPermit {
   readonly layout: TextLayoutResult;
   readonly plan: SplitPlan;
   readonly kernel: import('../kernel/build-parts').PartsBuildResult;
+  /** Phase 5/6 snapshots the kit renders from: the LED layout, the
+   *  power plan (branches, fuses, buy list) and the weather plan. */
+  readonly led: LedLayoutResult;
+  readonly power: PowerPlan;
+  readonly weather: WeatherResolution;
   readonly projectName: string;
 }
 
@@ -135,13 +161,18 @@ export function issueExportPermit(args: {
   layout: TextLayoutResult | null;
   plan: SplitPlan | null;
   kernel: import('../kernel/build-parts').PartsBuildResult | null;
+  led: LedLayoutResult | null;
+  power: PowerPlan | null;
+  weather: WeatherResolution | null;
   projectName: string;
 }): ExportPermit | null {
-  const { assessment, parts, project, layout, plan, kernel, projectName } = args;
+  const { assessment, parts, project, layout, plan, kernel, led, power, weather, projectName } =
+    args;
   if (assessment.hasError) return null;
   if (!parts || parts.length === 0) return null;
   if (!assessment.print) return null;
   if (!layout || !plan || !kernel) return null;
+  if (!led || !power || !weather) return null;
   const permit = {
     assessment,
     parts: Object.freeze([...parts]),
@@ -150,6 +181,9 @@ export function issueExportPermit(args: {
     layout,
     plan,
     kernel,
+    led,
+    power,
+    weather,
     projectName,
   } as unknown as ExportPermit;
   issuedPermits.add(permit);

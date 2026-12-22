@@ -13,6 +13,8 @@ import { ledProduct } from '../src/led/products';
 import { material } from '../src/data/materials';
 import { resolvePrinter, usableBed } from '../src/data/printers';
 import { defaultProject, type SignProject } from '../src/state/project';
+import { resolveWallMm, resolveWeather } from '../src/weather/weatherproof';
+import { planPower } from '../src/led/power';
 import { assessAll, issueExportPermit, type ExportPermit } from '../src/checks/assess';
 import type { PrintabilityContext } from '../src/printability/printability';
 import {
@@ -38,9 +40,10 @@ async function runPipeline(p: SignProject) {
   const mat = material(p.material);
   const printer = resolvePrinter(p);
   const usable = usableBed(printer);
+  const wallMm = resolveWallMm(p.environment, mat, printer.nozzle);
   const led = layoutLeds(layout.glyphs, {
     product: ledProduct(p.ledProductId),
-    wallMm: mat.adhesion.defaultWallMm,
+    wallMm,
     baseMm: mat.adhesion.baseMinMm,
     depthMm: p.depthMm,
     psuOverrideW: p.psuOverrideW,
@@ -57,9 +60,28 @@ async function runPipeline(p: SignProject) {
     ledPaths,
     hollow: true,
   });
+  const weather = resolveWeather({
+    env: p.environment,
+    mat,
+    nozzleMm: printer.nozzle,
+    glyphs: layout.glyphs,
+    wireHoles: led.glyphs.map((g) => g.wireHole),
+    piecesPerGlyph: layout.glyphs.map((_, gi) =>
+      plan.pieces.filter((pc) => pc.glyphIndex === gi).map((pc) => ({ ...pc.rect })),
+    ),
+    cableExitLetterIndex: p.cableExit.letterIndex,
+  });
+  const power = planPower({
+    product: ledProduct(p.ledProductId),
+    led,
+    holes: led.glyphs.map((g) => g.wireHole),
+    bounds: { minX: 0, minY: 0, widthMm: layout.widthMm, heightMm: layout.heightMm },
+    psuLocation: p.psuLocation,
+    depthMm: p.depthMm,
+  });
   const params = {
     depthMm: p.depthMm,
-    wallMm: mat.adhesion.defaultWallMm,
+    wallMm,
     baseMm: mat.adhesion.baseMinMm,
     faceMm: FACE_T_MM,
   };
@@ -78,10 +100,19 @@ async function runPipeline(p: SignProject) {
       cuts: plan.cuts
         .filter((c) => c.glyphIndex === glyphIndex)
         .map((c) => ({ axis: c.axis, atMm: c.atMm, connector: c.connector })),
+      drains: weather.drainsPerGlyph[glyphIndex],
+      glandBoss: weather.glandGlyphIndex === glyphIndex,
+      gasket: weather.profile.faceGasket,
+      screwPoints: weather.screwPointsPerGlyph[glyphIndex],
     };
   });
   const kernel = await buildChannelParts(glyphInputs, params);
-  const parts = assemblePartSet({ glyphMaps, result: kernel, material: mat });
+  const parts = assemblePartSet({
+    glyphMaps,
+    result: kernel,
+    material: mat,
+    glandGlyphIndex: weather.glandGlyphIndex,
+  });
   const printCtx: PrintabilityContext = {
     material: mat,
     nozzleMm: printer.nozzle,
@@ -93,7 +124,7 @@ async function runPipeline(p: SignProject) {
     plan,
     kernel,
   };
-  const assessment = assessAll({ project: p, layout, plan, led, parts, printCtx });
+  const assessment = assessAll({ project: p, layout, plan, led, power, weather, parts, printCtx });
   const permit = issueExportPermit({
     assessment,
     parts,
@@ -101,9 +132,12 @@ async function runPipeline(p: SignProject) {
     layout,
     plan,
     kernel,
+    led,
+    power,
+    weather,
     projectName: p.name,
   });
-  return { layout, led, plan, kernel, parts, assessment, permit };
+  return { layout, led, plan, kernel, parts, assessment, permit, power, weather };
 }
 
 describe('the checks gate + exporters (Phase 4)', () => {
