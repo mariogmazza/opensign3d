@@ -242,6 +242,63 @@ try {
   console.log('shot: wave3-step2-phone.png (Step 2, bed loads collapsed, 390x844)');
   await w3step2.close();
 
+  // --- Wave 4, phone: Step 6 kit — piece list in print order + downloads ---
+  const w4phone = await newPage(browser, 390, 844);
+  await w4phone.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w4phone);
+  await w4phone.getByRole('button', { name: /Start my sign/ }).click();
+  await w4phone.waitForTimeout(400);
+  await w4phone.getByRole('button', { name: /^6 Print$/ }).click();
+  await w4phone.waitForFunction(
+    () => document.body.textContent?.includes('Everything checked and ready'),
+    { timeout: 45000 },
+  );
+  await w4phone.waitForTimeout(600);
+  await w4phone.evaluate(() => window.scrollTo(0, 0));
+  await w4phone.waitForTimeout(400);
+  await w4phone.screenshot({ path: path.join(outDir, 'wave4-phone.png') });
+  console.log('shot: wave4-phone.png (Step 6 kit, downloads live, 390x844)');
+  await w4phone.close();
+
+  // --- Wave 4, tablet: Step 5 guided inspection ---
+  const w4tablet = await newPage(browser, 820, 1180);
+  await w4tablet.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w4tablet);
+  await w4tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await w4tablet.waitForTimeout(400);
+  await w4tablet.getByRole('button', { name: /^5 Look$/ }).click();
+  await w4tablet.waitForFunction(
+    () => document.body.textContent?.includes('The guided inspection'),
+    { timeout: 45000 },
+  );
+  await w4tablet.waitForTimeout(600);
+  await w4tablet.evaluate(() => {
+    const el = [...document.querySelectorAll('h2')].find((n) =>
+      n.textContent?.includes('guided inspection'),
+    );
+    el?.closest('.card')?.scrollIntoView({ block: 'start' });
+  });
+  await w4tablet.waitForTimeout(500);
+  await w4tablet.screenshot({ path: path.join(outDir, 'wave4-tablet.png') });
+  console.log('shot: wave4-tablet.png (Step 5 inspection, 820x1180)');
+  await w4tablet.close();
+
+  // --- Wave 4, phone: Step 1 with the faces lifted off the hollow shells ---
+  const w4shell = await newPage(browser, 390, 844);
+  await w4shell.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w4shell);
+  await w4shell.getByRole('button', { name: /Start my sign/ }).click();
+  await w4shell.waitForSelector('.viewport-box canvas', { timeout: 20000 });
+  await w4shell.getByRole('button', { name: /Lift the faces/ }).click();
+  await w4shell.waitForTimeout(1200); // parts rebuild + a settled 3D frame
+  await w4shell.evaluate(() => {
+    document.querySelector('.viewport-card')?.scrollIntoView({ block: 'start' });
+  });
+  await w4shell.waitForTimeout(500);
+  await w4shell.screenshot({ path: path.join(outDir, 'wave4-shell-phone.png') });
+  console.log('shot: wave4-shell-phone.png (Step 1, faces lifted, hollow shells, 390x844)');
+  await w4shell.close();
+
   await browser.close();
 } finally {
   server.kill('SIGTERM');

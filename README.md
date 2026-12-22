@@ -62,9 +62,10 @@ are unreliable in this environment).
   Three.js viewport with finger-tuned touch orbit, dimension plate with
   real measurements, letter-height stepper sheet, depth stepper.
   Designs autosave to IndexedDB and survive reload.
-- **Steps 2–6** — honest placeholders in the design language, each
-  labelled with the phase that builds it. Step 5 colours are already
-  live. No fake functionality anywhere.
+- **Steps 2, 3, 5, 6** — functional (see the phase notes below).
+  Step 4 (Place & power) remains an honest placeholder labelled with
+  its phases (5–7); the outdoor choice stays unselectable until the
+  weatherproof geometry exists. No fake functionality anywhere.
 
 ## Known debt / deviations (recorded, not hidden)
 
@@ -131,3 +132,66 @@ planner's `ledPath` seam cost now consumes the real centreline points,
 so seams avoid running under the strip. Step 2 polish: on phones the
 bed loads hide behind a "See how each piece sits on the bed"
 disclosure (tablets start expanded); the assembly map is unchanged.
+
+## Phase 4 (this wave)
+
+TECH-PLAN Phase 4: the printability engine, the hollow shell, the
+structural export gate, and the first real kit.
+
+- **Hollow shell kernel** (`src/kernel/build-parts.ts`) — the
+  solid-prism deviation of Phases 1–3 is RETIRED. Every letter is a
+  real channel letter built in the Manifold worker: `shell` (the wall
+  ring: outline minus the outline offset inward by exactly the
+  material wall, so the channel clear width is stroke − 2·wall — the
+  exact interior the Phase 3 LED layout assumed), `base` (back plate
+  at the material's base thickness, with the LED engine's planned wire
+  hole drilled through), and `face` (a separate 2 mm diffuser plate).
+  Split pieces are Manifold intersections with the planner's rects;
+  Σ piece volumes = source is measured pre-connector (PR-11).
+  Connectors are real geometry, witness-probed per ENG §2.3: rear
+  bridge plates, flush keys + base pockets (needs a ≥2.7 mm base),
+  dowel bores + flat-chord pins and plug/tongue joints on thick solid
+  material, screw bosses honestly omitted (the base is thinner than
+  the 6 mm backing they need). A connector that fails its witness is
+  omitted with a reason (PR-10), never faked. Letters too fine to
+  hollow fall back to a solid shell with a PR-06 warning. The planner
+  now takes its hollow branch: the rear bridge is the default seam
+  connector for indoor letters.
+- **Printability engine** (`src/printability/`) — PR-01…12 over the
+  real triangles: per-part orientation choice (base back-down, shell
+  open-up, face face-down then face-up), the flat bed face rule
+  (≥25 mm² and ≥8 % of the part's *projected solid* footprint — a
+  rasterised shadow, not the bounding box, so hollow rings aren't
+  punished for being hollow), overhang vs the material limits with
+  forbidden zones (channel interior, face emitting surface, seam
+  faces) and the bridging exception, wall quantisation, ASA warp,
+  connector outcomes, volume conservation, face-orientation data. The
+  resolution chain is rotate → re-split (a working fix button that
+  adds the manual cut) → parametric fix → block, naming the region.
+- **The gate** (`src/checks/assess.ts`) — Step 2 + EL + PR verdicts
+  merge into one `assess()`. Export is structural: the exporters take
+  an `ExportPermit` issued only by this module when no verdict is an
+  error, tracked in a module-private WeakSet and re-verified at
+  runtime inside every exporter entry point. A failing design (and a
+  forged permit) provably downloads nothing.
+- **Exporters** (`src/export/`) — hand-written binary STL per part
+  (baked into the approved orientation), one 3MF with every part named
+  in print order, DXF + SVG face outlines, and the kit ZIP (fflate):
+  part STLs + the 3MF + `assembly.json` (ENG §2.5 schema, printOrder
+  with the fit-test piece first) + assembly-map SVG + build-cards HTML
+  + START-HERE with the material's slicer settings and adhesive.
+  Filament grams come from real kernel volumes × material density.
+- **Steps 5–6** — Step 5 keeps its colours and gains the guided
+  inspection: every piece with its pose and bed contact, every PR
+  verdict in plain words with its fix as a button. Step 6 is the kit:
+  parts in print order with real grams, downloads per format + the
+  full ZIP — disabled with the blocking check named when the gate
+  refuses. The 3D viewport now renders the real base/shell/face per
+  glyph, with a "Lift the faces" inspection toggle; the Step 3 section
+  plate reads its face thickness from the kernel's `FACE_T_MM`, so
+  the drawing and the geometry share one source.
+
+Verified this wave: vitest 76/76 (16 new: shell invariants, PR
+fixtures incl. the sphere/cylinder/ledge chain cases, gate refusal +
+forged-permit refusal, STL/3MF/kit parse-backs, BAKERY end-to-end),
+Playwright zero page errors at phone + tablet, offline check OK.
