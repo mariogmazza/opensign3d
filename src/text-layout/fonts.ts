@@ -12,6 +12,8 @@ export interface FontDef {
   cardName: string;
   /** CSS family name used for live previews. */
   cssFamily: string;
+  /** One distinguishing fact line under the card name (§1.1). */
+  blurb: string;
   file: string;
 }
 
@@ -20,18 +22,21 @@ export const FONTS: FontDef[] = [
     id: 'anton',
     cardName: 'Workshop Block',
     cssFamily: 'Anton',
+    blurb: 'Tall and tight — fits narrow walls',
     file: 'fonts/Anton-Regular.ttf',
   },
   {
     id: 'archivo-black',
     cardName: 'Heavy Poster',
     cssFamily: 'Archivo Black',
+    blurb: 'The loudest — widest, heaviest letters',
     file: 'fonts/ArchivoBlack-Regular.ttf',
   },
   {
     id: 'poppins-bold',
     cardName: 'Friendly Bold',
     cssFamily: 'Poppins',
+    blurb: 'Round and friendly — easy to read up close',
     file: 'fonts/Poppins-Bold.ttf',
   },
 ];
@@ -55,4 +60,16 @@ export function loadFont(id: string): Promise<opentype.Font> {
     .then((buf) => parseFont(buf));
   cache.set(id, promise);
   return promise;
+}
+
+/** §1.1 font-card sample (pure, so it is unit-testable): the user's
+ *  own words, or OPEN as a marked example when they have typed
+ *  nothing. Size rule: clamp(20px, 300 / max(3, chars) × 1.6, 40px)
+ *  so long words shrink instead of overflowing the card. */
+export function fontSample(text: string): { sample: string; isExample: boolean; fontSizePx: number } {
+  const trimmed = text.trim();
+  const sample = trimmed || 'OPEN';
+  const chars = sample.length;
+  const fontSizePx = Math.min(40, Math.max(20, (300 / Math.max(3, chars)) * 1.6));
+  return { sample, isExample: trimmed.length === 0, fontSizePx };
 }

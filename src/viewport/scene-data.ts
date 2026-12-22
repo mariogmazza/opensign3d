@@ -735,3 +735,228 @@ export interface ConnectorSceneItem {
   glyphMin: [number, number];
   color: string;
 }
+
+/* ================= Wave 8C: Step 4 scenes, PSU/exit focus, buy anchors ================= */
+
+export type EnvId = 'indoor' | 'sheltered' | 'exposed';
+
+export interface ContextScene {
+  roof: boolean;
+  rainZone: 'none' | 'gutters' | 'full';
+  /** Wind slant of the rain streaks, degrees from vertical. */
+  rainSlantDeg: number;
+  /** Hemisphere ground tint (render-only storytelling light). */
+  hemiGround: number;
+  hemiIntensity: number;
+  /** Key-light scale: exposed is cooler and harder (bigger scale). */
+  sunScale: number;
+  /** Wall colour multiplier — 0.8 gives the exposed wet look. */
+  wallMul: number;
+  caption: string;
+}
+
+/** §4.1 environment scenes: the sign meshes never change with the
+ *  scene — only the storytelling layer around them (roof, light,
+ *  rain zone) does. The pipeline's real weather geometry is already
+ *  in the meshes. */
+export function contextScene(env: EnvId): ContextScene {
+  switch (env) {
+    case 'indoor':
+      return {
+        roof: false,
+        rainZone: 'none',
+        rainSlantDeg: 0,
+        hemiGround: 0xffe8c8,
+        hemiIntensity: 1.15,
+        sunScale: 1,
+        wallMul: 1,
+        caption: 'Preview — a dry room. Your sign needs no weather kit indoors.',
+      };
+    case 'sheltered':
+      return {
+        roof: true,
+        rainZone: 'gutters',
+        rainSlantDeg: -10,
+        hemiGround: 0xdfe8f0,
+        hemiIntensity: 1.05,
+        sunScale: 0.9,
+        wallMul: 1,
+        caption:
+          'Preview — under a porch. Rain mostly kept off; your sign still gets drains and a gland.',
+      };
+    case 'exposed':
+      return {
+        roof: false,
+        rainZone: 'full',
+        rainSlantDeg: -4,
+        hemiGround: 0xcfd8e2,
+        hemiIntensity: 0.95,
+        sunScale: 1.3,
+        wallMul: 0.8,
+        caption:
+          'Preview — full sun and rain. The weather kit in your sign is real geometry; the rain is just a picture.',
+      };
+  }
+}
+
+export interface GlyphBoundsLike {
+  minX: number;
+  minY: number;
+  widthMm: number;
+  heightMm: number;
+}
+
+export interface PsuSceneFocus {
+  target: { x: number; y: number };
+  /** Framing radius around the target; null = frame the whole sign. */
+  radius: number | null;
+  view: 'back' | 'closeup';
+}
+
+/** §4.2: where the camera goes for each PSU location — inside frames
+ *  the host glyph's centre, remote frames the off-sign brick (its x
+ *  sits left of the sign's minX), behind frames the sign centre. */
+export function psuSceneFocus(
+  location: 'inside-largest-letter' | 'external' | 'remote',
+  power: PowerPlan,
+  glyphs: GlyphBoundsLike[],
+): PsuSceneFocus {
+  if (location === 'remote') {
+    return { target: { x: power.psuPos.x, y: power.psuPos.y }, radius: 120, view: 'back' };
+  }
+  if (location === 'inside-largest-letter' && power.psuHost) {
+    const g = glyphs[power.psuHost.hostGlyphIndex];
+    if (g) {
+      return {
+        target: { x: g.minX + g.widthMm / 2, y: g.minY + g.heightMm / 2 },
+        radius: Math.max(g.widthMm, g.heightMm) / 2,
+        view: 'closeup',
+      };
+    }
+  }
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const g of glyphs) {
+    x0 = Math.min(x0, g.minX);
+    y0 = Math.min(y0, g.minY);
+    x1 = Math.max(x1, g.minX + g.widthMm);
+    y1 = Math.max(y1, g.minY + g.heightMm);
+  }
+  if (!Number.isFinite(x0)) return { target: { x: power.psuPos.x, y: power.psuPos.y }, radius: null, view: 'back' };
+  return { target: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, radius: null, view: 'back' };
+}
+
+export interface ExitMarker {
+  /** Marker position (sign space): the real wire hole when there is
+   *  one, else the glyph's bottom-centre in coral (§4.3 no-hole case). */
+  pos: { x: number; y: number };
+  hasHole: boolean;
+  /** The cable drops from the marker straight down to here — past
+   *  the sign's bottom edge. */
+  cableTo: { x: number; y: number };
+}
+
+/** §4.3 cable-exit marker: always the LED engine's computed hole,
+ *  never the stored cableExit u/v intent. */
+export function exitMarker(
+  ledGlyph: { wireHole: { x: number; y: number } | null },
+  layoutGlyph: GlyphBoundsLike,
+): ExitMarker {
+  const bottomY = layoutGlyph.minY;
+  if (ledGlyph.wireHole) {
+    return {
+      pos: { x: ledGlyph.wireHole.x, y: ledGlyph.wireHole.y },
+      hasHole: true,
+      cableTo: { x: ledGlyph.wireHole.x, y: bottomY - 46 },
+    };
+  }
+  const cx = layoutGlyph.minX + layoutGlyph.widthMm / 2;
+  return { pos: { x: cx, y: bottomY }, hasHole: false, cableTo: { x: cx, y: bottomY - 46 } };
+}
+
+export type BuyItemKey = 'psu' | 'strip' | 'gland' | 'gasket' | 'fuses' | 'seams' | 'joints';
+
+export interface BuyAnchor {
+  key: BuyItemKey;
+  view: 'back' | 'three-quarter';
+  focusKind: 'psu' | 'glyph' | 'parts' | 'strip' | 'fuses' | 'seams';
+  glyphIndex?: number;
+  partIds?: string[];
+}
+
+export interface BuyAnchorCtx {
+  power: PowerPlan | null;
+  led: { glyphs: Array<{ wireHole: unknown; pathPoints: unknown[] }> } | null;
+  weather: WeatherResolution | null;
+  parts: KitPart[] | null;
+  plan: SplitPlan | null;
+}
+
+/** §6.2 anchor table — an anchor exists only when its real source of
+ *  truth does: no gland indoors, no gasket parts indoors, joints
+ *  only where a seam actually chose the boss connector. */
+export function buyItemAnchor(key: BuyItemKey, ctx: BuyAnchorCtx): BuyAnchor | null {
+  const parts = ctx.parts ?? [];
+  switch (key) {
+    case 'psu':
+      return ctx.power?.lit ? { key, view: 'back', focusKind: 'psu' } : null;
+    case 'strip':
+      return ctx.led && ctx.led.glyphs.some((g) => g.pathPoints.length > 0)
+        ? { key, view: 'three-quarter', focusKind: 'strip' }
+        : null;
+    case 'gland': {
+      const gi = ctx.weather?.glandGlyphIndex;
+      if (gi == null) return null;
+      if (!ctx.led?.glyphs[gi]?.wireHole) return null;
+      return { key, view: 'back', focusKind: 'glyph', glyphIndex: gi };
+    }
+    case 'gasket': {
+      const ids = parts.filter((pt) => pt.role === 'gasket').map((pt) => pt.id);
+      return ids.length > 0 ? { key, view: 'three-quarter', focusKind: 'parts', partIds: ids } : null;
+    }
+    case 'fuses':
+      return ctx.power && ctx.power.branches.length > 0
+        ? { key, view: 'back', focusKind: 'fuses' }
+        : null;
+    case 'seams':
+      return ctx.plan && ctx.plan.cuts.length > 0
+        ? { key, view: 'three-quarter', focusKind: 'seams' }
+        : null;
+    case 'joints': {
+      const ids = parts
+        .filter((pt) => pt.role === 'connector' && pt.connector === 'boss')
+        .map((pt) => pt.id);
+      return ids.length > 0 ? { key, view: 'back', focusKind: 'parts', partIds: ids } : null;
+    }
+  }
+}
+
+/** §6.2 LED strip point layer: every glyph's real path points at the
+ *  emitter-centre z, total capped (stride grows if needed). One
+ *  InstancedMesh in Scene3D draws these. */
+export function stripPointLayer(
+  glyphs: GlyphLedLayout[],
+  product: LedProduct,
+  depthMm: number,
+  baseMm: number,
+  cap = 6000,
+): Vec3[] {
+  const z = emitterCentreZ(product, depthMm, baseMm);
+  const total = glyphs.reduce((s, g) => s + g.pathPoints.length, 0);
+  const stride = Math.max(1, Math.ceil(total / cap));
+  const out: Vec3[] = [];
+  glyphs.forEach((g) => {
+    g.pathPoints.forEach(([x, y], i) => {
+      if (i % stride === 0) out.push({ x, y, z });
+    });
+  });
+  return out;
+}
+
+/** §7.2 gallery caption width: a mini laid out at 100mm tall, captioned
+ *  at 150mm — widths scale linearly, never hand-typed. */
+export function galleryCaptionWidthMm(widthMmAt100: number): number {
+  return Math.round(widthMmAt100 * 1.5);
+}

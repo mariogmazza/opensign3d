@@ -462,3 +462,175 @@ describe('finishFor (§2.3) — reads the Material.finish table', () => {
     expect(MATERIALS.asa.finish).toEqual({ label: 'Matte', roughness: 0.72 });
   });
 });
+
+/* ================= Wave 8C helpers ================= */
+import {
+  buyItemAnchor,
+  contextScene,
+  exitMarker,
+  galleryCaptionWidthMm,
+  psuSceneFocus,
+  stripPointLayer,
+} from '../src/viewport/scene-data';
+import { fontSample, FONTS } from '../src/text-layout/fonts';
+import { parseFont, layoutText } from '../src/text-layout/layout';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+describe('contextScene (§4.1)', () => {
+  it('indoor: no roof, no rain, warm ground tint', () => {
+    const s = contextScene('indoor');
+    expect(s.roof).toBe(false);
+    expect(s.rainZone).toBe('none');
+    expect(s.hemiGround).toBe(0xffe8c8);
+    expect(s.caption).toContain('dry room');
+  });
+  it('sheltered: roof on, rain only in the gutters, slant −10°', () => {
+    const s = contextScene('sheltered');
+    expect(s.roof).toBe(true);
+    expect(s.rainZone).toBe('gutters');
+    expect(s.rainSlantDeg).toBe(-10);
+  });
+  it('exposed: no roof, full rain, wet wall ×0.8, harder sun', () => {
+    const s = contextScene('exposed');
+    expect(s.roof).toBe(false);
+    expect(s.rainZone).toBe('full');
+    expect(s.rainSlantDeg).toBe(-4);
+    expect(s.wallMul).toBe(0.8);
+    expect(s.sunScale).toBeGreaterThan(contextScene('indoor').sunScale);
+    expect(s.caption).toContain('the rain is just a picture');
+  });
+});
+
+describe('psuSceneFocus (§4.2)', () => {
+  const glyphs = [
+    { minX: 0, minY: 0, widthMm: 100, heightMm: 150 },
+    { minX: 120, minY: 0, widthMm: 200, heightMm: 150 },
+  ];
+  const power = {
+    psuPos: { x: -60, y: -45 },
+    psuHost: { hostGlyphIndex: 1, hostChar: 'A', fits: true, shadowPct: 10 },
+  } as unknown as PowerPlan;
+  it('inside → host glyph centre', () => {
+    const f = psuSceneFocus('inside-largest-letter', power, glyphs);
+    expect(f.target).toEqual({ x: 220, y: 75 });
+  });
+  it('remote → target x is left of the layout minX', () => {
+    const f = psuSceneFocus('remote', power, glyphs);
+    expect(f.target.x).toBe(-60);
+    expect(f.target.x).toBeLessThan(Math.min(...glyphs.map((g) => g.minX)));
+  });
+  it('behind → sign centre', () => {
+    const f = psuSceneFocus('external', power, glyphs);
+    expect(f.target).toEqual({ x: 160, y: 75 });
+    expect(f.radius).toBeNull();
+  });
+});
+
+describe('exitMarker (§4.3)', () => {
+  const lg = { minX: 200, minY: 0, widthMm: 90, heightMm: 150 };
+  it('uses the real wire hole when present', () => {
+    const m = exitMarker({ wireHole: { x: 240, y: 14 } }, lg);
+    expect(m.hasHole).toBe(true);
+    expect(m.pos).toEqual({ x: 240, y: 14 });
+    expect(m.cableTo.y).toBeLessThan(0);
+  });
+  it('falls back to glyph bottom-centre when the hole is null', () => {
+    const m = exitMarker({ wireHole: null }, lg);
+    expect(m.hasHole).toBe(false);
+    expect(m.pos).toEqual({ x: 245, y: 0 });
+  });
+});
+
+describe('buyItemAnchor (§6.2)', () => {
+  const parts = [
+    kitPart({ id: 'g1', role: 'gasket' }),
+    kitPart({ id: 'b1', role: 'connector', connector: 'boss' } as Partial<KitPart>),
+    kitPart({ id: 'br1', role: 'connector', connector: 'bridge' } as Partial<KitPart>),
+    kitPart({ id: 's1', role: 'shell' }),
+  ];
+  const baseCtx = {
+    power: { lit: true, branches: [{ glyphIndex: 0 }] } as unknown as PowerPlan,
+    led: { glyphs: [{ wireHole: { x: 1, y: 2 }, pathPoints: [[0, 0]] }] },
+    weather: { glandGlyphIndex: null } as unknown as WeatherResolution,
+    parts,
+    plan: { cuts: [{ id: 1 }] } as unknown as SplitPlan,
+  };
+  it('gland anchor is null indoors (glandGlyphIndex null)', () => {
+    expect(buyItemAnchor('gland', baseCtx)).toBeNull();
+  });
+  it('gland anchor outdoors points at the gland glyph, back view', () => {
+    const ctx = { ...baseCtx, weather: { glandGlyphIndex: 0 } as unknown as WeatherResolution };
+    const a = buyItemAnchor('gland', ctx);
+    expect(a).toMatchObject({ view: 'back', focusKind: 'glyph', glyphIndex: 0 });
+  });
+  it('gasket anchor contains only role gasket part ids', () => {
+    expect(buyItemAnchor('gasket', baseCtx)?.partIds).toEqual(['g1']);
+    expect(buyItemAnchor('gasket', { ...baseCtx, parts: [kitPart({ id: 's1', role: 'shell' })] })).toBeNull();
+  });
+  it('joints anchor contains only boss connector parts', () => {
+    expect(buyItemAnchor('joints', baseCtx)?.partIds).toEqual(['b1']);
+  });
+  it('psu/strip/fuses/seams anchors follow their sources', () => {
+    expect(buyItemAnchor('psu', baseCtx)).toMatchObject({ view: 'back', focusKind: 'psu' });
+    expect(buyItemAnchor('strip', baseCtx)).toMatchObject({ view: 'three-quarter' });
+    expect(buyItemAnchor('fuses', baseCtx)).toMatchObject({ view: 'back' });
+    expect(buyItemAnchor('seams', baseCtx)).toMatchObject({ view: 'three-quarter' });
+    expect(buyItemAnchor('seams', { ...baseCtx, plan: { cuts: [] } as unknown as SplitPlan })).toBeNull();
+  });
+  it('strip point layer caps the total and keeps real points', () => {
+    const many: Array<[number, number]> = Array.from({ length: 9000 }, (_, i) => [i, 1]);
+    const pts = stripPointLayer(
+      [glyph({ pathPoints: many }), glyph({ glyphIndex: 1, pathPoints: many })],
+      ledProduct('strip-10mm-120-24v'),
+      40,
+      3,
+    );
+    expect(pts.length).toBeLessThanOrEqual(6000);
+    expect(pts.length).toBeGreaterThan(1000);
+  });
+});
+
+describe('fontSample (§1.1) + FontDef blurbs', () => {
+  it('non-empty text is the sample, no example flag', () => {
+    const s = fontSample('BAKERY');
+    expect(s.sample).toBe('BAKERY');
+    expect(s.isExample).toBe(false);
+    expect(s.fontSizePx).toBe(40); // 300/6*1.6 = 80 → clamped to 40
+  });
+  it('empty / whitespace text → OPEN + example flag', () => {
+    for (const t of ['', '   ']) {
+      const s = fontSample(t);
+      expect(s.sample).toBe('OPEN');
+      expect(s.isExample).toBe(true);
+    }
+  });
+  it('long words shrink to the 20px floor', () => {
+    expect(fontSample('ABCDEFGHIJKLMNOPQRSTUVWX').fontSizePx).toBe(20);
+    expect(fontSample('CAFE').fontSizePx).toBe(40);
+  });
+  it('blurbs match the spec copy exactly', () => {
+    expect(FONTS.find((f) => f.id === 'anton')?.blurb).toBe('Tall and tight — fits narrow walls');
+    expect(FONTS.find((f) => f.id === 'archivo-black')?.blurb).toBe(
+      'The loudest — widest, heaviest letters',
+    );
+    expect(FONTS.find((f) => f.id === 'poppins-bold')?.blurb).toBe(
+      'Round and friendly — easy to read up close',
+    );
+  });
+});
+
+describe('gallery caption width (§7.2)', () => {
+  it('BAKERY at 150mm = layoutText width at 100mm × 1.5, rounded', () => {
+    const path = fileURLToPath(
+      new URL('../public/fonts/ArchivoBlack-Regular.ttf', import.meta.url),
+    );
+    const buf = readFileSync(path);
+    const font = parseFont(
+      buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer,
+    );
+    const layout = layoutText(font, 'BAKERY', 100);
+    expect(galleryCaptionWidthMm(layout.widthMm)).toBe(Math.round(layout.widthMm * 1.5));
+    expect(layout.glyphCount).toBe(6);
+  });
+});
