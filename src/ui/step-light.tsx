@@ -73,7 +73,11 @@ function ModeGlyph(props: { mode: Mode; char: string }) {
 
 /* ---------------- Section plate (Blueprint, set into a B card) -------- */
 
-const FACE_T = 2; // printed face thickness the section draws, mm
+// The section draws the REAL shell the kernel builds (Phase 4): wall,
+// base and face thickness all come from the same constants the Manifold
+// parts are built with — the drawing cannot promise a different letter.
+import { FACE_T_MM } from '../kernel/build-parts';
+const FACE_T = FACE_T_MM;
 
 function SectionPlate(props: {
   glyph: GlyphLedLayout;

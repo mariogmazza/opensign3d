@@ -1,0 +1,138 @@
+import { project, updateProject } from '../state/project';
+import { currentAssessment, currentParts, building } from '../state/derived';
+import { facesLifted, goToStep } from '../state/ui';
+import { Card } from './components';
+import { FixButtons } from './fix-buttons';
+import type { PartPrintReport } from '../printability/printability';
+
+const FACE_SWATCHES = ['#FFF6E0', '#FFFFFF', '#FFD98A', '#FF6B57', '#2E7CF6', '#21303E'];
+const SHELL_SWATCHES = ['#2E7CF6', '#21303E', '#FF6B57', '#2FBF9B', '#FFC53D', '#FFFFFF'];
+
+/**
+ * Step 5 — Look + the guided inspection (Phase 4). Colours on top;
+ * below, every printed piece with its chosen pose and bed contact, and
+ * every check verdict in plain words with its fix as a button. This is
+ * the last stop before the kit: what you see here is what the gate
+ * approved (or blocked) in Step 6.
+ */
+export function StepLook() {
+  const p = project.value;
+  const assessment = currentAssessment.value;
+  const parts = currentParts.value;
+  const reportById = new Map(
+    (assessment?.print?.parts ?? []).map((r) => [r.partId, r] as const),
+  );
+  const verdicts = (assessment?.verdicts ?? []).filter((v) => v.step === 5);
+  const errors = verdicts.filter((v) => v.level === 'error');
+  const pieceNumbers = [...new Set((parts ?? []).map((pt) => pt.pieceNumber).filter((n) => n !== null))].sort(
+    (a, b) => (a as number) - (b as number),
+  );
+
+  const pieceLine = (pieceNumber: number) => {
+    const pieceParts = (parts ?? []).filter((pt) => pt.pieceNumber === pieceNumber);
+    const char = pieceParts[0]?.char ?? '?';
+    const reports = pieceParts
+      .map((pt) => reportById.get(pt.id))
+      .filter((r): r is PartPrintReport => !!r);
+    const bad = reports.some((r) => r.resolution === 'blocked' || r.resolution === 'resplit' || !r.fitsBed);
+    const minBed = reports.length > 0 ? Math.min(...reports.map((r) => r.bedFace?.areaMm2 ?? 0)) : 0;
+    return (
+      <li key={pieceNumber} class={bad ? 'piece-bad' : ''}>
+        <b>
+          Piece {pieceNumber} · {char}
+        </b>{' '}
+        — {pieceParts.map((pt) => pt.role).join(' + ')} · sits on {Math.round(minBed)} mm² of bed
+        {pieceNumber === 1 ? ' · your fit-test piece, print it first' : ''}
+        {bad ? ' · needs a fix below' : ' · ✓ ready'}
+      </li>
+    );
+  };
+
+  return (
+    <>
+      <Card>
+        <h2 class="question">Pick the colours</h2>
+        <p class="lede">Live — the 3D sign in Step 1 wears these.</p>
+        <p class="try-label" style={{ marginTop: 0 }}>Front face</p>
+        <div class="swatch-row">
+          {FACE_SWATCHES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              class="swatch"
+              style={{ background: c }}
+              aria-label={`Face colour ${c}`}
+              aria-pressed={p.colors.face === c}
+              onClick={() => updateProject({ colors: { ...p.colors, face: c } })}
+            />
+          ))}
+        </div>
+        <p class="try-label">Letter sides</p>
+        <div class="swatch-row">
+          {SHELL_SWATCHES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              class="swatch"
+              style={{ background: c }}
+              aria-label={`Shell colour ${c}`}
+              aria-pressed={p.colors.shell === c}
+              onClick={() => updateProject({ colors: { ...p.colors, shell: c } })}
+            />
+          ))}
+        </div>
+        <div class="chip-row" style={{ marginTop: 14 }}>
+          <button
+            type="button"
+            class="chip"
+            aria-pressed={facesLifted.value}
+            onClick={() => {
+              facesLifted.value = true;
+              goToStep(1);
+            }}
+          >
+            Lift the faces in 3D — see the hollow letters
+          </button>
+        </div>
+      </Card>
+
+      <Card>
+        <h2 class="question" style={{ fontSize: 22 }}>
+          The guided inspection
+        </h2>
+        <p class="lede">
+          The drafter measured every piece in its print pose: flat bed contact, nothing leaning
+          into the air, walls a whole number of printer lines. Pieces print in this order —
+          piece 1 is always the fit test.
+        </p>
+        {building.value || !parts ? (
+          <p class="lede">Drafter is building your pieces…</p>
+        ) : (
+          <ul class="num-list piece-list">{pieceNumbers.map((n) => pieceLine(n as number))}</ul>
+        )}
+        <div style={{ marginTop: 12 }}>
+          {verdicts.length === 0 && !building.value && (
+            <div class="check-row ready">
+              <p>✓ Drafter's check passed — every piece sits flat and prints clean.</p>
+            </div>
+          )}
+          {verdicts.map((v) => (
+            <div key={v.id + v.message} class={`check-row ${v.level}`}>
+              <p>
+                {v.level === 'error' ? '✕ ' : v.level === 'warning' ? '⚠ ' : ''}
+                <b>{v.id}</b> — {v.message}
+              </p>
+              {v.level !== 'ready' && <FixButtons verdict={v} />}
+            </div>
+          ))}
+          {errors.length > 0 && (
+            <p class="lede" style={{ marginTop: 10 }}>
+              {errors.length} red check{errors.length > 1 ? 's' : ''} — the print kit in Step 6
+              stays locked until they're fixed. The fixes are buttons, right here.
+            </p>
+          )}
+        </div>
+      </Card>
+    </>
+  );
+}

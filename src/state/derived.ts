@@ -2,40 +2,73 @@ import { signal, effect } from '@preact/signals';
 import { project, scheduleAutosave } from './project';
 import { loadFont } from '../text-layout/fonts';
 import { layoutText, type TextLayoutResult } from '../text-layout/layout';
-import { buildSignSolid } from '../kernel/geometry-client';
+import { buildSignParts } from '../kernel/geometry-client';
 import type { BuiltMesh } from '../kernel/build-solid';
+import {
+  FACE_T_MM,
+  type GlyphPartsInput,
+  type PartsBuildResult,
+} from '../kernel/build-parts';
+import { assemblePartSet, type GlyphPieceMap, type KitPart } from '../kernel/part-set';
 import { resolvePrinter, usableBed } from '../data/printers';
 import { planKeyFor, planSplits, type SplitPlan } from '../splitting/planner';
 import { material } from '../data/materials';
 import { ledProduct } from '../led/products';
 import { layoutLeds, type LedLayoutResult } from '../led/layout';
+import {
+  assessAll,
+  issueExportPermit,
+  type Assessment,
+  type ExportPermit,
+} from '../checks/assess';
+import type { PrintabilityContext } from '../printability/printability';
 
 /**
- * Derived data (TECH-PLAN §3.1): layout and meshes are computed from the
- * project object and never stored in it. One rebuild pipeline watches the
- * project, so the landing plate, Step 1 plate and the 3D viewport can
- * never disagree.
+ * Derived data (TECH-PLAN §3.1): layout, meshes, plans and verdicts are
+ * computed from the project object and never stored in it. One rebuild
+ * pipeline watches the project, so the landing plate, the steps and the
+ * 3D viewport can never disagree.
+ *
+ * Phase 4: the pipeline builds the REAL channel-letter parts (hollow
+ * shell / base / face per glyph, split pieces, connector geometry) in
+ * the Manifold worker, then runs the single checks gate over them. The
+ * export permit signal is the only bridge from here to the exporters.
  */
 export const currentLayout = signal<TextLayoutResult | null>(null);
-export const currentMesh = signal<BuiltMesh | null>(null);
 export const currentPlan = signal<SplitPlan | null>(null);
 export const currentLed = signal<LedLayoutResult | null>(null);
+export const currentParts = signal<KitPart[] | null>(null);
+export const currentKernel = signal<PartsBuildResult | null>(null);
+export const currentAssessment = signal<Assessment | null>(null);
+export const currentPermit = signal<ExportPermit | null>(null);
 export const building = signal(false);
 export const buildError = signal<string | null>(null);
+
+/** One glyph's whole role meshes, for the 3D viewport (sign space). */
+export interface DisplayGlyph {
+  glyphIndex: number;
+  base: BuiltMesh;
+  shell: BuiltMesh;
+  face: BuiltMesh;
+  minX: number;
+  minY: number;
+}
+export const currentDisplay = signal<DisplayGlyph[] | null>(null);
 
 /**
  * The split plan is a pure function of the project + layout, recomputed
  * on every change — so a stale plan can never survive an edit to the
  * words, size, printer, material or cuts (its planKey would differ).
+ * Phase 4: the plan now takes the planner's hollow branch — letters are
+ * channel letters, so the rear bridge is the default seam connector.
  */
 function computePlan(layout: TextLayoutResult): void {
   const p = project.value;
   const printer = resolvePrinter(p);
   const usable = usableBed(printer);
-  // Phase 3: the LED layout is computed BEFORE the split plan, because
-  // the planner's seam cost now charges seams that run under the strip
-  // (ledPath, ENG §2.2). It runs on the glyph interiors (clearance grid
-  // over the outlines), independent of the solid kernel mesh.
+  // The LED layout is computed BEFORE the split plan, because the
+  // planner's seam cost charges seams that run under the strip
+  // (ledPath, ENG §2.2).
   const mat = material(p.material);
   const led = layoutLeds(layout.glyphs, {
     product: ledProduct(p.ledProductId),
@@ -68,6 +101,90 @@ function computePlan(layout: TextLayoutResult): void {
     manualCuts: p.manualCuts,
     planKey: key,
     ledPaths,
+    hollow: true,
+  });
+}
+
+/** Build the channel-letter parts for the current layout+plan+led, then
+ *  run the gate. Returns nothing; results land in the signals. */
+async function computeParts(layout: TextLayoutResult): Promise<void> {
+  const p = project.value;
+  const plan = currentPlan.value;
+  const led = currentLed.value;
+  if (!plan || !led) return;
+  const mat = material(p.material);
+  const params = {
+    depthMm: p.depthMm,
+    wallMm: mat.adhesion.defaultWallMm,
+    baseMm: mat.adhesion.baseMinMm,
+    faceMm: FACE_T_MM,
+  };
+  const glyphMaps: GlyphPieceMap[] = [];
+  const glyphInputs: GlyphPartsInput[] = layout.glyphs.map((glyph, glyphIndex) => {
+    const pieces = plan.pieces.filter((pc) => pc.glyphIndex === glyphIndex);
+    glyphMaps.push({
+      glyphIndex,
+      char: glyph.char,
+      minX: glyph.minX,
+      minY: glyph.minY,
+      pieces,
+    });
+    return {
+      rings: glyph.rings,
+      minX: glyph.minX,
+      minY: glyph.minY,
+      widthMm: glyph.widthMm,
+      heightMm: glyph.heightMm,
+      wireHole: led.glyphs[glyphIndex]?.wireHole ?? null,
+      pieces: pieces.map((pc) => ({ ...pc.rect })),
+      cuts: plan.cuts
+        .filter((c) => c.glyphIndex === glyphIndex)
+        .map((c) => ({ axis: c.axis, atMm: c.atMm, connector: c.connector })),
+    };
+  });
+
+  const result = await buildSignParts(glyphInputs, params);
+  currentKernel.value = result;
+  const parts = assemblePartSet({ glyphMaps, result, material: mat });
+  currentParts.value = parts;
+  currentDisplay.value = layout.glyphs.map((glyph, glyphIndex) => ({
+    glyphIndex,
+    base: result.whole[glyphIndex]!.base,
+    shell: result.whole[glyphIndex]!.shell,
+    face: result.whole[glyphIndex]!.face,
+    minX: glyph.minX,
+    minY: glyph.minY,
+  }));
+
+  const printer = resolvePrinter(p);
+  const printCtx: PrintabilityContext = {
+    material: mat,
+    nozzleMm: printer.nozzle,
+    usableBed: usableBed(printer),
+    wallMm: params.wallMm,
+    baseMm: params.baseMm,
+    faceMm: params.faceMm,
+    depthMm: p.depthMm,
+    plan,
+    kernel: result,
+  };
+  const assessment = assessAll({
+    project: p,
+    layout,
+    plan,
+    led,
+    parts,
+    printCtx,
+  });
+  currentAssessment.value = assessment;
+  currentPermit.value = issueExportPermit({
+    assessment,
+    parts,
+    project: p,
+    layout,
+    plan,
+    kernel: result,
+    projectName: p.name,
   });
 }
 
@@ -87,9 +204,8 @@ async function rebuild(): Promise<void> {
     if (gen !== generation) return;
     currentLayout.value = layout;
     computePlan(layout);
-    const mesh = await buildSignSolid(layout.rings, p.depthMm);
+    await computeParts(layout);
     if (gen !== generation) return;
-    currentMesh.value = mesh;
   } catch (err) {
     if (gen !== generation) return;
     buildError.value = err instanceof Error ? err.message : String(err);
@@ -118,6 +234,8 @@ export function startDerived(): void {
     void project.value.ledProductId;
     void project.value.psuLocation;
     void project.value.psuOverrideW;
+    void project.value.voltage;
+    void project.value.qualityTarget;
     scheduleAutosave();
     if (debounce) clearTimeout(debounce);
     debounce = setTimeout(() => void rebuild(), 120);

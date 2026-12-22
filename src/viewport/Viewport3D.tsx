@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'preact/hooks';
 import { useSignalEffect } from '@preact/signals';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { currentMesh, building } from '../state/derived';
+import { currentDisplay, building, type DisplayGlyph } from '../state/derived';
 import { project } from '../state/project';
+import { facesLifted } from '../state/ui';
 import type { BuiltMesh } from '../kernel/build-solid';
 
 /**
@@ -19,7 +20,7 @@ export function Viewport3D() {
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
     controls: OrbitControls;
-    signMesh: THREE.Mesh | null;
+    signMesh: THREE.Object3D | null;
     frame: number;
   } | null>(null);
 
@@ -64,7 +65,7 @@ export function Viewport3D() {
     const ro = new ResizeObserver(resize);
     ro.observe(box);
 
-    const state = { renderer, scene, camera, controls, signMesh: null as THREE.Mesh | null, frame: 0 };
+    const state = { renderer, scene, camera, controls, signMesh: null as THREE.Object3D | null, frame: 0 };
     stateRef.current = state;
     // Dev/diagnostic hook (used by the screenshot checks to verify framing).
     (window as unknown as { __os3dViewport?: unknown }).__os3dViewport = state;
@@ -86,17 +87,22 @@ export function Viewport3D() {
   }, []);
 
   useSignalEffect(() => {
-    const mesh = currentMesh.value;
-    const face = project.value.colors.face;
+    const display = currentDisplay.value;
+    const colors = project.value.colors;
+    const lifted = facesLifted.value;
     const state = stateRef.current;
-    if (!state || !mesh) return;
-    applyMesh(state, mesh, face);
+    if (!state || !display) return;
+    applyDisplay(state, display, colors, lifted);
   });
 
+  const totalVolume = (currentDisplay.value ?? []).reduce(
+    (s, g) => s + g.base.volumeMm3 + g.shell.volumeMm3 + g.face.volumeMm3,
+    0,
+  );
   const status = building.value
     ? 'BUILDING…'
-    : currentMesh.value
-      ? `${Math.round(currentMesh.value.volumeMm3).toLocaleString()} MM³ · DRAG TO SPIN · PINCH TO ZOOM`
+    : currentDisplay.value
+      ? `${Math.round(totalVolume).toLocaleString()} MM³ · DRAG TO SPIN · PINCH TO ZOOM`
       : 'TYPE YOUR WORDS TO BUILD';
 
   return (
@@ -106,24 +112,8 @@ export function Viewport3D() {
   );
 }
 
-function applyMesh(
-  state: {
-    scene: THREE.Scene;
-    camera: THREE.PerspectiveCamera;
-    controls: OrbitControls;
-    signMesh: THREE.Mesh | null;
-  },
-  mesh: BuiltMesh,
-  faceColor: string,
-): void {
-  if (state.signMesh) {
-    state.scene.remove(state.signMesh);
-    state.signMesh.geometry.dispose();
-    (state.signMesh.material as THREE.Material).dispose();
-    state.signMesh = null;
-  }
-  if (mesh.triVerts.length === 0) return;
-
+function meshObject(mesh: BuiltMesh, color: string, opacity = 1): THREE.Mesh | null {
+  if (mesh.triVerts.length === 0) return null;
   const stride = mesh.numProp;
   const count = mesh.vertProperties.length / stride;
   const positions = new Float32Array(count * 3);
@@ -137,23 +127,71 @@ function applyMesh(
   geometry.setIndex(new THREE.BufferAttribute(mesh.triVerts, 1));
   geometry = geometry.toNonIndexed();
   geometry.computeVertexNormals();
-  geometry.computeBoundingBox();
-
   const material = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(faceColor),
+    color: new THREE.Color(color),
     roughness: 0.5,
     metalness: 0.04,
+    transparent: opacity < 1,
+    opacity,
   });
-  const obj = new THREE.Mesh(geometry, material);
-  state.scene.add(obj);
-  state.signMesh = obj;
+  return new THREE.Mesh(geometry, material);
+}
+
+/**
+ * Phase 4: the viewport draws the REAL channel-letter parts — base,
+ * shell and face per glyph, in sign space. With the faces lifted, the
+ * hollow channel the LEDs live in is right there to see.
+ */
+function applyDisplay(
+  state: {
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
+    controls: OrbitControls;
+    signMesh: THREE.Object3D | null;
+  },
+  display: DisplayGlyph[],
+  colors: { shell: string; base: string; face: string },
+  lifted: boolean,
+): void {
+  if (state.signMesh) {
+    state.scene.remove(state.signMesh);
+    state.signMesh.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        (obj.material as THREE.Material).dispose();
+      }
+    });
+    state.signMesh = null;
+  }
+  const group = new THREE.Group();
+  const box = new THREE.Box3();
+  for (const glyph of display) {
+    const entries: Array<[BuiltMesh, string, number]> = [
+      [glyph.base, colors.base, 1],
+      [glyph.shell, colors.shell, 1],
+      [glyph.face, colors.face, lifted ? 0.45 : 1],
+    ];
+    for (const [mesh, color, opacity] of entries) {
+      const obj = meshObject(mesh, color, opacity);
+      if (!obj) continue;
+      obj.position.set(glyph.minX, glyph.minY, 0);
+      if (opacity < 1) obj.position.z += 34; // the face, lifted clear
+      group.add(obj);
+      obj.geometry.computeBoundingBox();
+      const bb = obj.geometry.boundingBox!.clone();
+      bb.translate(obj.position);
+      box.union(bb);
+    }
+  }
+  if (group.children.length === 0) return;
+  state.scene.add(group);
+  state.signMesh = group;
 
   // Frame the sign: centre the controls target and pull the camera back.
-  const bb = geometry.boundingBox!;
   const centre = new THREE.Vector3();
-  bb.getCenter(centre);
+  box.getCenter(centre);
   const size = new THREE.Vector3();
-  bb.getSize(size);
+  box.getSize(size);
   const radius = Math.max(size.x, size.y, size.z) * 0.72 + 40;
   state.controls.target.copy(centre);
   const dir = new THREE.Vector3(0.35, -1, 0.52).normalize();

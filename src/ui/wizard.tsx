@@ -7,11 +7,13 @@ import {
 } from '../state/project';
 import { currentLayout, building, buildError } from '../state/derived';
 import { FONTS, fontDef } from '../text-layout/fonts';
-import { Card, BigButton, StepBar, DimensionPlate, StepperSheet, STEP_NAMES } from './components';
+import { Card, StepBar, DimensionPlate, StepperSheet, STEP_NAMES } from './components';
 import { Viewport3D } from '../viewport/Viewport3D';
-import { step, goToStep, backToLanding, cutEditorOpen } from '../state/ui';
+import { step, goToStep, backToLanding, cutEditorOpen, facesLifted } from '../state/ui';
 import { StepSize } from './step-size';
 import { StepLight } from './step-light';
+import { StepLook } from './step-look';
+import { StepPrint } from './step-print';
 import { CutEditor } from './cut-editor';
 
 export function Wizard() {
@@ -104,9 +106,20 @@ function StepWords() {
           </div>
         ) : (
           <div class="heads-up">
-            That's your real sign in 3D — drag with a finger to spin it, pinch to zoom.
+            That's your real sign in 3D — hollow letters, exactly as they'll print. Drag with a
+            finger to spin it, pinch to zoom.
           </div>
         )}
+        <div class="chip-row" style={{ marginTop: 12 }}>
+          <button
+            type="button"
+            class="chip"
+            aria-pressed={facesLifted.value}
+            onClick={() => (facesLifted.value = !facesLifted.value)}
+          >
+            {facesLifted.value ? 'Put the faces back' : 'Lift the faces — see inside'}
+          </button>
+        </div>
       </Card>
 
       <Card>
@@ -223,76 +236,3 @@ function StepPlace() {
   );
 }
 
-const FACE_SWATCHES = ['#FFF6E0', '#FFFFFF', '#FFD98A', '#FF6B57', '#2E7CF6', '#21303E'];
-const SHELL_SWATCHES = ['#2E7CF6', '#21303E', '#FF6B57', '#2FBF9B', '#FFC53D', '#FFFFFF'];
-
-function StepLook() {
-  const p = project.value;
-  return (
-    <>
-      <Card>
-        <h2 class="question">Pick the colours</h2>
-        <p class="lede">These are live — watch the 3D sign in Step 1 change its face.</p>
-        <p class="try-label" style={{ marginTop: 0 }}>Front face</p>
-        <div class="swatch-row">
-          {FACE_SWATCHES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              class="swatch"
-              style={{ background: c }}
-              aria-label={`Face colour ${c}`}
-              aria-pressed={p.colors.face === c}
-              onClick={() => updateProject({ colors: { ...p.colors, face: c } })}
-            />
-          ))}
-        </div>
-        <p class="try-label">Letter sides</p>
-        <div class="swatch-row">
-          {SHELL_SWATCHES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              class="swatch"
-              style={{ background: c }}
-              aria-label={`Shell colour ${c}`}
-              aria-pressed={p.colors.shell === c}
-              onClick={() => updateProject({ colors: { ...p.colors, shell: c } })}
-            />
-          ))}
-        </div>
-      </Card>
-      <Placeholder
-        question="Then we check it together"
-        lede="A short guided look-over before anything is downloaded."
-        phase="Phase 8"
-        phaseTitle="guided inspection walk"
-        bullets={[
-          'The app walks the camera around your sign: split map, cutaway, print poses.',
-          'Every part is posed so nothing prints in the air.',
-          'Red checks stop you, with the fix as a button — never a paragraph.',
-        ]}
-      />
-    </>
-  );
-}
-
-function StepPrint() {
-  return (
-    <Placeholder
-      question="Print & build"
-      lede="One download with everything in it."
-      phase="Phase 4"
-      phaseTitle="checked print kit"
-      bullets={[
-        'One download: the pieces, the assembly map, the parts shopping list, build cards in order.',
-        'Nothing downloads until every check has passed — the gate is built into the app, not a warning you can click past.',
-        'Build order matters: print, dry-fit, wire, test the light — then seal.',
-      ]}
-    >
-      <div style={{ marginTop: 16 }}>
-        <BigButton disabled>Download the print kit (Phase 4)</BigButton>
-      </div>
-    </Placeholder>
-  );
-}
