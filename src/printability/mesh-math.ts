@@ -141,25 +141,22 @@ export function totalRotation(
 }
 
 /**
- * Watertight check: every undirected edge is shared by exactly 2 tris.
- * Vertices are identified by quantised position, not index, so the check
- * holds even where the kernel duplicates a vertex across mesh runs.
+ * Watertight check: every undirected edge is shared by exactly 2 tris,
+ * by the mesh's own index topology. That is the property the Manifold
+ * kernel guarantees (PR-02: closed, positive-volume) — position-based
+ * edge matching would false-positive on the offset vertices the kernel
+ * legitimately emits, whose coordinates differ at the micron level
+ * while the topology stays exact.
  */
 export function isWatertight(mesh: BuiltMesh): boolean {
   if (mesh.triVerts.length === 0) return false;
-  const stride = mesh.numProp;
-  const vp = mesh.vertProperties;
-  const nodeId = (idx: number): string => {
-    const q = (v: number) => Math.round(v * 1000);
-    return `${q(vp[idx * stride]!)},${q(vp[idx * stride + 1]!)},${q(vp[idx * stride + 2]!)}`;
-  };
   const edges = new Map<string, number>();
   for (let t = 0; t + 2 < mesh.triVerts.length; t += 3) {
-    const nodes = [nodeId(mesh.triVerts[t]!), nodeId(mesh.triVerts[t + 1]!), nodeId(mesh.triVerts[t + 2]!)];
+    const idx = [mesh.triVerts[t]!, mesh.triVerts[t + 1]!, mesh.triVerts[t + 2]!];
     for (let e = 0; e < 3; e++) {
-      const a = nodes[e]!;
-      const b = nodes[(e + 1) % 3]!;
-      const k = a < b ? `${a}|${b}` : `${b}|${a}`;
+      const a = idx[e]!;
+      const b = idx[(e + 1) % 3]!;
+      const k = a < b ? `${a}_${b}` : `${b}_${a}`;
       edges.set(k, (edges.get(k) ?? 0) + 1);
     }
   }

@@ -269,7 +269,10 @@ export async function buildChannelParts(
             const witnessA = Manifold.intersection(pieceSolids.base[a]!, pocket).volume();
             const witnessB = Manifold.intersection(pieceSolids.base[b]!, pocket).volume();
             const pocketVol = 16.6 * 5.6 * 1.5;
-            if (witnessA < 0.55 * pocketVol || witnessB < 0.55 * pocketVol) {
+            // The pocket straddles the seam, so each half holds ~50%
+            // of it by construction; a breakout toward a plate edge
+            // drops one side far below that.
+            if (witnessA < 0.44 * pocketVol || witnessB < 0.44 * pocketVol) {
               outcome.reason = 'The key pocket would break out of the back plate here.';
             } else {
               pieceSolids.base[a] = pieceSolids.base[a]!.subtract(pocket);
@@ -291,7 +294,9 @@ export async function buildChannelParts(
             // on BOTH sides (ENG §2.3: bore + 1.5 mm wall all round).
             const guardVol = Math.PI * 3.8 * 3.8 * 12.6;
             const guardAt = (dir: 1 | -1) => {
-              const cyl = Manifold.cylinder(12.6, 3.8, 3.8, 20)
+              // center=true: the cylinder is centred on the seam point,
+              // extending exactly 12.6 mm into this side.
+              const cyl = Manifold.cylinder(12.6, 3.8, 3.8, 20, true)
                 .rotate(cut.axis === 'x' ? [0, 90, 0] : [90, 0, 0])
                 .translate(
                   cut.axis === 'x'
@@ -310,12 +315,14 @@ export async function buildChannelParts(
               outcome.reason = 'Not enough solid around this seam for a hidden pin — the bore would break through.';
             } else {
               const boreAt = (dir: 1 | -1) => {
-                const cyl = Manifold.cylinder(13.6, 2.3, 2.3, 20)
+                // 13.6 long, centred 5.8 into the side: starts 1 mm
+                // before the seam face, ends 12.6 mm in (ENG §2.3).
+                const cyl = Manifold.cylinder(13.6, 2.3, 2.3, 20, true)
                   .rotate(cut.axis === 'x' ? [0, 90, 0] : [90, 0, 0])
                   .translate(
                     cut.axis === 'x'
-                      ? [atLocal + dir * 6.3, mid, zMid]
-                      : [mid, atLocal + dir * 6.3, zMid],
+                      ? [atLocal + dir * 5.8, mid, zMid]
+                      : [mid, atLocal + dir * 5.8, zMid],
                   );
                 return cyl;
               };
@@ -325,10 +332,16 @@ export async function buildChannelParts(
               pieceSolids.shell[b] = pieceSolids.shell[b]!.subtract(boreB);
               boreA.delete();
               boreB.delete();
-              // The pin itself, printed lying flat (layers along its axis).
-              const pin = Manifold.cylinder(12, 2, 2, 20)
+              // The pin itself, printed lying flat (layers along its
+              // axis, ENG §1.4) with a 0.8 mm flat chord so it has a
+              // real bed face instead of a curved line (PR-03).
+              const pinCyl = Manifold.cylinder(12, 2, 2, 20, true)
                 .rotate([90, 0, 0])
                 .translate([atLocal, mid, 2]);
+              const pinClip = boxAt(atLocal, mid, 2.4, 4.4, 12.4, 3.2);
+              const pin = Manifold.intersection(pinCyl, pinClip);
+              pinCyl.delete();
+              pinClip.delete();
               addPart(pin);
               outcome.applied = true;
             }
