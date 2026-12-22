@@ -6,7 +6,7 @@ import {
   clampDepth,
 } from '../state/project';
 import { currentLayout, currentLed, building, buildError } from '../state/derived';
-import { FONTS, fontDef } from '../text-layout/fonts';
+import { FONTS, fontDef, fontSample } from '../text-layout/fonts';
 import { Card, StepBar, DimensionPlate, StepperSheet, STEP_NAMES } from './components';
 import { step, goToStep, backToLanding, cutEditorOpen, facesLifted } from '../state/ui';
 import { stageFocus, stageView } from '../state/preview';
@@ -171,20 +171,31 @@ function StepWords() {
           onInput={(e) => updateProject({ text: (e.target as HTMLInputElement).value })}
         />
         <div class="font-grid" style={{ marginTop: 14 }}>
-          {FONTS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              class="font-card"
-              aria-pressed={p.fontId === f.id}
-              onClick={() => updateProject({ fontId: f.id })}
-            >
-              <span class="sample" style={{ fontFamily: `'${f.cssFamily}', sans-serif` }}>
-                {p.text.trim() || 'OPEN'}
-              </span>
-              <span class="fname">{f.cardName}</span>
-            </button>
-          ))}
+          {FONTS.map((f) => {
+            const fs = fontSample(p.text);
+            return (
+              <button
+                key={f.id}
+                type="button"
+                class="font-card"
+                aria-pressed={p.fontId === f.id}
+                onClick={() => updateProject({ fontId: f.id })}
+              >
+                <span
+                  class={`sample ${fs.isExample ? 'sample-example' : ''}`}
+                  style={{
+                    fontFamily: `'${f.cssFamily}', sans-serif`,
+                    fontSize: `${fs.fontSizePx}px`,
+                    ['--sample-shell' as string]: p.colors.shell,
+                  }}
+                >
+                  {fs.sample}
+                </span>
+                <span class="fname">{f.cardName}</span>
+                <span class="fblurb">{f.blurb}</span>
+              </button>
+            );
+          })}
         </div>
       </Card>
 
@@ -192,7 +203,7 @@ function StepWords() {
         <Viewport3DLazy />
         {buildError.value ? (
           <div class="heads-up" style={{ background: 'var(--coral-wash)' }}>
-            Heads-up: we couldn't build that in 3D ({buildError.value}). Try different words.
+            Couldn't build those words — try different letters
           </div>
         ) : (
           <div class="heads-up">
