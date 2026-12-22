@@ -66,10 +66,10 @@ export function BedPlate(props: {
     return (
       <div class="plate">
         <div class="plate-head">
-          <span>FIG. 2 — BED PLATE</span>
-          <span>Units: MM</span>
+          <span>Your sign in pieces</span>
+          <span>to scale</span>
         </div>
-        <p class="plate-note">Drafter is warming up…</p>
+        <p class="plate-note">Building…</p>
       </div>
     );
   }
@@ -97,8 +97,8 @@ export function BedPlate(props: {
     <>
     <div class="plate">
       <div class="plate-head">
-        <span>FIG. 2 — ASSEMBLY MAP + BED</span>
-        <span>Units: MM</span>
+        <span>How the pieces join + the bed</span>
+        <span>to scale</span>
       </div>
       <svg
         viewBox={`0 0 ${totalW} ${totalH}`}
@@ -109,9 +109,9 @@ export function BedPlate(props: {
         <g transform={`translate(4 ${mapY})`}>
           <path
             d={ringsToSvgPath(layout.rings, layout.heightMm)}
-            fill="rgba(234,244,255,0.10)"
+            fill="rgba(46,124,246,0.08)"
             fill-rule="evenodd"
-            stroke="#3FD6FF"
+            stroke="#2E7CF6"
             stroke-width={Math.max(0.8, mapH * 0.006)}
           />
           {plan.cuts.map((cut) => {
@@ -127,7 +127,7 @@ export function BedPlate(props: {
                   y1={y}
                   x2={x2}
                   y2={y2}
-                  stroke="#FFD98A"
+                  stroke="#E8A100"
                   stroke-width={Math.max(1.2, mapH * 0.01)}
                   stroke-dasharray={`${mapH * 0.05} ${mapH * 0.035}`}
                 />
@@ -135,8 +135,8 @@ export function BedPlate(props: {
                   cx={cut.axis === 'x' ? cut.atMm : g.minX + g.widthMm / 2}
                   cy={cut.axis === 'y' ? layout.heightMm - cut.atMm : layout.heightMm - (g.minY + g.heightMm / 2)}
                   r={Math.max(7, mapH * 0.055)}
-                  fill="#0A2C63"
-                  stroke="#FFD98A"
+                  fill="#FFF3D6"
+                  stroke="#E8A100"
                   stroke-width="1.2"
                 />
                 <text
@@ -145,7 +145,7 @@ export function BedPlate(props: {
                   text-anchor="middle"
                   font-family="var(--font-mono)"
                   font-size={Math.max(8, mapH * 0.05)}
-                  fill="#FFD98A"
+                  fill="#7A5B00"
                 >
                   {CONNECTORS[cut.connector].code}
                 </text>
@@ -162,8 +162,8 @@ export function BedPlate(props: {
                   cx={cx}
                   cy={cy}
                   r={Math.max(8, mapH * 0.06)}
-                  fill={piece.isFitTest ? '#FFD98A' : '#EAF4FF'}
-                  stroke="#06204A"
+                  fill={piece.isFitTest ? '#FFC53D' : '#2E7CF6'}
+                  stroke="#FFFFFF"
                   stroke-width="1"
                 />
                 <text
@@ -173,7 +173,7 @@ export function BedPlate(props: {
                   font-family="var(--font-mono)"
                   font-weight="700"
                   font-size={Math.max(8, mapH * 0.055)}
-                  fill="#06204A"
+                  fill={piece.isFitTest ? '#21303E' : '#FFFFFF'}
                 >
                   {piece.number}
                 </text>
@@ -188,7 +188,7 @@ export function BedPlate(props: {
           y={mapY + mapH + 26}
           font-family="var(--font-mono)"
           font-size={Math.max(10, mapH * 0.07)}
-          fill="#3FD6FF"
+          fill="#1B5FD9"
         >
           SIGN {Math.round(layout.widthMm)} × {Math.round(layout.heightMm)} MM · {plan.pieces.length} PIECE
           {plan.pieces.length === 1 ? '' : 'S'}
@@ -201,7 +201,7 @@ export function BedPlate(props: {
             y={bedY + 4}
             font-family="var(--font-mono)"
             font-size={Math.max(9, mapH * 0.06)}
-            fill="#B9D6F7"
+            fill="#71808E"
           >
             BED: {bands} LOAD{bands > 1 ? 'S' : ''} ON THE {printer.name.toUpperCase()} — PIECES PACKED AT TRUE SCALE BELOW
           </text>
@@ -213,8 +213,8 @@ export function BedPlate(props: {
               y={0}
               width={usable.x}
               height={usable.y}
-              fill="rgba(63,214,255,0.05)"
-              stroke="#3FD6FF"
+              fill="rgba(46,124,246,0.05)"
+              stroke="#2E7CF6"
               stroke-width="1.2"
               stroke-dasharray="6 4"
             />
@@ -223,7 +223,7 @@ export function BedPlate(props: {
               y={-6}
               font-family="var(--font-mono)"
               font-size={Math.max(9, mapH * 0.06)}
-              fill="#B9D6F7"
+              fill="#71808E"
             >
               BED LOAD {b + 1} — {printer.name.toUpperCase()} {Math.round(usable.x)} × {Math.round(usable.y)} MM USABLE
             </text>
@@ -236,8 +236,8 @@ export function BedPlate(props: {
                     y={pp.y}
                     width={pp.w}
                     height={pp.h}
-                    fill={pp.isFitTest ? 'rgba(255,217,138,0.30)' : 'rgba(234,244,255,0.14)'}
-                    stroke={pp.isFitTest ? '#FFD98A' : '#EAF4FF'}
+                    fill={pp.isFitTest ? 'rgba(255,197,61,0.35)' : 'rgba(46,124,246,0.12)'}
+                    stroke={pp.isFitTest ? '#B97E00' : '#2E7CF6'}
                     stroke-width="1"
                   />
                   <text
@@ -247,7 +247,7 @@ export function BedPlate(props: {
                     font-family="var(--font-mono)"
                     font-weight="700"
                     font-size={Math.max(9, Math.min(16, pp.h * 0.3))}
-                    fill="#EAF4FF"
+                    fill="#21303E"
                   >
                     {pp.number}
                     {pp.isFitTest ? ' ★' : ''}
@@ -263,7 +263,7 @@ export function BedPlate(props: {
             y={bedY + bedTotalH + 22}
             font-family="var(--font-mono)"
             font-size={Math.max(9, mapH * 0.06)}
-            fill="#5DF0A5"
+            fill="#0D7A5F"
           >
             ★ PIECE 1 = FIT-TEST FIRST — EVERY PIECE FITS THIS BED
           </text>

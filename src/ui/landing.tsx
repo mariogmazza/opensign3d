@@ -135,21 +135,21 @@ export function Landing() {
           The same word as a drawing — tap a measurement in the wizard to change it.
         </p>
         <DimensionPlate
-          figLabel="FIG. 1 — FRONT ELEVATION"
+          figLabel="Your sign, to scale"
           layout={layout}
           letterHeightMm={p.letterHeightMm}
           fallbackText={p.text}
           fontFamily={`'${def.cssFamily}', sans-serif`}
           note={
             building.value ? (
-              <>Drafter is redrawing…</>
+              <>Building…</>
             ) : layout ? (
               <>
-                <b>✓ Drafter's check passed</b> — drawn from your real letter outlines,{' '}
+                <b>✓ Check passed</b> — drawn from your real letter outlines,{' '}
                 {Math.round(layout.widthMm)} × {Math.round(layout.heightMm)} mm.
               </>
             ) : (
-              <>Drafter is warming up…</>
+              <>Building…</>
             )
           }
         />

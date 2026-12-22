@@ -157,7 +157,7 @@ function StepWords() {
         </h2>
         <p class="lede">Tap a blue measurement on the drawing to change it.</p>
         <DimensionPlate
-          figLabel="FIG. 1 — FRONT ELEVATION"
+          figLabel="Your sign, to scale"
           layout={layout}
           letterHeightMm={p.letterHeightMm}
           fallbackText={p.text}
@@ -165,14 +165,14 @@ function StepWords() {
           onTapDimension={() => setSheetOpen(true)}
           note={
             building.value ? (
-              <>Drafter is redrawing…</>
+              <>Building…</>
             ) : layout ? (
               <>
-                <b>✓ Drafter's check passed</b> — {layout.glyphCount} letters, real outlines,{' '}
+                <b>✓ Check passed</b> — {layout.glyphCount} letters, real outlines,{' '}
                 {Math.round(layout.widthMm)} × {Math.round(layout.heightMm)} mm.
               </>
             ) : (
-              <>Drafter is warming up…</>
+              <>Building…</>
             )
           }
         />
