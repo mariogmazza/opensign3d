@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { App } from './app';
 import { loadSavedProject, project, updateProject } from './state/project';
-import { building, currentLayout, startDerived } from './state/derived';
+import { building, currentLayout, currentPlan, startDerived } from './state/derived';
 import { assemblyT, stageFocus, stageNight, stageView } from './state/preview';
 import './ui/app.css';
 
@@ -22,6 +22,7 @@ import './ui/app.css';
   // Wave 8B: the real layout, so the wall/bed checks assert captions
   // against the pipeline's own numbers, never by eye.
   layout: () => currentLayout.value,
+  plan: () => currentPlan.value,
 };
 
 async function boot(): Promise<void> {

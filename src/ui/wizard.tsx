@@ -116,7 +116,7 @@ function GlowStrip(props: { verdict: DiffusionVerdict; pitchMm: number; widthMm:
           <stop offset="1" stop-color="#FFE9A8" />
         </linearGradient>
         <filter id="depth-glow-blur" x="-20%" y="-60%" width="140%" height="220%">
-          <feGaussianBlur stdDeviation="1.8" />
+          <feGaussianBlur stdDeviation="1.1" />
         </filter>
       </defs>
       <rect x="0" y="1" width={W} height="12" rx="6" fill="url(#depth-glow-grad)" />
@@ -125,8 +125,8 @@ function GlowStrip(props: { verdict: DiffusionVerdict; pitchMm: number; widthMm:
           key={x}
           cx={x}
           cy="7"
-          r="3.4"
-          fill="#FFF6E0"
+          r={Math.max(1.6, Math.min(4.2, spacing * 0.46))}
+          fill="#FFFFFF"
           opacity={strength}
           filter={props.verdict === 'scallop' ? 'url(#depth-glow-blur)' : undefined}
         />

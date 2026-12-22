@@ -234,8 +234,9 @@ function viewDir(view: SceneSpec['view']): THREE.Vector3 {
       return new THREE.Vector3(1, 0, 0.28);
     case 'top':
     case 'bed':
-      return new THREE.Vector3(0, -0.18, 1);
+      return new THREE.Vector3(0, -0.1, 1);
     case 'wall':
+      return new THREE.Vector3(0.35, -1, 0.52);
     case 'three-quarter':
       return new THREE.Vector3(0.35, -1, 0.52);
     case 'back':
@@ -277,7 +278,7 @@ function frameOn(root: THREE.Object3D, spec: SceneSpec): void {
   controls.target.copy(centre);
   const dist =
     radius *
-    (spec.view === 'closeup' ? 1.7 : spec.view === 'wall' ? 2.9 : spec.view === 'bed' ? 1.9 : 2.1);
+    (spec.view === 'closeup' ? 1.7 : spec.view === 'wall' ? 2.6 : spec.view === 'bed' ? 1.9 : 2.1);
   camera.position.copy(centre).addScaledVector(viewDir(spec.view).normalize(), dist);
   camera.near = Math.max(1, radius / 60);
   camera.far = radius * 40;
@@ -458,10 +459,21 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     doorShape.lineTo(doorX1, floorY + ws.doorH);
     doorShape.lineTo(doorX1 - ws.doorW, floorY + ws.doorH);
     doorShape.closePath();
-    const door = new THREE.Mesh(new THREE.ShapeGeometry(doorShape), flatMat('#D9D2C2'));
+    const door = new THREE.Mesh(new THREE.ShapeGeometry(doorShape), flatMat('#D3C9B2'));
     door.position.z = -6;
     group.add(door);
-    const handle = new THREE.Mesh(new THREE.CircleGeometry(20, 20), flatMat('#8A939C'));
+    const doorEdge = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(doorX1 - ws.doorW, floorY, 0),
+        new THREE.Vector3(doorX1, floorY, 0),
+        new THREE.Vector3(doorX1, floorY + ws.doorH, 0),
+        new THREE.Vector3(doorX1 - ws.doorW, floorY + ws.doorH, 0),
+      ]),
+      new THREE.LineBasicMaterial({ color: new THREE.Color('#8A939C') }),
+    );
+    doorEdge.position.z = -5;
+    group.add(doorEdge);
+    const handle = new THREE.Mesh(new THREE.CircleGeometry(22, 20), flatMat('#5B6670'));
     handle.position.set(doorX1 - 74, floorY + ws.doorH / 2, -5);
     group.add(handle);
     // Person silhouette: capsule body + circle head, right of the sign.
@@ -486,7 +498,7 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     const topY = Math.max(box.max.y, floorY + ws.doorH, floorY + ws.personH);
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(maxX - minX, 110),
-      flatMat('#D9CFBC'),
+      flatMat('#B8A888'),
     );
     floor.position.set((minX + maxX) / 2, floorY - 55, -7);
     group.add(floor);
@@ -552,7 +564,11 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       const obj = meshObject(item.mesh, item.color, 1);
       if (!obj) continue;
       (obj.material as THREE.MeshStandardMaterial).transparent = true;
-      obj.position.set(item.glyphMin[0], item.glyphMin[1], 0);
+      // Assembled position (glyphMin offset, never preRotZ) with one
+      // presentation nudge: −4mm in z puts the part ON the back face
+      // instead of buried inside the whole (unsplit) glyph solid —
+      // the same kind of offset as the faces-lift pose.
+      obj.position.set(item.glyphMin[0], item.glyphMin[1], -4);
       builtConnectorMeshes.push(obj);
       add(obj);
     }
@@ -791,21 +807,16 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     root = outer;
   }
 
-  // Frame the whole group — including the PSU, wires and sample, which
-  // can sit outside the letters' own bounds (but not the wall planes,
-  // which are scenery sized FROM the letters).
-  frameOn(root, spec);
-  lastFrameKey = frameKeyFor(spec);
-  builtSpecView = spec.view;
-  if (spec.parts) {
-    const shellItem = spec.parts.items.find((i) => i.role === 'shell');
-    builtShellRoughness = shellItem ? shellItem.roughness : spec.parts.items[0]?.roughness ?? null;
-  }
   // Wave 8B orbit clamps: wall context stays in front of the wall
-  // (§2.1); bed context is a locked-azimuth top view (§2.2).
+  // (§2.1); bed context is a locked-azimuth top view (§2.2). These are
+  // applied BEFORE framing: frameOn ends in controls.update(), which
+  // would otherwise clamp the NEW camera with the PREVIOUS spec's
+  // limits (a wall azimuth clamp silently rotated the back camera).
   if (controls) {
     if (spec.view === 'wall') {
       controls.enableRotate = true;
+      // §2.1 clamps (the framed wall camera's polar is ≈63° in this
+      // stage's Z-up convention, inside the spec's 60–110° range).
       controls.minPolarAngle = (60 * Math.PI) / 180;
       controls.maxPolarAngle = (110 * Math.PI) / 180;
       controls.minAzimuthAngle = (-50 * Math.PI) / 180;
@@ -823,6 +834,16 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
       controls.minAzimuthAngle = -Infinity;
       controls.maxAzimuthAngle = Infinity;
     }
+  }
+  // Frame the whole group — including the PSU, wires and sample, which
+  // can sit outside the letters' own bounds (but not the wall planes,
+  // which are scenery sized FROM the letters).
+  frameOn(root, spec);
+  lastFrameKey = frameKeyFor(spec);
+  builtSpecView = spec.view;
+  if (spec.parts) {
+    const shellItem = spec.parts.items.find((i) => i.role === 'shell');
+    builtShellRoughness = shellItem ? shellItem.roughness : spec.parts.items[0]?.roughness ?? null;
   }
   if (!spec.parts) builtVisibleCount = wanted.length;
   if (hemi) hemi.intensity = spec.night ? 0.3 : 1.15;
@@ -848,6 +869,7 @@ function snapshotStage(): void {
     specView: builtSpecView,
     shellRoughness: builtShellRoughness,
     finishRoughness: builtShellRoughness,
+    connectorCount: builtConnectorMeshes.length,
     cameraTarget: controls ? controls.target.toArray().map((v) => Math.round(v)) : null,
     camPos: camera ? camera.position.toArray().map((v) => Math.round(v)) : null,
     camTarget: controls ? controls.target.toArray().map((v) => Math.round(v)) : null,
