@@ -2,7 +2,8 @@ import { signal, effect } from '@preact/signals';
 import { project, scheduleAutosave } from './project';
 import { loadFont } from '../text-layout/fonts';
 import { layoutText, type TextLayoutResult } from '../text-layout/layout';
-import { buildSignSolid, type BuiltMesh } from '../kernel/geometry-client';
+import { buildSignSolid } from '../kernel/geometry-client';
+import type { BuiltMesh } from '../kernel/build-solid';
 
 /**
  * Derived data (TECH-PLAN §3.1): layout and meshes are computed from the

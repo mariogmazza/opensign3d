@@ -1,7 +1,6 @@
 import ManifoldModule from 'manifold-3d';
 // The WASM binary is emitted by Vite as a separate asset; locateFile makes
 // the Emscripten glue find it in both the worker and the main thread.
-// @ts-expect-error -- Vite ?url import, typed via vite/client in most setups
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import type { Ring } from '../text-layout/layout';
 
@@ -22,11 +21,22 @@ export interface BuiltMesh {
 type ManifoldWasm = Awaited<ReturnType<typeof ManifoldModule>>;
 
 let wasmPromise: Promise<ManifoldWasm> | null = null;
+let wasmLocator: (() => string) | null = null;
+
+/**
+ * Override where the WASM binary is found. Used by Node test runs, where
+ * the bundler's ?url resolves to a served path rather than a file path.
+ * Must be called before the first initKernel().
+ */
+export function setWasmLocator(fn: (() => string) | null): void {
+  wasmLocator = fn;
+  wasmPromise = null;
+}
 
 export function initKernel(): Promise<ManifoldWasm> {
   if (!wasmPromise) {
     wasmPromise = ManifoldModule({
-      locateFile: () => wasmUrl as string,
+      locateFile: () => (wasmLocator ? wasmLocator() : (wasmUrl as string)),
     }).then((wasm) => {
       wasm.setup();
       return wasm;
@@ -57,12 +67,11 @@ export async function buildExtrusion(rings: Ring[], depthMm: number): Promise<Bu
   const section = new CrossSection(polygons, 'EvenOdd');
   const solid = section.extrude(depthMm);
   const mesh = solid.getMesh();
-  const volume = solid.volume;
   const result: BuiltMesh = {
     vertProperties: new Float32Array(mesh.vertProperties),
     triVerts: new Uint32Array(mesh.triVerts),
     numProp: mesh.numProp,
-    volumeMm3: typeof volume === 'number' ? volume : 0,
+    volumeMm3: solid.volume(),
   };
   solid.delete();
   section.delete();
