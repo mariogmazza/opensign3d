@@ -12,6 +12,7 @@ import { Viewport3D } from '../viewport/Viewport3D';
 import { step, goToStep, backToLanding, cutEditorOpen, facesLifted } from '../state/ui';
 import { StepSize } from './step-size';
 import { StepLight } from './step-light';
+import { StepPlace } from './step-place';
 import { StepLook } from './step-look';
 import { StepPrint } from './step-print';
 import { CutEditor } from './cut-editor';
@@ -191,48 +192,5 @@ function StepWords() {
   );
 }
 
-/* ---------------- Steps 2–6 — honest placeholders ---------------- */
 
-function Placeholder(props: {
-  question: string;
-  lede: string;
-  phase: string;
-  phaseTitle: string;
-  bullets: string[];
-  children?: preact.ComponentChildren;
-}) {
-  return (
-    <Card>
-      <h2 class="question">{props.question}</h2>
-      <p class="lede">{props.lede}</p>
-      <div class="phase-note">
-        <b>Coming in {props.phase}</b> — {props.phaseTitle}. This step is a placeholder in the
-        current build, not a fake control.
-      </div>
-      <ul class="coming-list">
-        {props.bullets.map((b) => (
-          <li key={b}>{b}</li>
-        ))}
-      </ul>
-      {props.children}
-    </Card>
-  );
-}
-
-function StepPlace() {
-  const p = project.value;
-  return (
-    <Placeholder
-      question="Where will it live?"
-      lede={`So far we know: ${p.environment}, ${p.material.toUpperCase()} letters, ${p.voltage}V light.`}
-      phase="Phases 5–7"
-      phaseTitle="power picture first, then the outdoor kit"
-      bullets={[
-        'The power picture: supply size, wire runs and plug points drawn on the back of your sign.',
-        'Outdoors is a mode, not a checkbox — it changes the material, adds drain holes and seals.',
-        'The outdoor choice only switches on after the weatherproof shapes exist (Phase 6), so the app never promises what it can’t print.',
-      ]}
-    />
-  );
-}
 

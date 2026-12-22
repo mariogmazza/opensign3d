@@ -3,7 +3,7 @@ import { isExportPermit, type ExportPermit } from '../checks/assess';
 import type { KitPart } from '../kernel/part-set';
 import type { BuiltMesh } from '../kernel/build-solid';
 import { bakeOrientation, meshTriangles, totalRotation } from '../printability/mesh-math';
-import { buildAssemblyData, assemblyMapSvg, buildCardsHtml, startHereText } from './assembly';
+import { buildAssemblyData, assemblyMapSvg, buildCardsHtml, startHereText, wiringDiagramSvg } from './assembly';
 import { ringsToSvgPath } from '../text-layout/layout';
 
 /**
@@ -189,6 +189,7 @@ export function buildKitZip(permit: ExportPermit): Uint8Array {
   files['faces.dxf'] = strToU8(buildDxf(permit));
   files['faces.svg'] = strToU8(buildFacesSvg(permit));
   files['assembly-map.svg'] = strToU8(assemblyMapSvg(permit));
+  if (data.wiring) files['wiring-diagram.svg'] = strToU8(wiringDiagramSvg(permit));
   files['assembly.json'] = strToU8(JSON.stringify(data, null, 2));
   files['build-cards.html'] = strToU8(buildCardsHtml(permit, data));
   files['START-HERE.txt'] = strToU8(startHereText(permit, data));

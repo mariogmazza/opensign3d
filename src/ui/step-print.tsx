@@ -137,10 +137,43 @@ export function StepPrint() {
           </div>
         </div>
         <p class="lede" style={{ marginTop: 14 }}>
-          Outdoors kit (drain holes, cable glands, face gasket) arrives with the weatherproofing
-          phase — until then this stays an indoor sign, and the app won't pretend otherwise.
+          {p.environment === 'indoor'
+            ? 'This is an indoor sign — no weather kit in the box. Switch the sign to a sheltered or open-weather home at Step 4 and the drains, gland and gasket are built into the shapes.'
+            : `This sign carries its weather kit in the shapes: ${permit ? permit.kernel.weather.reduce((s, o) => s + o.drainsApplied, 0) : '…'} weep holes, the cable gland boss, and the face gasket cords are all in the part list above.`}
         </p>
       </Card>
+
+      {permit && permit.power.lit && (
+        <Card>
+          <h2 class="question" style={{ fontSize: 22 }}>
+            The buy list
+          </h2>
+          <p class="lede">
+            What the kit can't print — the same list that's in START-HERE.txt, from the wiring
+            plan the checks approved.
+          </p>
+          <ul class="num-list">
+            {permit.power.partsList.map((i) => (
+              <li key={i.label}>
+                <b>{i.label}</b> — {i.qty}
+                {i.note ? ` · ${i.note}` : ''}
+              </li>
+            ))}
+            {p.environment !== 'indoor' && permit.weather.glandGlyphIndex != null && (
+              <li>
+                <b>Cable gland M12×1.5 / PG7</b> — 1 · for the printed boss on letter{' '}
+                {permit.layout.glyphs[permit.weather.glandGlyphIndex]?.char ?? ''}
+              </li>
+            )}
+            {p.environment !== 'indoor' && (
+              <li>
+                <b>Neutral-cure silicone / MS-polymer sealant</b> — 1 tube · for the inside seam
+                beads (never acetoxy near electronics)
+              </li>
+            )}
+          </ul>
+        </Card>
+      )}
     </>
   );
 }

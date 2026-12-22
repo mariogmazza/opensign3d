@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { project, updateProject, clampDepth, clampLetterHeight } from '../state/project';
-import { currentLayout, currentLed, building } from '../state/derived';
+import { currentLayout, currentLed, currentWeather, building } from '../state/derived';
 import { assessStep3, type LedVerdict } from '../checks/step3';
 import {
   LED_PRODUCTS,
@@ -478,7 +478,7 @@ export function StepLight() {
               product={product}
               depthMm={p.depthMm}
               baseMm={mat.adhesion.baseMinMm}
-              wallMm={mat.adhesion.defaultWallMm}
+              wallMm={currentWeather.value?.wallMm ?? mat.adhesion.defaultWallMm}
               night={night}
               ratio={led?.diffusion.ratio ?? 0}
               verdict={led?.diffusion.verdict ?? 'even'}
