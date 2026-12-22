@@ -1,7 +1,9 @@
+import { useState } from 'preact/hooks';
 import { project, updateProject } from '../state/project';
-import { currentAssessment, currentParts, building } from '../state/derived';
-import { facesLifted, goToStep } from '../state/ui';
+import { currentAssessment, currentDisplay, currentParts, building } from '../state/derived';
 import { Card } from './components';
+import { SceneLazy } from './scene-lazy';
+import type { SceneSpec } from '../viewport/Scene3D';
 import { FixButtons } from './fix-buttons';
 import type { PartPrintReport } from '../printability/printability';
 
@@ -27,6 +29,17 @@ export function StepLook() {
   const pieceNumbers = [...new Set((parts ?? []).map((pt) => pt.pieceNumber).filter((n) => n !== null))].sort(
     (a, b) => (a as number) - (b as number),
   );
+  const [lookLifted, setLookLifted] = useState(false);
+  const lookSpec: SceneSpec | null =
+    currentDisplay.value && !building.value
+      ? {
+          key: `look-${lookLifted}-${p.colors.face}-${p.colors.shell}-${p.colors.base}`,
+          glyphs: 'all',
+          view: 'front',
+          faceLifted: lookLifted,
+          faceOpacity: lookLifted ? 0.5 : 1,
+        }
+      : null;
 
   const pieceLine = (pieceNumber: number) => {
     const pieceParts = (parts ?? []).filter((pt) => pt.pieceNumber === pieceNumber);
@@ -52,7 +65,7 @@ export function StepLook() {
     <>
       <Card>
         <h2 class="question">Pick the colours</h2>
-        <p class="lede">Live — the 3D sign in Step 1 wears these.</p>
+        <p class="lede">Live — this is your sign in 3D, wearing these colours.</p>
         <p class="try-label" style={{ marginTop: 0 }}>Front face</p>
         <div class="swatch-row">
           {FACE_SWATCHES.map((c) => (
@@ -81,17 +94,21 @@ export function StepLook() {
             />
           ))}
         </div>
+        <div style={{ marginTop: 16 }}>
+          <SceneLazy
+            spec={lookSpec}
+            label="Your sign in 3D in the colours you picked"
+            legend={lookLifted ? ['Faces lifted — see the hollow letters'] : ['Your sign, faces on']}
+          />
+        </div>
         <div class="chip-row" style={{ marginTop: 14 }}>
           <button
             type="button"
             class="chip"
-            aria-pressed={facesLifted.value}
-            onClick={() => {
-              facesLifted.value = true;
-              goToStep(1);
-            }}
+            aria-pressed={lookLifted}
+            onClick={() => setLookLifted(!lookLifted)}
           >
-            Lift the faces in 3D — see the hollow letters
+            {lookLifted ? 'Put the faces back' : 'Lift the faces — see inside'}
           </button>
         </div>
       </Card>
@@ -101,19 +118,19 @@ export function StepLook() {
           The guided inspection
         </h2>
         <p class="lede">
-          The drafter measured every piece in its print pose: flat bed contact, nothing leaning
+          We measured every piece in its print pose: flat bed contact, nothing leaning
           into the air, walls a whole number of printer lines. Pieces print in this order —
           piece 1 is always the fit test.
         </p>
         {building.value || !parts ? (
-          <p class="lede">Drafter is building your pieces…</p>
+          <p class="lede">Building your pieces…</p>
         ) : (
           <ul class="num-list piece-list">{pieceNumbers.map((n) => pieceLine(n as number))}</ul>
         )}
         <div style={{ marginTop: 12 }}>
           {verdicts.length === 0 && !building.value && (
             <div class="check-row ready">
-              <p>✓ Drafter's check passed — every piece sits flat and prints clean.</p>
+              <p>✓ Check passed — every piece sits flat and prints clean.</p>
             </div>
           )}
           {verdicts.map((v) => (

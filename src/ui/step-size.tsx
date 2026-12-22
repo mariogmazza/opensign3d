@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { project, updateProject, clampLetterHeight } from '../state/project';
-import { currentLayout, currentPlan, building } from '../state/derived';
+import { currentLayout, currentPlan, currentDisplay, building } from '../state/derived';
 import { PRINTERS, resolvePrinter, usableBed } from '../data/printers';
 import { MATERIALS, MATERIAL_IDS, material } from '../data/materials';
 import { planSplits } from '../splitting/planner';
@@ -8,6 +8,9 @@ import { assessStep2 } from '../checks/step2';
 import { CONNECTORS } from '../splitting/planner';
 import { Card, BigButton, StepperSheet } from './components';
 import { BedPlate } from './bedplate';
+import { SceneLazy } from './scene-lazy';
+import type { SceneSpec } from '../viewport/Scene3D';
+import { cutPlanes } from '../viewport/scene-data';
 import { cutEditorOpen } from '../state/ui';
 
 const SIZE_CARDS = [
@@ -24,7 +27,22 @@ export function StepSize() {
   const printer = resolvePrinter(p);
   const mat = material(p.material);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [bedPlanOpen, setBedPlanOpen] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 760,
+  );
   const verdicts = assessStep2(p, plan);
+
+  /* Wave 7: the split, in 3D — amber sheets are the real cut planes. */
+  const splitSpec: SceneSpec | null =
+    plan && layout && currentDisplay.value && !building.value
+      ? {
+          key: `split-${plan.planKey ?? ''}-${plan.cuts.map((c) => `${c.glyphIndex}${c.axis}${Math.round(c.atMm)}`).join(',')}-${p.depthMm}-${p.colors.face}-${p.colors.shell}`,
+          glyphs: 'all',
+          view: 'front',
+          cuts: cutPlanes(plan, layout.glyphs),
+          depthMm: p.depthMm,
+        }
+      : null;
 
   // Pieces-per-printer badges: the same planner, run per preset, so the
   // card you tap never promises a fit the planner wouldn't give you.
@@ -150,13 +168,37 @@ export function StepSize() {
 
       <Card>
         <h2 class="question" style={{ fontSize: 22 }}>
-          Your sign on the bed
+          See how it splits
         </h2>
         <p class="lede">
           {plan?.oversize
             ? `Your sign is bigger than the ${printer.name} bed — no problem. It prints in ${plan.pieces.length} pieces and joins like this.`
             : `Everything fits the ${printer.name} bed whole — no cuts needed.`}
         </p>
+        <SceneLazy
+          spec={splitSpec}
+          label="Your sign in 3D with the cut planes where it splits"
+          legend={
+            plan
+              ? [
+                  `${plan.pieces.length} piece${plan.pieces.length === 1 ? '' : 's'}`,
+                  ...(plan.cuts.length > 0
+                    ? [`Amber sheets = the ${plan.cuts.length} cut${plan.cuts.length === 1 ? '' : 's'}`]
+                    : ['No cuts — it fits whole']),
+                  'Piece 1 is your fit-test piece',
+                ]
+              : []
+          }
+        />
+        <button
+          type="button"
+          class="bed-toggle"
+          aria-expanded={bedPlanOpen}
+          onClick={() => setBedPlanOpen(!bedPlanOpen)}
+        >
+          {bedPlanOpen ? '▴ Hide the flat bed plan' : '▾ See the flat bed plan'}
+        </button>
+        {bedPlanOpen && (
         <div
           onClick={(e) => {
             if ((e.target as Element).closest('.plate')) setSheetOpen(true);
@@ -168,7 +210,7 @@ export function StepSize() {
             printer={printer}
             note={
               building.value ? (
-                <>Drafter is redrawing…</>
+                <>Building…</>
               ) : (
                 verdicts.map((v) => (
                   <span key={v.message} class={`verdict ${v.level}`}>
@@ -180,6 +222,7 @@ export function StepSize() {
             }
           />
         </div>
+        )}
         {plan && plan.cuts.length > 0 && (
           <>
             <p class="try-label">The joins, already chosen for you</p>
