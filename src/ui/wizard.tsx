@@ -9,6 +9,7 @@ import { currentLayout, building, buildError } from '../state/derived';
 import { FONTS, fontDef } from '../text-layout/fonts';
 import { Card, StepBar, DimensionPlate, StepperSheet, STEP_NAMES } from './components';
 import { step, goToStep, backToLanding, cutEditorOpen, facesLifted } from '../state/ui';
+import { stageFocus } from '../state/preview';
 import { StepSize } from './step-size';
 import { StepLight } from './step-light';
 import { StepPlace } from './step-place';
@@ -47,6 +48,10 @@ function Viewport3DLazy() {
 
 export function Wizard() {
   const s = step.value;
+  // Wave 8 §0.2: stage focus never leaks across steps.
+  useEffect(() => {
+    stageFocus.value = { kind: 'none' };
+  }, [s]);
   return (
     <>
       <div class="chip-row" role="navigation" aria-label="Steps" style={{ marginBottom: 16 }}>

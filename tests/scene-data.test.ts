@@ -171,3 +171,143 @@ describe('stripSample (real scale)', () => {
     expect(sn.cutXs).toHaveLength(0);
   });
 });
+
+/* ================= Wave 8A helpers ================= */
+import {
+  connectorPartIds,
+  finishFor,
+  focusParts,
+  nightGlow,
+  spotStrengthForVerdict,
+  timelineVisibility,
+} from '../src/viewport/scene-data';
+import type { KitPart } from '../src/kernel/part-set';
+
+function kitPart(over: Partial<KitPart>): KitPart {
+  return {
+    id: 'x',
+    glyphIndex: 0,
+    char: 'B',
+    pieceNumber: 1,
+    role: 'base',
+    name: 'part',
+    file: 'parts/x.stl',
+    mesh: { vertProperties: new Float32Array(0), triVerts: new Uint32Array(0), numProp: 3, volumeMm3: 0 },
+    volumeMm3: 0,
+    grams: 1,
+    sizeMm: [10, 10, 10],
+    preRotZ: 0,
+    printOrder: 1,
+    glyphMin: [0, 0],
+    ...over,
+  } as KitPart;
+}
+
+const kit: KitPart[] = [
+  kitPart({ id: '01-b-base', pieceNumber: 1, role: 'base', printOrder: 1 }),
+  kitPart({ id: '01-b-shell', pieceNumber: 1, role: 'shell', printOrder: 2 }),
+  kitPart({ id: '02-a-base', pieceNumber: 2, role: 'base', printOrder: 3 }),
+  kitPart({ id: 'c1-bridge', pieceNumber: null, role: 'connector', printOrder: 4 }),
+  kitPart({ id: '01-b-face', pieceNumber: 1, role: 'face', printOrder: 5 }),
+];
+
+describe('timelineVisibility (§6.1)', () => {
+  it('t=0 → nothing, t=1 → all printOrders', () => {
+    expect(timelineVisibility(kit, 0).size).toBe(0);
+    expect([...timelineVisibility(kit, 1)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+  });
+  it('t=k/N → exactly printOrders 1..k', () => {
+    for (let k = 0; k <= kit.length; k++) {
+      const vis = timelineVisibility(kit, k / kit.length);
+      expect([...vis].sort((a, b) => a - b)).toEqual(
+        Array.from({ length: k }, (_, i) => i + 1),
+      );
+    }
+  });
+  it('clamps out-of-range t', () => {
+    expect(timelineVisibility(kit, -0.5).size).toBe(0);
+    expect(timelineVisibility(kit, 2).size).toBe(kit.length);
+  });
+});
+
+describe('focusParts (§5.2)', () => {
+  it('returns exactly the ids with that pieceNumber', () => {
+    expect(focusParts(kit, 1).sort()).toEqual(['01-b-base', '01-b-face', '01-b-shell']);
+    expect(focusParts(kit, 2)).toEqual(['02-a-base']);
+    expect(focusParts(kit, 99)).toEqual([]);
+  });
+  it('connectors focus returns only role connector', () => {
+    expect(connectorPartIds(kit)).toEqual(['c1-bridge']);
+  });
+});
+
+describe('finishFor (§2.3 table, hard-coded for 8A)', () => {
+  it('matches the spec table', () => {
+    expect(finishFor('pla')).toMatchObject({ label: 'Satin', roughness: 0.55 });
+    expect(finishFor('petg')).toMatchObject({ label: 'Glossy', roughness: 0.3 });
+    expect(finishFor('asa')).toMatchObject({ label: 'Matte', roughness: 0.72 });
+  });
+  it('lightBoost = 1 + (0.55 − roughness) × 0.6', () => {
+    expect(finishFor('pla').lightBoost).toBeCloseTo(1);
+    expect(finishFor('petg').lightBoost).toBeCloseTo(1.15);
+    expect(finishFor('asa').lightBoost).toBeCloseTo(0.898);
+  });
+});
+
+describe('nightGlow (§5.1) — all six modes', () => {
+  const colors = { face: '#FFF6E0', shell: '#2E7CF6' };
+  const diffusion = { verdict: 'scallop' as const, pMm: 8.33 };
+  it('front: face 0.85, shell 0', () => {
+    const g = nightGlow('front', colors, diffusion);
+    expect(g.enabled).toBe(true);
+    expect(g.faceEmissive).toBe(0.85);
+    expect(g.shellEmissive).toBe(0);
+    expect(g.faceColor).toBe('#FFF6E0');
+    expect(g.haloLight).toBe(false);
+  });
+  it('front-sides: face 0.85, shell 0.25', () => {
+    const g = nightGlow('front-sides', colors, diffusion);
+    expect(g.faceEmissive).toBe(0.85);
+    expect(g.shellEmissive).toBe(0.25);
+    expect(g.shellColor).toBe('#2E7CF6');
+  });
+  it('sides: shell 0.7, face 0', () => {
+    const g = nightGlow('sides', colors, diffusion);
+    expect(g.shellEmissive).toBe(0.7);
+    expect(g.faceEmissive).toBe(0);
+  });
+  it('halo: ~0.03 both + halo light', () => {
+    const g = nightGlow('halo', colors, diffusion);
+    expect(g.faceEmissive).toBe(0.03);
+    expect(g.shellEmissive).toBe(0.03);
+    expect(g.haloLight).toBe(true);
+  });
+  it('neon: face 0.5 × coral approximation', () => {
+    const g = nightGlow('neon', colors, diffusion);
+    expect(g.faceEmissive).toBe(0.5);
+    expect(g.faceColor).toBe('#FF6B57');
+  });
+  it('none: disabled, no spots', () => {
+    const g = nightGlow('none', colors, diffusion);
+    expect(g.enabled).toBe(false);
+    expect(g.faceEmissive).toBe(0);
+    expect(g.shellEmissive).toBe(0);
+    expect(g.spotStrength).toBe(0);
+  });
+  it('carries the real pitch through', () => {
+    expect(nightGlow('front', colors, diffusion).spotPitchMm).toBe(8.33);
+  });
+});
+
+describe('verdict → spot strength table (§1.2/§5.1)', () => {
+  it('even 0, scallop 0.35, dots 0.85', () => {
+    expect(spotStrengthForVerdict('even')).toBe(0);
+    expect(spotStrengthForVerdict('scallop')).toBe(0.35);
+    expect(spotStrengthForVerdict('dots')).toBe(0.85);
+  });
+  it('nightGlow exposes the same table', () => {
+    const colors = { face: '#FFF6E0', shell: '#2E7CF6' };
+    expect(nightGlow('front', colors, { verdict: 'even', pMm: 10 }).spotStrength).toBe(0);
+    expect(nightGlow('front', colors, { verdict: 'dots', pMm: 10 }).spotStrength).toBe(0.85);
+  });
+});

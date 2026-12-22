@@ -12,7 +12,14 @@
  *   glyph.minX..minX+widthMm).
  * - plan cuts atMm: SIGN space along the cut axis (planner/bedplate).
  */
-import { FACE_T_MM } from '../kernel/part-set';
+import { FACE_T_MM, type KitPart, type PartRole } from '../kernel/part-set';
+import type { BuiltMesh } from '../kernel/build-solid';
+import type { MaterialId } from '../data/materials';
+import type { DiffusionVerdict } from '../led/layout';
+
+/** Same union as project.lightingMode (kept local so this module does
+ *  not import the state layer). */
+export type GlowMode = 'front' | 'front-sides' | 'sides' | 'halo' | 'neon' | 'none';
 import type { LedProduct } from '../led/products';
 import type { GlyphLedLayout } from '../led/layout';
 import type { PowerPlan } from '../led/power';
@@ -250,4 +257,337 @@ export function stripSample(product: LedProduct, lengthMm = 120): StripSample {
     emitterXs,
     cutXs,
   };
+}
+
+/* ================= Wave 8A: finishes, parts stage, night glow ================= */
+
+/** §2.3 finish table (hard-coded here for 8A; the Material.finish data
+ *  field lands in 8B). Roughness is an illustrative render parameter;
+ *  lightBoost scales the stage key light so glossy actually glints:
+ *  1 + (0.55 − roughness) × 0.6 (§5.1). */
+export interface Finish {
+  label: string;
+  roughness: number;
+  lightBoost: number;
+}
+
+const FINISH_TABLE: Record<MaterialId, { label: string; roughness: number }> = {
+  pla: { label: 'Satin', roughness: 0.55 },
+  petg: { label: 'Glossy', roughness: 0.3 },
+  asa: { label: 'Matte', roughness: 0.72 },
+};
+
+export function finishFor(materialId: string): Finish {
+  const f = FINISH_TABLE[materialId as MaterialId] ?? FINISH_TABLE.petg;
+  return { label: f.label, roughness: f.roughness, lightBoost: 1 + (0.55 - f.roughness) * 0.6 };
+}
+
+/** §1.2/§5.1 verdict → hot-spot strength table (one table, both steps). */
+export function spotStrengthForVerdict(verdict: DiffusionVerdict): number {
+  return verdict === 'even' ? 0 : verdict === 'scallop' ? 0.35 : 0.85;
+}
+
+export interface NightGlowPlan {
+  /** False only for lightingMode 'none' — the night toggle disables. */
+  enabled: boolean;
+  /** Emissive intensity multiplier for face parts (colour = face colour). */
+  faceEmissive: number;
+  /** Emissive colour for faces (neon approximates the tube colour). */
+  faceColor: string;
+  shellEmissive: number;
+  shellColor: string;
+  /** Halo mode: warm point light + wall plane behind the sign. */
+  haloLight: boolean;
+  /** Hot-spot layer strength from the diffusion verdict (0 = uniform). */
+  spotStrength: number;
+  /** Real LED pitch the spot layer is drawn at, mm. */
+  spotPitchMm: number;
+}
+
+/** §5.1 night glow plan — pure mapping from lighting mode + colours +
+ *  the LED engine's real diffusion prediction. */
+export function nightGlow(
+  mode: GlowMode,
+  colors: { face: string; shell: string },
+  diffusion: { verdict: DiffusionVerdict; pMm: number },
+): NightGlowPlan {
+  const base: NightGlowPlan = {
+    enabled: true,
+    faceEmissive: 0,
+    faceColor: colors.face,
+    shellEmissive: 0,
+    shellColor: colors.shell,
+    haloLight: false,
+    spotStrength: spotStrengthForVerdict(diffusion.verdict),
+    spotPitchMm: diffusion.pMm,
+  };
+  switch (mode) {
+    case 'front':
+      return { ...base, faceEmissive: 0.85 };
+    case 'front-sides':
+      return { ...base, faceEmissive: 0.85, shellEmissive: 0.25 };
+    case 'sides':
+      return { ...base, shellEmissive: 0.7 };
+    case 'halo':
+      return { ...base, faceEmissive: 0.03, shellEmissive: 0.03, haloLight: true };
+    case 'neon':
+      return { ...base, faceEmissive: 0.5, faceColor: '#FF6B57' };
+    case 'none':
+      return { ...base, enabled: false, spotStrength: 0 };
+  }
+}
+
+/** §6.1: which printOrders are visible at timeline position t (0..1).
+ *  t=0 → ∅; t=1 → all; t=k/N → exactly printOrders 1..k. */
+export function timelineVisibility(parts: KitPart[], t: number): Set<number> {
+  const n = parts.length;
+  const clamped = Math.min(1, Math.max(0, t));
+  const k = Math.floor(clamped * n + 1e-9);
+  const out = new Set<number>();
+  for (const p of parts) if (p.printOrder <= k) out.add(p.printOrder);
+  return out;
+}
+
+/** §5.2: exactly the part ids belonging to one planner piece. */
+export function focusParts(parts: KitPart[], pieceNumber: number): string[] {
+  return parts.filter((p) => p.pieceNumber === pieceNumber).map((p) => p.id);
+}
+
+/** §5.2 joints row: only the connector parts. */
+export function connectorPartIds(parts: KitPart[]): string[] {
+  return parts.filter((p) => p.role === 'connector').map((p) => p.id);
+}
+
+/** Per-role stage colours (§2 of the 8A brief): project colours by
+ *  role; gasket is TPU amber, connectors the coral accent. */
+export function partColorFor(role: PartRole, colors: { face: string; shell: string; base: string }): string {
+  switch (role) {
+    case 'face':
+      return colors.face;
+    case 'shell':
+      return colors.shell;
+    case 'base':
+      return colors.base;
+    case 'gasket':
+      return '#FFB020';
+    case 'connector':
+      return '#FF6B57';
+  }
+}
+
+/** Glyph-local bounds of a kernel mesh (min corner + size), mm. */
+export function meshBoundsMm(mesh: BuiltMesh): { min: [number, number, number]; size: [number, number, number] } {
+  const stride = mesh.numProp;
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  const n = mesh.vertProperties.length / stride;
+  for (let i = 0; i < n; i++) {
+    for (let a = 0; a < 3; a++) {
+      const v = mesh.vertProperties[i * stride + a]!;
+      if (v < min[a]!) min[a] = v;
+      if (v > max[a]!) max[a] = v;
+    }
+  }
+  if (!Number.isFinite(min[0])) return { min: [0, 0, 0], size: [0, 0, 0] };
+  return { min, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] };
+}
+
+/* ---- Parts stage spec (plain data; Scene3D turns it into meshes) ---- */
+
+export interface PartRenderItem {
+  id: string;
+  role: PartRole;
+  mesh: BuiltMesh;
+  glyphMin: [number, number];
+  color: string;
+  /** Material roughness (finish table; face gets +0.05 in the builder). */
+  roughness: number;
+  /** Emissive colour used when the state's emissiveIntensity > 0. */
+  emissiveColor: string;
+}
+
+export interface PartRenderState {
+  opacity: number;
+  visible: boolean;
+  emissiveIntensity: number;
+  /** Extra +Z offset: build-timeline drop-in (18 → 0 while animating). */
+  dropZ: number;
+  /** Extra +Z offset: the Step 5 faces-lift inspection pose. */
+  liftZ: number;
+}
+
+export interface PartsSceneData {
+  /** Identity of the part set + colours + finish + night texture.
+   *  Changes → geometry rebuild. Focus/timeline/night-emissive changes
+   *  keep the same buildKey and are applied as material writes only. */
+  buildKey: string;
+  items: PartRenderItem[];
+  states: Record<string, PartRenderState>;
+  /** Camera framing override (piece focus): sign-space centre + radius. */
+  frameBox: { cx: number; cy: number; radius: number } | null;
+  /** Night hot-spot canvas (sign-space UVs), or null in day mode. */
+  glowCanvas: HTMLCanvasElement | null;
+  haloLight: boolean;
+}
+
+export interface PartsSceneOptions {
+  colors: { face: string; shell: string; base: string };
+  finish: Finish;
+  /** Focus intent (§0.2) — dims everything not focused to 0.15. */
+  focus:
+    | { kind: 'none' }
+    | { kind: 'piece'; pieceNumber: number }
+    | { kind: 'connectors' }
+    | { kind: 'parts'; partIds: string[] };
+  /** Timeline: visible printOrders (§6.1); null = everything visible. */
+  visibleOrders?: Set<number> | null;
+  /** Newest visible printOrder — the one that drops in (§6.1). */
+  newestOrder?: number | null;
+  /** Drop-in progress 0..1 for the newest part (1 = settled). */
+  dropT?: number;
+  /** Problem parts (§5.2): coral emissive tint even when unfocused. */
+  problemIds?: Set<string>;
+  /** Night plan (§5.1) when stageNight is on, else null. */
+  night?: NightGlowPlan | null;
+  glowCanvas?: HTMLCanvasElement | null;
+  /** Step 5 faces-lift: faces float +34mm and go translucent. */
+  faceLifted?: boolean;
+}
+
+/**
+ * Build the plain-data parts scene for Steps 5–6: parts in ASSEMBLED
+ * positions (world = glyphMin offset; preRotZ is the bed pose and is
+ * never applied here). Pure — the same inputs always give the same
+ * spec, and focus/timeline changes only touch `states`.
+ */
+export function buildPartsScene(parts: KitPart[], opts: PartsSceneOptions): PartsSceneData {
+  const focusedIds: Set<string> | null =
+    opts.focus.kind === 'piece'
+      ? new Set(focusParts(parts, opts.focus.pieceNumber))
+      : opts.focus.kind === 'connectors'
+        ? new Set(connectorPartIds(parts))
+        : opts.focus.kind === 'parts'
+          ? new Set(opts.focus.partIds)
+          : null;
+  const night = opts.night ?? null;
+  const items: PartRenderItem[] = [];
+  const states: Record<string, PartRenderState> = {};
+  for (const part of parts) {
+    const color = partColorFor(part.role, opts.colors);
+    const problem = opts.problemIds?.has(part.id) ?? false;
+    items.push({
+      id: part.id,
+      role: part.role,
+      mesh: part.mesh,
+      glyphMin: part.glyphMin,
+      color,
+      roughness: opts.finish.roughness + (part.role === 'face' ? 0.05 : 0),
+      emissiveColor: problem && !night ? '#FF6B57' : color,
+    });
+    let opacity = focusedIds && !focusedIds.has(part.id) ? 0.15 : 1;
+    let emissiveIntensity = problem ? 0.45 : 0;
+    if (night && night.enabled) {
+      if (part.role === 'face') {
+        emissiveIntensity = Math.max(emissiveIntensity, night.faceEmissive);
+      } else if (part.role === 'shell') {
+        emissiveIntensity = Math.max(emissiveIntensity, night.shellEmissive);
+      }
+    }
+    const lifted = !!opts.faceLifted && part.role === 'face';
+    if (lifted && !focusedIds) opacity = Math.min(opacity, 0.5);
+    const isNewest =
+      opts.visibleOrders != null && opts.newestOrder != null && part.printOrder === opts.newestOrder;
+    const dropT = opts.dropT ?? 1;
+    states[part.id] = {
+      opacity: isNewest ? Math.min(opacity, dropT) : opacity,
+      visible: opts.visibleOrders ? opts.visibleOrders.has(part.printOrder) : true,
+      emissiveIntensity,
+      dropZ: isNewest ? 18 * (1 - dropT) : 0,
+      liftZ: lifted ? 34 : 0,
+    };
+  }
+  // Neon night plan recolours the face emissive (tube approximation).
+  if (night && night.enabled && night.faceColor !== opts.colors.face) {
+    for (const item of items) if (item.role === 'face') item.emissiveColor = night.faceColor;
+  }
+  let frameBox: PartsSceneData['frameBox'] = null;
+  if (focusedIds && focusedIds.size > 0) {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const part of parts) {
+      if (!focusedIds.has(part.id)) continue;
+      const b = meshBoundsMm(part.mesh);
+      x0 = Math.min(x0, part.glyphMin[0] + b.min[0]);
+      y0 = Math.min(y0, part.glyphMin[1] + b.min[1]);
+      x1 = Math.max(x1, part.glyphMin[0] + b.min[0] + b.size[0]);
+      y1 = Math.max(y1, part.glyphMin[1] + b.min[1] + b.size[1]);
+    }
+    if (Number.isFinite(x0)) {
+      frameBox = {
+        cx: (x0 + x1) / 2,
+        cy: (y0 + y1) / 2,
+        radius: Math.max(x1 - x0, y1 - y0) / 2,
+      };
+    }
+  }
+  const buildKey = [
+    parts.map((p) => p.id).join(','),
+    opts.colors.face,
+    opts.colors.shell,
+    opts.colors.base,
+    opts.finish.roughness,
+    night && night.enabled ? `night-${night.faceColor}` : 'day',
+    opts.glowCanvas ? 'glow' : '',
+    night?.haloLight ? 'halo' : '',
+  ].join('|');
+  return {
+    buildKey,
+    items,
+    states,
+    frameBox,
+    glowCanvas: opts.glowCanvas ?? null,
+    haloLight: !!night?.haloLight,
+  };
+}
+
+/**
+ * §5.1 hot-spot layer: a ≤512×512 canvas in SIGN space (Scene3D maps
+ * it onto face parts with sign-space UVs). Base fill is mid-grey so
+ * the face's emissive colour glows evenly; radial spots at the real
+ * LED pitch brighten toward white with the verdict's strength.
+ * Regenerate only when currentLed changes (caller memoises).
+ */
+export function makeGlowCanvas(
+  widthMm: number,
+  heightMm: number,
+  pitchMm: number,
+  strength: number,
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined' || widthMm <= 0 || heightMm <= 0) return null;
+  const scale = Math.min(512 / widthMm, 512 / heightMm);
+  const w = Math.max(2, Math.round(widthMm * scale));
+  const h = Math.max(2, Math.round(heightMm * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#B4B4B4';
+  ctx.fillRect(0, 0, w, h);
+  if (strength > 0 && pitchMm > 0) {
+    const pitchPx = pitchMm * scale;
+    const r = pitchPx * 0.62;
+    for (let y = pitchPx / 2; y < h + r; y += pitchPx) {
+      for (let x = pitchPx / 2; x < w + r; x += pitchPx) {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(255,255,255,${strength})`);
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+    }
+  }
+  return canvas;
 }

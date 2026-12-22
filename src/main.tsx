@@ -1,12 +1,25 @@
 import { render } from 'preact';
 import { App } from './app';
 import { loadSavedProject, project, updateProject } from './state/project';
-import { startDerived } from './state/derived';
+import { building, startDerived } from './state/derived';
+import { assemblyT, stageFocus, stageNight, stageView } from './state/preview';
 import './ui/app.css';
 
 // Test/screenshot hook: lets the Playwright pass set up exact states
 // (e.g. an oversize word on a small printer) without 40 stepper taps.
-(window as unknown as { __os3d: unknown }).__os3d = { project, updateProject };
+(window as unknown as { __os3d: unknown }).__os3d = {
+  project,
+  updateProject,
+  // Wave 8: read-only stage state for the focus-contract check
+  // (building must never flip while a focus tap is applied).
+  stage: () => ({
+    building: building.value,
+    focus: stageFocus.value,
+    view: stageView.value,
+    night: stageNight.value,
+    assemblyT: assemblyT.value,
+  }),
+};
 
 async function boot(): Promise<void> {
   // Restore the autosaved design (nothing is ever lost by going back),

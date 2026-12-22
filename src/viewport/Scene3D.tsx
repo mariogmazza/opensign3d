@@ -3,8 +3,17 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { currentDisplay } from '../state/derived';
 import { project } from '../state/project';
+import { stageFocus, stageView } from '../state/preview';
 import { meshObject } from './Viewport3D';
-import type { LedScene, Vec3, WeatherScene, WiringScene, CutPlaneItem, StripSample } from './scene-data';
+import type {
+  LedScene,
+  Vec3,
+  WeatherScene,
+  WiringScene,
+  CutPlaneItem,
+  StripSample,
+  PartsSceneData,
+} from './scene-data';
 
 /**
  * Scene3D — the friendly 3D stage (Wave 7). ONE WebGL canvas exists for
@@ -30,7 +39,29 @@ import type { LedScene, Vec3, WeatherScene, WiringScene, CutPlaneItem, StripSamp
 export interface SceneSpec {
   key: string;
   glyphs: number[] | 'all';
-  view: 'front' | 'back' | 'lowback' | 'closeup';
+  /** Camera preset. Wave 7 values keep their framing; Wave 8 stage
+   *  views (§0.2) move the camera only: front = −Y, side = +X,
+   *  back = +Y, top = above looking down −Z, bed = top framed on the
+   *  sign-as-bed-load, wall = three-quarter pulled back. */
+  view:
+    | 'front'
+    | 'back'
+    | 'lowback'
+    | 'closeup'
+    | 'three-quarter'
+    | 'side'
+    | 'top'
+    | 'bed'
+    | 'wall';
+  /** Wave 8A parts stage (Steps 5–6): individual KitParts in assembled
+   *  positions. When present, glyphs are ignored. Focus / timeline /
+   *  night-emissive changes share one buildKey and are applied as
+   *  material + visibility writes ONLY (§0.2 focus contract). */
+  parts?: PartsSceneData | null;
+  /** Key-light intensity scale from the material finish (§5.1). */
+  keyLightScale?: number;
+  /** Parts-stage camera framing override (piece focus bbox). */
+  frameBox?: { cx: number; cy: number; radius: number } | null;
   /** Flip the sign over (rotate 180° around the height axis) so the
    *  BACK faces the camera — letters read mirrored, as a real back
    *  view should. For the wiring + weather stages. */
@@ -64,13 +95,26 @@ interface Registration {
 
 const registrations = new Map<number, Registration>();
 let nextId = 1;
+
+function stageOnScreen(): boolean {
+  for (const reg of registrations.values()) if (reg.ratio > 0) return true;
+  return false;
+}
 let renderer: THREE.WebGLRenderer | null = null;
 let scene: THREE.Scene | null = null;
 let camera: THREE.PerspectiveCamera | null = null;
 let controls: OrbitControls | null = null;
 let hemi: THREE.HemisphereLight | null = null;
+let sunLight: THREE.DirectionalLight | null = null;
 let builtFor: { id: number; key: string } | null = null;
 let builtGroup: THREE.Group | null = null;
+/* Parts-stage in-place state (§0.2): when the incoming spec's parts
+ * buildKey matches what is on stage, focus/timeline/night changes are
+ * material + visibility writes on these meshes — no geometry rebuild. */
+let builtPartsKey: string | null = null;
+let builtPartMeshes = new Map<string, THREE.Mesh>();
+let builtVisibleCount = 0;
+let lastFrameKey = '';
 let raf = 0;
 let resizeObs: ResizeObserver | null = null;
 
@@ -90,6 +134,7 @@ function ensureStage(): boolean {
   const sun = new THREE.DirectionalLight(0xfff2d8, 2.0);
   sun.position.set(220, -260, 420);
   scene.add(sun);
+  sunLight = sun;
   const rim = new THREE.DirectionalLight(0x9cc2ff, 0.7);
   rim.position.set(-260, 200, 160);
   scene.add(rim);
@@ -102,6 +147,9 @@ function ensureStage(): boolean {
   controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   const loop = () => {
     raf = requestAnimationFrame(loop);
+    // §0.5.7: pause rendering while the stage is offscreen or the tab
+    // is hidden (the IntersectionObserver ratios drive `stageOnScreen`).
+    if (document.hidden || !stageOnScreen()) return;
     if (controls && renderer && scene && camera && builtGroup) {
       controls.update();
       renderer.render(scene, camera);
@@ -116,9 +164,15 @@ function disposeGroup(group: THREE.Group): void {
     if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
       obj.geometry.dispose();
       const m = obj.material as THREE.Material | THREE.Material[];
-      (Array.isArray(m) ? m : [m]).forEach((x) => x.dispose());
+      (Array.isArray(m) ? m : [m]).forEach((x) => {
+        const std = x as THREE.MeshStandardMaterial;
+        std.emissiveMap?.dispose();
+        x.dispose();
+      });
     }
   });
+  builtPartMeshes = new Map();
+  builtPartsKey = null;
 }
 
 function cylinderBetween(a: Vec3, b: Vec3, radius: number, color: string): THREE.Mesh {
@@ -134,14 +188,108 @@ function cylinderBetween(a: Vec3, b: Vec3, radius: number, color: string): THREE
   return mesh;
 }
 
+/** Camera direction per view preset (§0.2 — presets move the camera
+ *  only). Kernel space: x = width, y = height, z = depth, viewer at −Y. */
+function viewDir(view: SceneSpec['view']): THREE.Vector3 {
+  switch (view) {
+    case 'front':
+      return new THREE.Vector3(0, -1, 0.3);
+    case 'side':
+      return new THREE.Vector3(1, 0, 0.28);
+    case 'top':
+    case 'bed':
+      return new THREE.Vector3(0, -0.18, 1);
+    case 'wall':
+    case 'three-quarter':
+      return new THREE.Vector3(0.35, -1, 0.52);
+    case 'back':
+      return new THREE.Vector3(-0.35, 1, 0.52);
+    case 'lowback':
+      return new THREE.Vector3(0.55, 0.9, 0.38);
+    case 'closeup':
+      return new THREE.Vector3(0.3, -1, 0.38);
+  }
+}
+
+function frameKeyFor(spec: SceneSpec): string {
+  const fb = spec.frameBox ?? spec.parts?.frameBox ?? null;
+  return `${spec.view}|${fb ? `${Math.round(fb.cx)},${Math.round(fb.cy)},${Math.round(fb.radius)}` : ''}`;
+}
+
+/** Frame a built root group (shared by the build path and the parts
+ *  in-place update path): target = framed centre (or the spec's
+ *  frameBox override), camera on the view preset's direction. */
+function frameOn(root: THREE.Object3D, spec: SceneSpec): void {
+  if (!camera || !controls) return;
+  const frameBox = new THREE.Box3();
+  root.updateMatrixWorld(true);
+  for (const child of root.children) {
+    if (child.userData.noFrame) continue;
+    frameBox.union(new THREE.Box3().setFromObject(child));
+  }
+  if (frameBox.isEmpty()) return;
+  const centre = new THREE.Vector3();
+  frameBox.getCenter(centre);
+  const size = new THREE.Vector3();
+  frameBox.getSize(size);
+  let radius = Math.max(size.x, size.y, size.z) * 0.72 + 40;
+  const fb = spec.frameBox ?? spec.parts?.frameBox ?? null;
+  if (fb) {
+    centre.set(fb.cx, fb.cy, centre.z);
+    radius = Math.max(fb.radius, 24) * 1.15 + 30;
+  }
+  controls.target.copy(centre);
+  const dist =
+    radius *
+    (spec.view === 'closeup' ? 1.7 : spec.view === 'wall' ? 2.9 : spec.view === 'bed' ? 1.9 : 2.1);
+  camera.position.copy(centre).addScaledVector(viewDir(spec.view).normalize(), dist);
+  camera.near = Math.max(1, radius / 60);
+  camera.far = radius * 40;
+  camera.updateProjectionMatrix();
+  controls.update();
+}
+
+/** Parts-stage in-place update (§0.2 focus contract): material,
+ *  visibility, position and light writes ONLY on the meshes already
+ *  on stage — no geometry rebuild, no kernel, no signal writes. */
+function applyPartsUpdate(spec: SceneSpec): boolean {
+  const pd = spec.parts;
+  if (!pd || !builtGroup || builtPartMeshes.size === 0) return false;
+  let visible = 0;
+  for (const item of pd.items) {
+    const mesh = builtPartMeshes.get(item.id);
+    const st = pd.states[item.id];
+    if (!mesh || !st) continue;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mesh.visible = st.visible;
+    if (st.visible) visible++;
+    mat.opacity = st.opacity;
+    mat.transparent = st.opacity < 1;
+    mat.emissiveIntensity = st.emissiveIntensity;
+    mesh.position.z = st.dropZ + st.liftZ;
+  }
+  builtVisibleCount = visible;
+  if (hemi) hemi.intensity = spec.night ? 0.3 : 1.15;
+  if (sunLight) sunLight.intensity = 2.0 * (spec.keyLightScale ?? 1);
+  const fk = frameKeyFor(spec);
+  if (fk !== lastFrameKey) {
+    frameOn(builtGroup, spec);
+    lastFrameKey = fk;
+  }
+  return true;
+}
+
 function buildGroup(spec: SceneSpec): THREE.Group | null {
   const display = currentDisplay.value;
-  if (!display || !scene) return null;
+  if (!scene) return null;
+  if (!spec.parts && !display) return null;
   const colors = project.value.colors;
   const group = new THREE.Group();
-  const wanted = Array.isArray(spec.glyphs)
-    ? display.filter((g) => (spec.glyphs as number[]).includes(g.glyphIndex))
-    : display;
+  const wanted = display
+    ? Array.isArray(spec.glyphs)
+      ? display.filter((g) => (spec.glyphs as number[]).includes(g.glyphIndex))
+      : display
+    : [];
   const box = new THREE.Box3();
   const add = (obj: THREE.Object3D) => {
     group.add(obj);
@@ -149,6 +297,73 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     box.union(new THREE.Box3().setFromObject(obj));
   };
 
+  if (spec.parts) {
+    // ---- Wave 8A parts stage: KitParts in assembled positions ----
+    const pd = spec.parts;
+    builtPartMeshes = new Map();
+    // Sign-space bounds, for the night glow texture's UV mapping.
+    const bounds = new THREE.Box3();
+    for (const item of pd.items) {
+      const obj = meshObject(item.mesh, item.color, 1);
+      if (!obj) continue;
+      obj.position.set(item.glyphMin[0], item.glyphMin[1], 0);
+      obj.updateMatrixWorld(true);
+      bounds.union(new THREE.Box3().setFromObject(obj));
+    }
+    const glowTex = pd.glowCanvas ? new THREE.CanvasTexture(pd.glowCanvas) : null;
+    const bSize = new THREE.Vector3();
+    bounds.getSize(bSize);
+    for (const item of pd.items) {
+      const st = pd.states[item.id];
+      if (!st) continue;
+      const obj = meshObject(item.mesh, item.color, st.opacity, {
+        emissive: item.emissiveColor,
+        emissiveIntensity: st.emissiveIntensity,
+      });
+      if (!obj) continue;
+      const mat = obj.material as THREE.MeshStandardMaterial;
+      mat.roughness = item.roughness;
+      obj.position.set(item.glyphMin[0], item.glyphMin[1], st.dropZ + st.liftZ);
+      obj.visible = st.visible;
+      obj.userData.partId = item.id;
+      if (glowTex && item.role === 'face' && bSize.x > 0 && bSize.y > 0) {
+        // Sign-space planar UVs so one canvas texture (drawn at the
+        // real LED pitch) lands consistently across every face part.
+        const pos = obj.geometry.getAttribute('position');
+        const uv = new Float32Array(pos.count * 2);
+        for (let i = 0; i < pos.count; i++) {
+          uv[i * 2] = (pos.getX(i) + item.glyphMin[0] - bounds.min.x) / bSize.x;
+          uv[i * 2 + 1] = (pos.getY(i) + item.glyphMin[1] - bounds.min.y) / bSize.y;
+        }
+        obj.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        mat.emissiveMap = glowTex;
+        mat.needsUpdate = true;
+      }
+      builtPartMeshes.set(item.id, obj);
+      add(obj);
+    }
+    builtPartsKey = pd.buildKey;
+    builtVisibleCount = pd.items.filter((i) => pd.states[i.id]?.visible).length;
+    if (group.children.length === 0) return null;
+    if (pd.haloLight) {
+      // §5.1 halo: wall plane behind the sign + a warm point light
+      // behind the sign centre, so the wall catches a light pool.
+      const centre = new THREE.Vector3();
+      box.getCenter(centre);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const wall = new THREE.Mesh(
+        new THREE.PlaneGeometry(size.x * 1.7 + 80, size.y * 1.9 + 80),
+        new THREE.MeshStandardMaterial({ color: new THREE.Color('#8A97A5'), roughness: 0.95 }),
+      );
+      wall.position.set(centre.x, centre.y, -8);
+      wall.userData.noFrame = true;
+      group.add(wall);
+      const halo = new THREE.PointLight(0xffd9a0, 2.2, 0, 0);
+      halo.position.set(centre.x, centre.y, -40);
+      group.add(halo);
+    }
+  } else
   for (const glyph of wanted) {
     const base = meshObject(glyph.base, colors.base, 1);
     if (base) {
@@ -410,36 +625,11 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
   // Frame the whole group — including the PSU, wires and sample, which
   // can sit outside the letters' own bounds (but not the wall planes,
   // which are scenery sized FROM the letters).
-  if (scene && camera && controls) {
-    const frameBox = new THREE.Box3();
-    root.updateMatrixWorld(true);
-    for (const child of root.children) {
-      if (child.userData.noFrame) continue;
-      frameBox.union(new THREE.Box3().setFromObject(child));
-    }
-    const centre = new THREE.Vector3();
-    frameBox.getCenter(centre);
-    const size = new THREE.Vector3();
-    frameBox.getSize(size);
-    const radius = Math.max(size.x, size.y, size.z) * 0.72 + 40;
-    controls.target.copy(centre);
-    const dir =
-      spec.view === 'back'
-        ? new THREE.Vector3(-0.35, 1, 0.52)
-        : spec.view === 'lowback'
-          ? new THREE.Vector3(0.55, 0.9, 0.38)
-          : spec.view === 'closeup'
-            ? new THREE.Vector3(0.3, -1, 0.38)
-            : new THREE.Vector3(0.35, -1, 0.52);
-    dir.normalize();
-    const dist = radius * (spec.view === 'closeup' ? 1.7 : 2.1);
-    camera.position.copy(centre).addScaledVector(dir, dist);
-    camera.near = Math.max(1, radius / 60);
-    camera.far = radius * 40;
-    camera.updateProjectionMatrix();
-    controls.update();
-  }
+  frameOn(root, spec);
+  lastFrameKey = frameKeyFor(spec);
+  if (!spec.parts) builtVisibleCount = wanted.length;
   if (hemi) hemi.intensity = spec.night ? 0.3 : 1.15;
+  if (sunLight) sunLight.intensity = 2.0 * (spec.keyLightScale ?? 1);
   return root;
 }
 
@@ -453,6 +643,11 @@ function snapshotStage(): void {
       key: r.spec?.key,
     })),
     builtFor,
+    // Wave 8 §0.2 debug-hook extension.
+    view: stageView.value,
+    focusKind: stageFocus.value.kind,
+    visiblePartCount: builtVisibleCount,
+    cameraTarget: controls ? controls.target.toArray().map((v) => Math.round(v)) : null,
     camPos: camera ? camera.position.toArray().map((v) => Math.round(v)) : null,
     camTarget: controls ? controls.target.toArray().map((v) => Math.round(v)) : null,
     canvasParent: renderer?.domElement.parentElement?.className ?? null,
@@ -492,14 +687,24 @@ function arbitrate(): void {
   camera.aspect = w2 / h2;
   camera.updateProjectionMatrix();
   if (!builtFor || builtFor.id !== id || builtFor.key !== reg.spec!.key) {
-    if (builtGroup) {
-      scene.remove(builtGroup);
-      disposeGroup(builtGroup);
-      builtGroup = null;
+    const spec = reg.spec!;
+    // §0.2 focus contract: a parts spec whose buildKey is already on
+    // stage updates in place (material/visibility writes only).
+    const inPlace =
+      builtFor?.id === id &&
+      !!spec.parts &&
+      builtPartsKey === spec.parts.buildKey &&
+      applyPartsUpdate(spec);
+    if (!inPlace) {
+      if (builtGroup) {
+        scene.remove(builtGroup);
+        disposeGroup(builtGroup);
+        builtGroup = null;
+      }
+      builtGroup = buildGroup(spec);
+      if (builtGroup) scene.add(builtGroup);
     }
-    builtGroup = buildGroup(reg.spec!);
-    if (builtGroup) scene.add(builtGroup);
-    builtFor = { id, key: reg.spec!.key };
+    builtFor = { id, key: spec.key };
   }
   snapshotStage();
 }
