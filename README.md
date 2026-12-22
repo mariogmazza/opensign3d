@@ -534,3 +534,145 @@ context scenes + §1.2 Step 1 depth), local commits on
   `wave8b-step2-back-proud-phone.png`, `wave8b-step2-back-flush-phone.png`,
   `wave8b-step1-depth24-phone.png`, `wave8b-step1-depth120-phone.png`,
   `wave8b-step2-wall250-tablet.png` in `../shots/`.
+
+## Wave 8C — Places, wires and the front door (2026-12-22)
+
+Third and final phase of `docs/WAVE8-INTERACTIVE-PREVIEWS.md`
+(§4 Step 4, §6.2 buy anchors, §1.1/§1.3 Step 1 cards/states,
+§7 landing, plus the Wave 7 Step 3 sample nit), local commits on
+`opensign3d-v2` only (185232b data layer, cc98878 §4 stage + Step 4,
+9ae4843 §6.2, 9985793 §1.1/§1.3, 3736fca §7, 998a283 nit,
+fb28e18 bundle diet + check fixes):
+
+- **§4.1 Environment scenes**: tapping an environment card (existing
+  behaviour incl. the forced PLA→ASA switch + note) also sets
+  `stageContext` and steers Step 4's new env stage. Pure
+  `contextScene(env)` (roof / rain zone / light values, vitested for
+  all three): Indoors = wall context, warm hemisphere ground
+  (0xffe8c8), no overlay, dry-room caption; Sheltered = porch roof
+  slab (600mm out from the wall at 2,600mm height — scenery, not
+  framing, or the sign shrinks to a speck), cooler light, rain only
+  in the left/right 18% gutters (sign stays dry); Exposed = storm
+  gradient stage class, cooler/harder key light, wall ×0.8 wet look,
+  full-frame rain, mandatory honesty caption. Rain is one 2D canvas
+  (Type C): ~60 streaks, 10–16px, ~1,200px/s, slant −4° (gutters
+  −10°), 30fps timestamp gate, pauses hidden, pointer-events none;
+  reduced motion = one static frame at 40% opacity
+  (`data-anim="static"`, live = `"live"`, absent indoors). Switching
+  to an outdoor env pulses the Wave 7 weather markers for 1s. Each
+  env card gains an EnvMini scene strip (Type B, static SVG).
+- **§4.2 PSU focus + minis**: pure `psuSceneFocus(location, power,
+  glyphs)` (vitested: inside → host glyph centre; remote → target x
+  < layout minX; behind → sign centre). Selecting a PSU card sets
+  `stageFocus {kind:'psu'}`: inside frames the host glyph with its
+  face at 0.35 and the real-dims brick at the host's wire hole —
+  fits / shade-% captions from `psuHost`; a brick that doesn't fit
+  is drawn in coral outline BESIDE the letter, never inside.
+  Behind = full-sign back view, all branch wires full opacity.
+  Remote = brick at `psuPos` on an "Indoors" platform slab, caption
+  carries the real total wire metres. `<PsuMini>` draws the sign
+  outline (`ringsToSvgPath`), the brick at the normalised
+  per-location `psuPos`, and lines brick→each wire hole — one
+  function, three data-driven results; the outdoor-disabled
+  "inside" card's mini is dimmed too.
+- **§4.3 Cable-exit highlight**: tapping a letter chip also sets
+  `stageView='back'` + glyph focus: that glyph full opacity, the
+  rest at 0.35, an accent ring at the REAL `currentLed` wire hole
+  (pure `exitMarker` — hole position, or bottom-centre coral
+  fallback when `wireHole` is null, both vitested), and a cable
+  cylinder dropping past the sign's bottom edge. Captions: indoors
+  "leaves through letter X"; outdoors "through the M12 gland on
+  letter X — it enters from below…", and the gland marker
+  (weather layer) moves with the exit glyph; no-hole caption points
+  at picking another letter (EL-06 flow unchanged).
+- **§6.2 Buy-list anchors**: pure `buyItemAnchor(key, ctx)`
+  implements the spec table exactly (gland null indoors, gasket =
+  only `role:'gasket'` ids, joints = only `connector==='boss'`
+  parts — all vitested). A focus-chip row above the Step 6 stage
+  (Power supply · LED strip · Cable gland · Gasket · Fuses & wire ·
+  Seams · Joints — each only when its anchor exists) and tappable
+  ≥48px buy rows drive the parts stage: PSU back view with the box
+  pulsing and wires at 0.25; strip = faces lifted + ONE
+  InstancedMesh of points at every glyph's real path points
+  (z = emitter centre, capped 6,000 via `stripPointLayer`); gland =
+  back view, gland-glyph focus + orange marker; gasket = TPU amber
+  at full, rest 0.15; fuses & wire = wires full, PSU dimmed, legend
+  lists the fuse sizes from the parts list; seams = cut planes
+  amber, rest 0.4; joints = boss parts coral, rest 0.15. Tapping
+  again or "Show everything" clears; the wizard's step-change
+  focus reset covers leaving Step 6. **On-screen strip row added**
+  ("LED strip — {product}" / fitted metres / cut interval, from
+  the permit's LED data). **Follow-up consistency flag (§6.2): the
+  exporter's ZIP buy list is deliberately NOT changed in this wave
+  — the on-screen row uses the same numbers the ZIP already
+  carries; unifying the two lists is a separate, flagged item, not
+  a silent divergence.** Unmapped rows (Wago) stay plain text.
+- **§1.1 Font cards**: `FontDef.blurb` added with the spec's exact
+  copy; the card sample is the user's own words as a mini sign —
+  CSS extrusion (2 text-shadow layers, 1px + 2px down-left, in
+  `project.colors.shell`) and the pure `fontSample` sizing rule
+  (clamp 20–40px; vitested: sample = project text, OPEN +
+  `sample-example` at 40% opacity when empty).
+- **§1.3 States**: empty/whitespace text → no sign on the Step 1
+  stage and the "TYPE YOUR WORDS TO BUILD" prompt (status now
+  treats an empty display list as no sign); `buildError` keeps the
+  last good sign DIMMED (0.35 in `applyDisplay`) with the chip
+  "Couldn't build those words — try different letters" — the stage
+  is never blanked.
+- **§7 Landing (zero WebGL — asserted: no canvas elements)**:
+  Day/Night chips (≥48px, local state) on the hero plaque — Night
+  goes deep navy, the glow-word's text-shadow spread doubles and
+  warms, the sub-line dims; the Preview caption sits under the
+  chips. Gallery "See what's possible": four minis (OPEN/anton
+  front glow, CAFE/poppins-bold halo, BAKERY/archivo-black night,
+  PIZZA/anton colour) in a scroll-snap row, rendered lazily on
+  first scroll into view from the real `loadFont` + `layoutText`
+  at 100mm + `ringsToSvgPath`; captions are computed
+  (`{glyphCount} letters · {width×1.5} mm wide at 150 mm tall` —
+  BAKERY width vitested against the archivo-black fixture); tap →
+  `updateProject({text, fontId})` + `startWizard()`. Sample chips
+  and `?words=` deep link unchanged.
+- **Wave 7 nit**: Step 3's inside-letter strip sample moved from
+  floating in front of the letter (z = depth + 22) to BELOW it at
+  the base plane, clear of the letter's bbox; closeup framing
+  tightened (1.7 → 1.45) so the letter fills more of the stage.
+  The sample's real-scale data (length/pitch/cut marks) is
+  unchanged — screenshot-verified separation.
+- **Bundle diet (the wave's hard constraint)**: the initial chunk
+  first landed at 128.3 KB gzip — over the cap. The 8C card minis,
+  rain overlay, gallery and buy-list UI now ride a lazy `minis8c`
+  chunk (they are below-fold/card-level surfaces; card text carries
+  the meaning until the chunk lands), the flat BedPlate and the
+  CutEditor lazy-load the same way, and `shelfPack` split into
+  `ui/shelf-pack.ts` (re-exported from `bedplate.tsx`, §0.6 API
+  unchanged) so the BedPlate component can leave the initial
+  bundle. Final: **initial JS 122.69 KB gzip (baseline 123.00, cap
+  125)**, CSS 4.50 KB; Three stays in its lazy chunks.
+- Bugs found by the check script + fixed: (1) the wiring spec key
+  didn't carry `psuPos` — a PSU tap built one frame from the stale
+  power plan and never reframed when the plan landed (remote
+  camera target now equals `psuPos.x` exactly, asserted within
+  1mm); (2) the env scene's floor/roof were in the framing box —
+  at true scale (floor 1,500mm below centre, roof at 2,600mm) the
+  sign shrank to a speck; both are scenery now (`noFrame`), the
+  roof still shows at the frame edge and on orbit.
+- Verification: vitest 162/162 (143 + 19 new: contextScene ×3,
+  psuSceneFocus ×3, exitMarker hole + null fallback, buyItemAnchor
+  table, fontSample + blurbs, gallery caption width, strip cap);
+  `scripts/wave8c-check.mjs` — zero page errors at 390×844 and
+  820×1180 across landing + all 6 steps, 35 assertions incl.
+  reduced-motion rain static/live/absent, remote camera target,
+  exit chip E → last glyph + back view, Step 6 PSU chip focusKind
+  with a `building`-never-flipped poll, gasket/gland chips absent
+  indoors and present after switching Step 4 to exposed (fresh
+  flow), landing zero-canvas, BAKERY gallery tap → Step 1 with
+  BAKERY + archivo-black. wave8a-check, wave8b-check and
+  wave7-check re-run clean; touch audit clean; offline OK.
+  Shots: `wave8c-step4-env-{indoor,sheltered,exposed}-phone.png`,
+  `wave8c-step4-psu-{inside,behind,remote}-phone.png`,
+  `wave8c-step4-exit-lastletter-phone.png`,
+  `wave8c-step6-focus-{strip,gland}-phone.png`,
+  `wave8c-step1-{fonts,empty,long}-phone.png`,
+  `wave8c-landing-{night,gallery}-phone.png`,
+  `wave8c-step3-inside-letter-phone.png`,
+  `wave8c-step4-env-exposed-tablet.png` in `../shots/`.
