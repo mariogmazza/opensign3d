@@ -264,7 +264,14 @@ function applyPartsUpdate(spec: SceneSpec): boolean {
     mesh.visible = st.visible;
     if (st.visible) visible++;
     mat.opacity = st.opacity;
-    mat.transparent = st.opacity < 1;
+    const transparent = st.opacity < 1;
+    if (mat.transparent !== transparent) {
+      // Toggling `transparent` after first render only takes effect
+      // with a program update (three.js) — without this the focus
+      // dimming silently never appears.
+      mat.transparent = transparent;
+      mat.needsUpdate = true;
+    }
     mat.emissiveIntensity = st.emissiveIntensity;
     mesh.position.z = st.dropZ + st.liftZ;
   }
