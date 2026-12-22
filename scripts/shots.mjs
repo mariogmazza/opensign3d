@@ -299,6 +299,79 @@ try {
   console.log('shot: wave4-shell-phone.png (Step 1, faces lifted, hollow shells, 390x844)');
   await w4shell.close();
 
+  // --- Wave 5, phone: Step 4 outdoors — weather kit changes + notes ---
+  const w5phone = await newPage(browser, 390, 844);
+  await w5phone.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w5phone);
+  await w5phone.evaluate(() => {
+    window.__os3d.updateProject({ text: 'CAFE', environment: 'exposed', material: 'asa' });
+  });
+  await w5phone.getByRole('button', { name: /Start my sign/ }).click();
+  await w5phone.waitForTimeout(400);
+  await w5phone.getByRole('button', { name: /^4 Place$/ }).click();
+  await w5phone.waitForFunction(
+    () => document.body.textContent?.includes('FIG. 4 — SECTION'),
+    { timeout: 45000 },
+  );
+  await w5phone.waitForTimeout(800);
+  await w5phone.evaluate(() => {
+    const el = [...document.querySelectorAll('h2')].find((n) =>
+      n.textContent?.includes('What the weather kit changed'),
+    );
+    el?.closest('.card')?.scrollIntoView({ block: 'start' });
+  });
+  await w5phone.waitForTimeout(500);
+  await w5phone.screenshot({ path: path.join(outDir, 'wave5-phone.png') });
+  console.log('shot: wave5-phone.png (Step 4 outdoors, weather kit, 390x844)');
+  await w5phone.close();
+
+  // --- Wave 5, tablet: Step 4 wiring diagram plate ---
+  const w5tablet = await newPage(browser, 820, 1180);
+  await w5tablet.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w5tablet);
+  await w5tablet.evaluate(() => {
+    window.__os3d.updateProject({ text: 'CAFE', environment: 'exposed', material: 'asa' });
+  });
+  await w5tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await w5tablet.waitForTimeout(400);
+  await w5tablet.getByRole('button', { name: /^4 Place$/ }).click();
+  await w5tablet.waitForFunction(
+    () => document.body.textContent?.includes('FIG. 5 — WIRING'),
+    { timeout: 45000 },
+  );
+  await w5tablet.waitForTimeout(800);
+  await w5tablet.evaluate(() => {
+    const el = [...document.querySelectorAll('.plate-head')].find((n) =>
+      n.textContent?.includes('FIG. 5'),
+    );
+    el?.closest('.card')?.scrollIntoView({ block: 'start' });
+  });
+  await w5tablet.waitForTimeout(500);
+  await w5tablet.screenshot({ path: path.join(outDir, 'wave5-tablet.png') });
+  console.log('shot: wave5-tablet.png (Step 4 wiring plate, 820x1180)');
+  await w5tablet.close();
+
+  // --- Wave 5, phone: Step 6 kit for the outdoor sign ---
+  const w5kit = await newPage(browser, 390, 844);
+  await w5kit.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w5kit);
+  await w5kit.evaluate(() => {
+    window.__os3d.updateProject({ text: 'CAFE', environment: 'exposed', material: 'asa' });
+  });
+  await w5kit.getByRole('button', { name: /Start my sign/ }).click();
+  await w5kit.waitForTimeout(400);
+  await w5kit.getByRole('button', { name: /^6 Print$/ }).click();
+  await w5kit.waitForFunction(
+    () => document.body.textContent?.includes('Everything checked and ready'),
+    { timeout: 60000 },
+  );
+  await w5kit.waitForTimeout(600);
+  await w5kit.evaluate(() => window.scrollTo(0, 0));
+  await w5kit.waitForTimeout(400);
+  await w5kit.screenshot({ path: path.join(outDir, 'wave5-kit-phone.png') });
+  console.log('shot: wave5-kit-phone.png (Step 6 outdoor kit, 390x844)');
+  await w5kit.close();
+
   await browser.close();
 } finally {
   server.kill('SIGTERM');

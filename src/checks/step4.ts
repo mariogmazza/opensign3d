@@ -79,8 +79,12 @@ export function assessStep4(args: {
   }
   const profile = weather.profile;
 
-  // WP-01 — material vs environment (ENG §4.3 matrix).
-  const verdict = mat.environment[env];
+  // WP-01 — material vs environment (ENG §4.3 matrix). The matrix is
+  // lit-aware for PLA under shelter: block for lit letters (their own
+  // heat + trapped moisture), warn unlit — the material table's single
+  // 'warn' can't express that, so the case is spelled out here.
+  const verdict =
+    env === 'sheltered' && p.material === 'pla' && lit ? 'block' : mat.environment[env];
   if (verdict === 'block') {
     out.push({
       id: 'WP-01',

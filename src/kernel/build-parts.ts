@@ -251,12 +251,15 @@ export async function buildChannelParts(
 
     // Face screws: pilot holes witness-probed into the shell rim, with
     // matching clearance holes through the face (ENG §4.2 / WP-04 —
-    // a gasket face is screwed down, never snap-only).
+    // a gasket face is screwed down, never snap-only). When the
+    // gasket groove is cut, the pilot starts BELOW the groove floor —
+    // the screw crosses the groove space and bites under it.
+    const pilotTop = wOutcome.gasketApplied ? rimTop - GASKET.grooveDepthMm : rimTop;
     for (const sp of glyph.screwPoints ?? []) {
       const px = sp.x - glyph.minX;
       const py = sp.y - glyph.minY;
       const pilotVol = Math.PI * 1.25 * 1.25 * 5.5;
-      const pilot = Manifold.cylinder(5.5, 1.25, 1.25, 16).translate([px, py, rimTop - 5.5]);
+      const pilot = Manifold.cylinder(5.5, 1.25, 1.25, 16).translate([px, py, pilotTop - 5.5]);
       const inside = Manifold.intersection(shellWhole, pilot).volume();
       if (inside >= 0.75 * pilotVol) {
         shellWhole = shellWhole.subtract(pilot);

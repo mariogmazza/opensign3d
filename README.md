@@ -195,3 +195,69 @@ Verified this wave: vitest 76/76 (16 new: shell invariants, PR
 fixtures incl. the sphere/cylinder/ledge chain cases, gate refusal +
 forged-permit refusal, STL/3MF/kit parse-backs, BAKERY end-to-end),
 Playwright zero page errors at phone + tablet, offline check OK.
+
+## Phases 5 + 6 (this wave)
+
+TECH-PLAN Phase 5 (power picture) and Phase 6 (weatherproof geometry),
+delivered together so the Step 4 outdoors UI ships in the same wave as
+the geometry it promises — the plan's sequencing rule.
+
+- **Power plan** (`src/led/power.ts`) — the supply feeds every letter
+  on its OWN fused branch (parallel, never series, R11): per-branch
+  fuse sizing (smallest fuse carrying the branch at ≤80%), wire gauge
+  chosen so the branch's own voltage drop stays ≤3% (feed wire at full
+  current + strip at half-current-equivalent length — a documented,
+  conservative model), and injection (re-feed) points where the drop
+  math demands them plus the standing R9 rule (12 V strips re-fed at
+  least every 5 m). PSU placement positions and the EL-05 fit witness
+  are computed here for Step 4's cards, and the plan emits the
+  plain-words buy list (supply, fuse holders, wire by gauge, Wagos).
+- **Weatherproof module** (`src/weather/weatherproof.ts`) — ENG §4.1
+  profiles as parameters (drains, gland, gasket, seam seal, wall floor
+  in lines) and ONE resolved wall for the whole pipeline: LED clear
+  widths, the kernel ring and PR-05 all use it. A gasket profile
+  raises the wall to 4.0 mm — ENG §4.2's 3.2 mm groove plus lands
+  cannot fit the §4.1 line floor alone (2.4 mm); the spec's own groove
+  dimensions force the thicker wall, and narrow letters feel it
+  honestly through EL-01. Drain planning finds each letter's true low
+  points (interior, ≥15 mm from the wire hole, ≥25 mm apart, never on
+  a split seam); face-screw candidates sit on the wall centreline.
+- **Kernel weather deltas** (`build-parts.ts`) — applied to the whole
+  solids before piece intersection (so PR-11 conservation is intact):
+  weep holes through the base at the planned low points; the gland
+  boss at the exit letter's wire hole (OD 20 × 6 mm proud, Ø12.5
+  through for M12/PG7) behind an 80%-footprint witness; the gasket
+  groove cut into the shell rim with the TPU cord emitted as its own
+  printable part; face-screw pilots witness-probed into the rim
+  (starting below the groove floor when a groove exists) with matching
+  face clearance holes. Every delta reports an outcome per glyph —
+  WP checks read those, never the plan's intentions. A gland base
+  prints boss-up: printability offers that pose as a second candidate.
+- **Checks** (`src/checks/step4.ts`) — PW-01/02 (worst branch drop,
+  injection plan) and WP-01…06 into the single `assess()` gate: PLA
+  blocked outdoors (and, lit, under shelter per §4.3), drain/gland/
+  gasket verification from kernel outcomes, outdoor PSU placement
+  (WP-05), drain-vs-flush-mount warning (WP-06). The permit now also
+  carries the led/power/weather snapshots, so the kit renders exactly
+  what the checks approved.
+- **Step 4 is functional** — environment cards (ASA auto-selected with
+  a spoken reason when open weather replaces PLA), material verdicts,
+  a FIG. 4 weather section plate + what-changed notes read from the
+  kernel's outcomes, PSU placement cards with real fit verdicts
+  (inside-a-letter disabled outdoors, with the reason), cable-exit
+  letter chips, the FIG. 5 wiring plate drawn from the live branch
+  plan, and the step's checks with fix buttons. Outdoor copy says
+  "built for outdoor weather" as design intent — never a certified
+  IP rating (ENG §4 honesty rule).
+- **Kit** — `assembly.json` gains `wiring` (branches, fuses, gauges,
+  buy list) and `weather` (drains, gland letter, gasket, screws,
+  notes) sections; the ZIP gains `wiring-diagram.svg`; build cards
+  gain the wiring page and weather kit; START-HERE gains the buy list
+  and weather notes. Step 6 shows the buy list.
+
+Verified this wave: vitest 94/94 (18 new: fuse/gauge/injection/PSU-fit
+fixtures, wall resolution, drain placement on a real glyph, kernel
+drain/gland/gasket volume fixtures incl. the gland witness refusal,
+WP-01/WP-05 gate blocks, and an end-to-end outdoor CAFE whose kit
+contains the weather geometry), Playwright zero page errors at phone
++ tablet, offline check OK.

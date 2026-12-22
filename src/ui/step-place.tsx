@@ -295,43 +295,46 @@ export function StepPlace() {
 
 function WeatherSectionPlate(props: { depthMm: number; drainDia: number }) {
   const D = Math.min(90, Math.max(40, props.depthMm));
-  const W = 300;
-  const H = D + 92;
-  const x0 = 60;
-  const x1 = 240;
-  const baseY = 26 + D; // bottom of the letter (SVG y down)
-  const faceY = 26;
+  const W = 340;
+  const x0 = 110;
+  const x1 = 230;
+  const faceY = 34;
+  const baseY = faceY + D; // bottom of the letter (SVG y down)
+  const H = baseY + 66;
+  const bossCx = x1 - 47;
   return (
     <div class="plate">
       <div class="plate-head">
-        <span>FIG. 4 — SECTION · WEATHER KIT</span>
+        <span>FIG. 4 — SECTION · WEATHER</span>
         <span>SCHEMATIC</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Section through a letter showing the drain hole, gland boss and gasket">
+        {/* gasket callout, above the face */}
+        <text x={x0 + 4} y={16} font-family="var(--font-mono)" font-size={10} fill="#FFD98A">
+          GASKET CORD + RIM SCREWS
+        </text>
+        <line x1={x0 + 4} y1={20} x2={x0 + 3.5} y2={faceY + 6} stroke="#FFD98A" stroke-width={0.8} />
         {/* shell walls + face + base */}
         <rect x={x0} y={faceY} width={x1 - x0} height={6} fill="#EAF4FF" />
         <rect x={x0} y={faceY} width={7} height={D} fill="#3FD6FF" opacity={0.75} />
         <rect x={x1 - 7} y={faceY} width={7} height={D} fill="#3FD6FF" opacity={0.75} />
         <rect x={x0} y={baseY - 6} width={x1 - x0} height={6} fill="#EAF4FF" />
         {/* gasket dots at the rim */}
-        <circle cx={x0 + 3.5} cy={faceY + 9} r={3} fill="#FFD98A" />
-        <circle cx={x1 - 3.5} cy={faceY + 9} r={3} fill="#FFD98A" />
+        <circle cx={x0 + 3.5} cy={faceY + 10} r={3} fill="#FFD98A" />
+        <circle cx={x1 - 3.5} cy={faceY + 10} r={3} fill="#FFD98A" />
         {/* drain: gap in the base at the low point + arrow */}
-        <rect x={x0 + 34} y={baseY - 6} width={7} height={6} fill="#0E2A47" />
-        <line x1={x0 + 37.5} y1={baseY + 2} x2={x0 + 37.5} y2={baseY + 16} stroke="#3FD6FF" stroke-width={1.4} />
-        <polygon points={`${x0 + 37.5},${baseY + 21} ${x0 + 33.5},${baseY + 14} ${x0 + 41.5},${baseY + 14}`} fill="#3FD6FF" />
+        <rect x={x0 + 30} y={baseY - 6} width={7} height={6} fill="#0E2A47" />
+        <line x1={x0 + 33.5} y1={baseY + 2} x2={x0 + 33.5} y2={baseY + 14} stroke="#3FD6FF" stroke-width={1.4} />
+        <polygon points={`${x0 + 33.5},${baseY + 19} ${x0 + 29.5},${baseY + 12} ${x0 + 37.5},${baseY + 12}`} fill="#3FD6FF" />
         {/* gland boss under the base */}
-        <rect x={x1 - 62} y={baseY} width={22} height={12} fill="#12395E" stroke="#FF6B57" stroke-width={1.2} />
-        <rect x={x1 - 55} y={baseY} width={8} height={20} fill="none" stroke="#FF6B57" stroke-width={1} />
-        {/* callouts */}
-        <text x={x0 + 44} y={baseY + 18} font-family="var(--font-mono)" font-size={10} fill="#3FD6FF">
+        <rect x={bossCx - 11} y={baseY} width={22} height={12} fill="#12395E" stroke="#FF6B57" stroke-width={1.2} />
+        <rect x={bossCx - 4} y={baseY} width={8} height={20} fill="none" stroke="#FF6B57" stroke-width={1} />
+        {/* callouts, staggered so they never collide */}
+        <text x={x0 + 33.5} y={baseY + 34} text-anchor="middle" font-family="var(--font-mono)" font-size={10} fill="#3FD6FF">
           WEEP Ø{props.drainDia} — TRUE LOW POINT
         </text>
-        <text x={x1 - 66} y={baseY + 30} font-family="var(--font-mono)" font-size={10} fill="#FF6B57">
+        <text x={bossCx} y={baseY + 52} text-anchor="middle" font-family="var(--font-mono)" font-size={10} fill="#FF6B57">
           GLAND BOSS M12 — ENTRY FROM BELOW
-        </text>
-        <text x={x0 + 12} y={faceY + 12} font-family="var(--font-mono)" font-size={10} fill="#FFD98A">
-          GASKET CORD + RIM SCREWS
         </text>
       </svg>
       <p class="plate-note">
