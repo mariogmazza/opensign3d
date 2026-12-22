@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { project } from '../state/project';
 import {
   currentAssessment,
+  currentDisplay,
   currentLayout,
   currentLed,
   currentParts,
@@ -11,6 +12,7 @@ import {
   currentWeather,
   building,
 } from '../state/derived';
+import { openPresent } from './present-launch';
 import { assemblyT, reducedMotion, stageFocus } from '../state/preview';
 import {
   buildPartsScene,
@@ -277,6 +279,13 @@ export function StepPrint() {
         <p class="build-label" aria-live="polite">
           {buildLabel}
         </p>
+        <div style={{ marginTop: 14 }}>
+          <BigButton blue onClick={openPresent}>
+            {building.value || !currentDisplay.value
+              ? 'Building your sign…'
+              : 'Present my sign — see it in its place'}
+          </BigButton>
+        </div>
       </Card>
 
       <Card>

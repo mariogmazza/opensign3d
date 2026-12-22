@@ -8,7 +8,7 @@ import {
 import { currentLayout, currentLed, building, buildError } from '../state/derived';
 import { FONTS, fontDef, fontSample } from '../text-layout/fonts';
 import { Card, StepBar, DimensionPlate, StepperSheet, STEP_NAMES } from './components';
-import { step, goToStep, backToLanding, cutEditorOpen, facesLifted } from '../state/ui';
+import { step, goToStep, backToLanding, cutEditorOpen, facesLifted, presentOpen } from '../state/ui';
 import { stageFocus, stageView } from '../state/preview';
 import { spotStrengthForVerdict } from '../viewport/scene-data';
 import type { DiffusionVerdict } from '../led/layout';
@@ -18,6 +18,20 @@ import { StepPlace } from './step-place';
 import { StepLook } from './step-look';
 import { StepPrint } from './step-print';
 type CutEditorComponent = typeof import('./cut-editor').CutEditor;
+type PresentComponent = typeof import('./present').PresentOverlay;
+/** Wave 9: the Present overlay rides its own chunk — it opens only
+ *  from Step 5's "See it in a room" or Step 6's "Present my sign". */
+function PresentLazy() {
+  const [Comp, setComp] = useState<PresentComponent | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('./present').then((m) => { if (live) setComp(() => m.PresentOverlay); });
+    return () => { live = false; };
+  }, []);
+  if (!Comp) return null;
+  return <Comp />;
+}
+
 /** The cut editor rides its own chunk (bundle cap) — it opens only
  *  from Step 2's "Adjust the cuts". */
 function CutEditorLazy() {
@@ -102,6 +116,7 @@ export function Wizard() {
         nextLabel={s === 6 ? 'Done — back to start' : undefined}
         isLast={s === 6}
       />
+      {presentOpen.value && <PresentLazy />}
     </>
   );
 }

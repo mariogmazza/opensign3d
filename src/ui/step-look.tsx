@@ -12,6 +12,7 @@ import {
 } from '../viewport/scene-data';
 import { Card } from './components';
 import { SceneLazy } from './scene-lazy';
+import { openPresent } from './present-launch';
 import type { SceneSpec } from '../viewport/Scene3D';
 import { FixButtons } from './fix-buttons';
 import type { PartPrintReport } from '../printability/printability';
@@ -259,6 +260,9 @@ export function StepLook() {
             onClick={() => setLookLifted(!lookLifted)}
           >
             {lookLifted ? 'Put the faces back' : 'Lift the faces — see inside'}
+          </button>
+          <button type="button" class="chip" onClick={openPresent}>
+            See it in a room
           </button>
         </div>
       </Card>
