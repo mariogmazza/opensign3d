@@ -319,6 +319,16 @@ export function StepLight() {
           night,
           shellOpacity: 0.35,
           faceLifted: true,
+          // Design review 2026-12-22: half the lift, straight over
+          // the footprint — the face reads as the letter's own lid,
+          // not a stray slab — and a tight frame on the letter so it
+          // fills the stage (the sample may run edge-to-edge below).
+          faceLiftMm: 12,
+          frameBox: {
+            cx: featuredGlyph.minX + featuredGlyph.widthMm / 2,
+            cy: featuredGlyph.minY + featuredGlyph.heightMm * 0.36,
+            radius: Math.max(featuredGlyph.widthMm, featuredGlyph.heightMm) * 0.66,
+          },
           faceOpacity: 0.5,
           faceEmissive: night ? 0.75 : 0.1,
           ledSets: [
