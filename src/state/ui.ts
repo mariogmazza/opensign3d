@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals';
+import { reducedMotion } from './preview';
 
 /** Which top-level surface is showing: the landing (step 0) or the wizard. */
 export const view = signal<'landing' | 'wizard'>('landing');
@@ -25,3 +26,24 @@ export function startWizard(): void {
 export function backToLanding(): void {
   view.value = 'landing';
 }
+
+/* ---------------- Wave 9 — Present my sign ----------------
+ * Session state ONLY (spec §1): scene / mode / camera choices live
+ * here, never in the project file, and Present never writes to the
+ * project — it is a read-only presentation of the current design. */
+export type PresentSceneId = 'bakery' | 'retail' | 'living' | 'bar' | 'playroom' | 'office';
+export type PresentPreset = 'front' | 'three-quarter' | 'street' | 'closeup';
+
+export const presentOpen = signal(false);
+export const presentScene = signal<PresentSceneId>('living');
+/** True once the user picks a scene by hand — later opens keep their
+ *  pick instead of re-running the auto-suggestion. */
+export const presentSceneTouched = signal(false);
+/** Per-scene bright/dark choice, remembered for the session (§5). */
+export const presentDarkByScene = signal<Partial<Record<PresentSceneId, boolean>>>({});
+export const presentPreset = signal<PresentPreset>('three-quarter');
+/** Bumped on every preset tap (re-tapping re-frames). */
+export const presentPresetSeq = signal(0);
+export const presentSpin = signal(!reducedMotion);
+/** Bumped when the user re-enables spin after touching the canvas. */
+export const presentSpinSeq = signal(0);
