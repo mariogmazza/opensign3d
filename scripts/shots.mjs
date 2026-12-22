@@ -111,6 +111,62 @@ try {
   console.log('shot: wave1-tablet.png (landing, 820x1180)');
   await tablet.close();
 
+  // --- Wave 2, phone: oversize BAKERY 250mm on an A1 mini, Step 2 split ---
+  const w2phone = await newPage(browser, 390, 844);
+  await w2phone.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w2phone);
+  await w2phone.evaluate(() => {
+    const os = window.__os3d;
+    os.updateProject({ text: 'BAKERY', letterHeightMm: 250, printerId: 'a1-mini' });
+  });
+  await w2phone.getByRole('button', { name: /Start my sign/ }).click();
+  await w2phone.waitForTimeout(400);
+  await w2phone.getByRole('button', { name: /^2 Size$/ }).click();
+  await w2phone.waitForFunction(
+    () => document.body.textContent?.includes('prints in') && document.body.textContent?.includes('pieces'),
+    { timeout: 30000 },
+  );
+  await w2phone.waitForTimeout(800);
+  // Scroll the bed plate into view for the deliverable shot.
+  await w2phone.evaluate(() => {
+    document.querySelectorAll('.card')[2]?.scrollIntoView({ block: 'start' });
+  });
+  await w2phone.waitForTimeout(500);
+  await w2phone.screenshot({ path: path.join(outDir, 'wave2-phone.png') });
+  console.log('shot: wave2-phone.png (Step 2 oversize split, 390x844)');
+
+  // --- Wave 2, phone: cut editor open on the oversize letter ---
+  await w2phone.getByRole('button', { name: /Adjust the cuts/ }).click();
+  await w2phone.waitForFunction(
+    () => document.body.textContent?.includes('CUT EDITOR'),
+    { timeout: 20000 },
+  );
+  await w2phone.evaluate(() => window.scrollTo(0, 0));
+  await w2phone.waitForTimeout(600);
+  await w2phone.screenshot({ path: path.join(outDir, 'wave2-cuteditor-phone.png') });
+  console.log('shot: wave2-cuteditor-phone.png (cut editor, 390x844)');
+  await w2phone.close();
+
+  // --- Wave 2, tablet: Step 2 normal fit (OPEN 150 on the Voron) ---
+  const w2tablet = await newPage(browser, 820, 1180);
+  await w2tablet.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w2tablet);
+  await w2tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await w2tablet.waitForTimeout(400);
+  await w2tablet.getByRole('button', { name: /^2 Size$/ }).click();
+  await w2tablet.waitForFunction(
+    () => document.body.textContent?.includes('fits the Voron 2.4 350 bed whole') || document.body.textContent?.includes('No cuts needed') || document.body.textContent?.includes('every letter fits'),
+    { timeout: 30000 },
+  );
+  await w2tablet.waitForTimeout(800);
+  await w2tablet.evaluate(() => {
+    document.querySelectorAll('.card')[2]?.scrollIntoView({ block: 'start' });
+  });
+  await w2tablet.waitForTimeout(500);
+  await w2tablet.screenshot({ path: path.join(outDir, 'wave2-tablet.png') });
+  console.log('shot: wave2-tablet.png (Step 2 normal fit, 820x1180)');
+  await w2tablet.close();
+
   await browser.close();
 } finally {
   server.kill('SIGTERM');

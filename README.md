@@ -79,3 +79,16 @@ are unreliable in this environment).
   install-prompt work in a later phase.
 - Counters/multi-line: multi-line text lays out and extrudes, but the
   letter-height semantics are per line — revisit with Step 2 sizing.
+
+## Phase 2 (this wave)
+
+Step 2 is fully functional: materials (`src/data/materials.ts`, ENG §1.4 —
+densities, wall quantisation, adhesives) and the 12-printer preset library
+(`src/data/printers.ts`, ENG §2.1) feed a cost-based splitting planner
+(`src/splitting/planner.ts`, ENG §2.2 cost function, §2.3 connector matrix
+with the spec's bridge/flush-key/dowel/plug dimensions). Oversize signs are
+split inside Step 2 on the blueprint bed plate (assembly map + true-scale
+bed loads), piece 1 is always the fit-test piece, and the touch cut editor
+(`src/ui/cut-editor.tsx`) supports pen drag with palm rejection, ≥48px hit
+areas, and a numeric bottom sheet. Project files migrate through
+`src/state/migrate.ts` (TECH-PLAN §3.2 chain).

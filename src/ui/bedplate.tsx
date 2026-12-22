@@ -89,7 +89,7 @@ export function BedPlate(props: {
   return (
     <div class="plate">
       <div class="plate-head">
-        <span>FIG. 2 — ASSEMBLY MAP + BED PLATE</span>
+        <span>FIG. 2 — ASSEMBLY MAP + BED</span>
         <span>Units: MM</span>
       </div>
       <svg
