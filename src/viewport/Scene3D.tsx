@@ -765,6 +765,26 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     const handle = new THREE.Mesh(new THREE.CircleGeometry(22, 20), flatMat('#5B6670'));
     handle.position.set(doorX1 - 74, floorY + ws.doorH / 2, -5);
     signParent.add(handle);
+    /* Contact shadow (design review Round 2): the sign's own
+     * silhouette, offset down-right onto the wall — in this flat
+     * elevation a pale-faced sign on a cream wall otherwise reads
+     * as a semi-transparent watermark instead of a solid object.
+     * The glyphs themselves keep the exact opacity and colours of
+     * the "Just the sign" view; the shadow is what grounds them. */
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#2E3844'),
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    signParent.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.geometry && obj !== door && obj !== handle) {
+        const sh = new THREE.Mesh(obj.geometry, shadowMat);
+        sh.position.set(obj.position.x + 18, obj.position.y - 18, -4);
+        sh.userData.noFrame = true;
+        signParent.add(sh);
+      }
+    });
     // Person silhouette: capsule body + circle head, right of the sign.
     const personCx = box.max.x + 140 + ws.personW / 2;
     const headR = 125;
@@ -793,7 +813,7 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     signParent.add(floor);
     const wall = new THREE.Mesh(
       new THREE.PlaneGeometry((maxX - minX) * 1.08 + 80, topY - (floorY - 110) + 80),
-      flatMat('#F3EDE2'),
+      flatMat('#EDE3D0'),
     );
     wall.position.set((minX + maxX) / 2, (topY + floorY - 110) / 2, -8);
     wall.userData.noFrame = true;
