@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import type { TextLayoutResult } from '../text-layout/layout';
 import { ringsToSvgPath } from '../text-layout/layout';
 import type { SplitPlan } from '../splitting/planner';
@@ -73,6 +74,12 @@ export function BedPlate(props: {
     );
   }
   const { packed, bands } = shelfPack(plan, usable);
+  // Phone first: the packed bed bands make this plate endless, so on a
+  // narrow screen they hide behind a disclosure (the assembly map above
+  // is the point of the plate). Tablets have the room — start expanded.
+  const [bedOpen, setBedOpen] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 760,
+  );
   const bandGap = 26;
   const mapW = Math.max(layout.widthMm, 1);
   const mapH = Math.max(layout.heightMm, 1);
@@ -82,11 +89,12 @@ export function BedPlate(props: {
   const totalW = Math.max(mapW, bedW) + 8;
   const mapY = 8;
   const bedY = mapY + mapH + 46;
-  const totalH = bedY + bedTotalH + 34;
+  const totalH = bedOpen ? bedY + bedTotalH + 34 : bedY + 16;
 
   const glyphOf = (n: number) => layout.glyphs[plan.pieces.find((p) => p.number === n)?.glyphIndex ?? 0];
 
   return (
+    <>
     <div class="plate">
       <div class="plate-head">
         <span>FIG. 2 — ASSEMBLY MAP + BED</span>
@@ -186,8 +194,19 @@ export function BedPlate(props: {
           {plan.pieces.length === 1 ? '' : 'S'}
         </text>
 
-        {/* bed bands with packed pieces at true scale */}
-        {Array.from({ length: bands }, (_, b) => (
+        {/* bed bands with packed pieces at true scale (disclosure) */}
+        {!bedOpen && (
+          <text
+            x={4}
+            y={bedY + 4}
+            font-family="var(--font-mono)"
+            font-size={Math.max(9, mapH * 0.06)}
+            fill="#B9D6F7"
+          >
+            BED: {bands} LOAD{bands > 1 ? 'S' : ''} ON THE {printer.name.toUpperCase()} — PIECES PACKED AT TRUE SCALE BELOW
+          </text>
+        )}
+        {bedOpen && Array.from({ length: bands }, (_, b) => (
           <g key={b} transform={`translate(4 ${bedY + b * (usable.y + bandGap)})`}>
             <rect
               x={0}
@@ -238,17 +257,28 @@ export function BedPlate(props: {
               ))}
           </g>
         ))}
-        <text
-          x={4}
-          y={bedY + bedTotalH + 22}
-          font-family="var(--font-mono)"
-          font-size={Math.max(9, mapH * 0.06)}
-          fill="#5DF0A5"
-        >
-          ★ PIECE 1 = FIT-TEST FIRST — EVERY PIECE FITS THIS BED
-        </text>
+        {bedOpen && (
+          <text
+            x={4}
+            y={bedY + bedTotalH + 22}
+            font-family="var(--font-mono)"
+            font-size={Math.max(9, mapH * 0.06)}
+            fill="#5DF0A5"
+          >
+            ★ PIECE 1 = FIT-TEST FIRST — EVERY PIECE FITS THIS BED
+          </text>
+        )}
       </svg>
       {props.note ? <p class="plate-note">{props.note}</p> : null}
     </div>
+      <button
+        type="button"
+        class="bed-toggle"
+        aria-expanded={bedOpen}
+        onClick={() => setBedOpen(!bedOpen)}
+      >
+        {bedOpen ? '▴ Hide the bed loads' : '▾ See how each piece sits on the bed'}
+      </button>
+    </>
   );
 }

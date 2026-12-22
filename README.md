@@ -92,3 +92,42 @@ bed loads), piece 1 is always the fit-test piece, and the touch cut editor
 (`src/ui/cut-editor.tsx`) supports pen drag with palm rejection, ≥48px hit
 areas, and a numeric bottom sheet. Project files migrate through
 `src/state/migrate.ts` (TECH-PLAN §3.2 chain).
+
+## Phase 3 (this wave)
+
+Step 3 is fully functional. The LED engine lives in `src/led/`:
+
+- `products.ts` — the ENG §3.1 product library (5/8/10 mm strips at
+  60/120 LED/m, 3-LED modules, two neon flex sizes; width, density,
+  voltage, W/m, cut interval, bend radius per product), the stocked PSU
+  table with representative brick dimensions, ×1.3 auto-size headroom,
+  and the voltage-drop model (35 mΩ/m loop, ≤3 % target / >5 % block,
+  re-feed every 5 m at 12 V). Picking a product locks the sign's
+  voltage to it (R7).
+- `layout.ts` — the layout itself. **Solid-vs-hollow, stated plainly:**
+  the kernel still extrudes solid letter prisms (the hollow shell
+  arrives with the printability phase), so the engine never reads the
+  mesh. Per ENG §3.2 it builds a clearance grid over each glyph's 2D
+  outline (exact distance-to-wall per point), thins it to the stroke
+  centreline, and lays the strip along that centreline of the *future*
+  channel — every fit number is computed against clear width =
+  stroke − 2 printed walls. Runs are per connected region (counters get
+  their own), ends snap down to the product's cut points with offcuts
+  reported, the wire hole sits at the roomiest point, and the D/P
+  diffusion rule (ENG §3.3) verdicts even / scallop / dots.
+- `src/checks/step3.ts` — EL-01…07 as blocking/warning verdicts with
+  plain-words fixes that the UI renders as buttons (narrower strip,
+  bigger letters, deeper, denser strip, auto PSU, PSU outside, lock
+  voltage), plus R7 voltage-lock and voltage-drop verdicts.
+
+The Step 3 screen (`src/ui/step-light.tsx`) is picture cards for the six
+light styles, the product picker, an even-glow/dots quality choice, and
+the blueprint **section plate**: the narrowest letter cut open at its
+widest stroke, strip inside at true size, a tappable light-room
+dimension (opens the depth stepper and re-runs the layout), the wire
+exit, and a day/night toggle whose night side draws hot spots exactly
+where the D/P rule predicts them — labelled as a preview. The split
+planner's `ledPath` seam cost now consumes the real centreline points,
+so seams avoid running under the strip. Step 2 polish: on phones the
+bed loads hide behind a "See how each piece sits on the bed"
+disclosure (tablets start expanded); the assembly map is unchanged.

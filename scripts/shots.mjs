@@ -167,6 +167,81 @@ try {
   console.log('shot: wave2-tablet.png (Step 2 normal fit, 820x1180)');
   await w2tablet.close();
 
+  // --- Wave 3, phone: Step 3 section plate, NIGHT, hot spots showing ---
+  // A deliberately shallow sign (20 mm) so the D/P rule predicts dots:
+  // the night preview must draw them, honestly labelled.
+  const w3phone = await newPage(browser, 390, 844);
+  await w3phone.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w3phone);
+  await w3phone.evaluate(() => {
+    window.__os3d.updateProject({ text: 'CAFE', depthMm: 20 });
+  });
+  await w3phone.getByRole('button', { name: /Start my sign/ }).click();
+  await w3phone.waitForTimeout(400);
+  await w3phone.getByRole('button', { name: /^3 Light$/ }).click();
+  await w3phone.waitForFunction(
+    () => document.body.textContent?.includes('FIG. 3 — SECTION'),
+    { timeout: 30000 },
+  );
+  await w3phone.getByRole('button', { name: /Night/ }).click();
+  await w3phone.waitForTimeout(500);
+  await w3phone.evaluate(() => {
+    const el = [...document.querySelectorAll('.plate-head')].find((n) =>
+      n.textContent?.includes('FIG. 3'),
+    );
+    el?.closest('.card')?.scrollIntoView({ block: 'start' });
+  });
+  await w3phone.waitForTimeout(500);
+  await w3phone.screenshot({ path: path.join(outDir, 'wave3-phone.png') });
+  console.log('shot: wave3-phone.png (Step 3 section plate, night + hot spots, 390x844)');
+  await w3phone.close();
+
+  // --- Wave 3, tablet: Step 3 section plate, DAY, healthy sign ---
+  const w3tablet = await newPage(browser, 820, 1180);
+  await w3tablet.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w3tablet);
+  await w3tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await w3tablet.waitForTimeout(400);
+  await w3tablet.getByRole('button', { name: /^3 Light$/ }).click();
+  await w3tablet.waitForFunction(
+    () => document.body.textContent?.includes('FIG. 3 — SECTION'),
+    { timeout: 30000 },
+  );
+  await w3tablet.waitForTimeout(600);
+  await w3tablet.evaluate(() => {
+    const el = [...document.querySelectorAll('.plate-head')].find((n) =>
+      n.textContent?.includes('FIG. 3'),
+    );
+    el?.closest('.card')?.scrollIntoView({ block: 'start' });
+  });
+  await w3tablet.waitForTimeout(500);
+  await w3tablet.screenshot({ path: path.join(outDir, 'wave3-tablet.png') });
+  console.log('shot: wave3-tablet.png (Step 3 section plate, day, 820x1180)');
+  await w3tablet.close();
+
+  // --- Wave 3, phone: Step 2 after the bed-load disclosure polish ---
+  const w3step2 = await newPage(browser, 390, 844);
+  await w3step2.goto(BASE, { waitUntil: 'networkidle' });
+  await waitForPlate(w3step2);
+  await w3step2.evaluate(() => {
+    window.__os3d.updateProject({ text: 'BAKERY', letterHeightMm: 250, printerId: 'a1-mini' });
+  });
+  await w3step2.getByRole('button', { name: /Start my sign/ }).click();
+  await w3step2.waitForTimeout(400);
+  await w3step2.getByRole('button', { name: /^2 Size$/ }).click();
+  await w3step2.waitForFunction(
+    () => document.body.textContent?.includes('See how each piece sits on the bed'),
+    { timeout: 30000 },
+  );
+  await w3step2.waitForTimeout(600);
+  await w3step2.evaluate(() => {
+    document.querySelectorAll('.card')[2]?.scrollIntoView({ block: 'start' });
+  });
+  await w3step2.waitForTimeout(500);
+  await w3step2.screenshot({ path: path.join(outDir, 'wave3-step2-phone.png') });
+  console.log('shot: wave3-step2-phone.png (Step 2, bed loads collapsed, 390x844)');
+  await w3step2.close();
+
   await browser.close();
 } finally {
   server.kill('SIGTERM');

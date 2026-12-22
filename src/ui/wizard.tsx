@@ -11,6 +11,7 @@ import { Card, BigButton, StepBar, DimensionPlate, StepperSheet, STEP_NAMES } fr
 import { Viewport3D } from '../viewport/Viewport3D';
 import { step, goToStep, backToLanding, cutEditorOpen } from '../state/ui';
 import { StepSize } from './step-size';
+import { StepLight } from './step-light';
 import { CutEditor } from './cut-editor';
 
 export function Wizard() {
@@ -202,22 +203,6 @@ function Placeholder(props: {
       </ul>
       {props.children}
     </Card>
-  );
-}
-
-function StepLight() {
-  return (
-    <Placeholder
-      question="Pick the glow"
-      lede="How the light lives inside your letters."
-      phase="Phase 3"
-      phaseTitle="LED layout, cutaway view and hot-spot preview"
-      bullets={[
-        'Picture cards for each light style — glowing front, halo, sides, neon look.',
-        'A cut-open letter shows the real LED strip inside your letters, wire holes and all.',
-        'Day/night preview shows bright spots before you print, with the one-tap fix.',
-      ]}
-    />
   );
 }
 
