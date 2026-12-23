@@ -462,6 +462,19 @@ export interface PartsSceneOptions {
  * never applied here). Pure — the same inputs always give the same
  * spec, and focus/timeline changes only touch `states`.
  */
+// Mesh objects are immutable build results; weak identities avoid hashing large buffers
+// on every focus or timeline update and do not retain obsolete geometry.
+const meshIds = new WeakMap<BuiltMesh, number>();
+let nextMeshId = 0;
+function meshIdentity(mesh: BuiltMesh): number {
+  let id = meshIds.get(mesh);
+  if (id === undefined) {
+    id = ++nextMeshId;
+    meshIds.set(mesh, id);
+  }
+  return id;
+}
+
 export function buildPartsScene(parts: KitPart[], opts: PartsSceneOptions): PartsSceneData {
   const focusedIds: Set<string> | null =
     opts.focus.kind === 'piece'
@@ -538,7 +551,7 @@ export function buildPartsScene(parts: KitPart[], opts: PartsSceneOptions): Part
     }
   }
   const buildKey = [
-    parts.map((p) => p.id).join(','),
+    parts.map((p) => [p.id, meshIdentity(p.mesh), ...p.glyphMin].join(':')).join(','),
     opts.colors.face,
     opts.colors.shell,
     opts.colors.base,
