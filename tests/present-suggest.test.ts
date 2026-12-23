@@ -25,10 +25,19 @@ describe('suggestScene — context table rows', () => {
   });
 
   it('retail words → retail storefront (barber is retail, not bar)', () => {
-    for (const w of ['SHOP', 'Store', 'SALON', 'Barber', 'BOUTIQUE', 'Market', 'FLOWERS',
+    for (const w of ['SHOP', 'Store', 'Barber', 'BOUTIQUE', 'Market', 'FLOWERS',
       'Florist', 'PHARMACY', 'Books', 'SHOES', 'Jewel', 'OPTICAL', 'Pet Care']) {
       expect(mid(w), w).toBe('retail');
     }
+  });
+
+  it('beauty words → beauty studio (Wave 10: salon/studio moved here)', () => {
+    for (const w of ['BEAUTY', 'Aesthetics', 'SALON', 'Lash Lounge', 'NAILS', 'Spa Day',
+      'Brows & Co', 'MAKEUP', 'Glam Room', 'Studio', 'Hair Studio']) {
+      expect(mid(w), w).toBe('studio');
+    }
+    // 'spa' is exact-only: it must not fire on 'space'.
+    expect(mid('SPACE AGE')).not.toBe('studio');
   });
 
   it('home words → living room', () => {
@@ -44,9 +53,33 @@ describe('suggestScene — context table rows', () => {
   });
 
   it('office words → office', () => {
-    for (const w of ['OFFICE', 'Studio', 'AGENCY', 'Design', 'PHOTO', 'Law Firm', 'DENTAL', 'Clinic', 'REALTY']) {
+    for (const w of ['OFFICE', 'AGENCY', 'Design', 'PHOTO', 'Law Firm', 'DENTAL', 'Clinic', 'REALTY']) {
       expect(mid(w), w).toBe('office');
     }
+  });
+
+  it('a single name-like word indoors → bedroom (Wave 10 name rule)', () => {
+    expect(suggestScene('Sophia', 150, 'indoor')).toBe('bedroom');
+    expect(suggestScene('Olivia', 250, 'indoor')).toBe('bedroom');
+    expect(suggestScene('Emma', 100, 'indoor', 'neon')).toBe('bedroom');
+    // All-caps signage words are not names — the Wave 9 defaults hold.
+    expect(suggestScene('MAZZA', 150, 'indoor')).toBe('living');
+    // A name outdoors or oversized is not a bedroom sign.
+    expect(suggestScene('Sophia', 150, 'exposed')).not.toBe('bedroom');
+    expect(suggestScene('Sophia', 300, 'indoor')).not.toBe('bedroom');
+    // Two-word names keep the older reading.
+    expect(suggestScene('THE MAZZAS', 120, 'indoor')).toBe('living');
+  });
+
+  it('unsteered neon → textured backdrops (Wave 10 neon rule)', () => {
+    expect(suggestScene('XYZ', 150, 'indoor', 'neon')).toBe('greenery');
+    expect(suggestScene('XYZ', 250, 'indoor', 'neon')).toBe('brick');
+    expect(suggestScene('XYZ', 150, 'exposed', 'neon')).toBe('brick');
+    // Keywords still outrank the neon rule.
+    expect(suggestScene('BAR', 150, 'indoor', 'neon')).toBe('bar');
+    expect(suggestScene('BAKERY', 150, 'indoor', 'neon')).toBe('bakery');
+    // Without neon, the old defaults are untouched.
+    expect(suggestScene('XYZ', 150, 'indoor', 'front')).toBe('living');
   });
 
   it('table order wins: food before retail (Cake Shop is a bakery)', () => {
@@ -88,8 +121,11 @@ describe('suggestScene — overrides and defaults', () => {
 });
 
 describe('scene meta', () => {
-  it('all six scenes exist with labels, mode words and captions', () => {
-    expect(PRESENT_SCENES.map((s) => s.id)).toEqual(['bakery', 'retail', 'living', 'bar', 'playroom', 'office']);
+  it('all ten scenes exist with labels, mode words and captions', () => {
+    expect(PRESENT_SCENES.map((s) => s.id)).toEqual([
+      'bakery', 'retail', 'living', 'bar', 'playroom', 'office',
+      'bedroom', 'studio', 'brick', 'greenery',
+    ]);
     for (const s of PRESENT_SCENES) {
       expect(s.label.length).toBeGreaterThan(3);
       expect(s.brightLabel.length).toBeGreaterThan(0);

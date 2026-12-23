@@ -114,7 +114,7 @@ export function PresentOverlay() {
   const sceneId = presentScene.value;
   const meta = presentSceneMeta(sceneId);
   const dark = !!presentDarkByScene.value[sceneId];
-  const suggested = suggestScene(p.text, p.letterHeightMm, p.environment);
+  const suggested = suggestScene(p.text, p.letterHeightMm, p.environment, p.lightingMode);
   const orderedScenes = [
     presentSceneMeta(suggested),
     ...PRESENT_SCENES.filter((s) => s.id !== suggested),

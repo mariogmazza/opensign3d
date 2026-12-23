@@ -115,6 +115,62 @@ export const PRESENT_SCENES: PresentSceneMeta[] = [
         'After hours. One lamp, a quiet room, and the sign lit like the studio never really closes.',
     },
   },
+  {
+    id: 'bedroom',
+    label: 'Bedroom',
+    family: 'room',
+    brightLabel: 'Day',
+    darkLabel: 'Night',
+    wallWidthM: 11,
+    caption: {
+      bright:
+        'Over the bed where it will live — pillows, lamps, pictures on the wall, daylight over the duvet.',
+      dark:
+        'Lights out. The lamps go warm and low, and the sign\u2019s own colour washes the wall and the bedding — the whole room glows its colour.',
+    },
+  },
+  {
+    id: 'studio',
+    label: 'Beauty studio',
+    family: 'room',
+    brightLabel: 'Day',
+    darkLabel: 'Evening',
+    wallWidthM: 11,
+    caption: {
+      bright:
+        'A beauty studio wall over the reception desk — two chairs, a plant, spotlights washing the wall, your name over the desk.',
+      dark:
+        'Evening appointments. The spots warm the wall, the desk lamps down, and the sign carries the room.',
+    },
+  },
+  {
+    id: 'brick',
+    label: 'Brick wall',
+    family: 'storefront',
+    brightLabel: 'Day',
+    darkLabel: 'Night',
+    wallWidthM: 15,
+    caption: {
+      bright:
+        'Nothing but brick, floor and your sign — the exposed-brick wall bars and cafés put their neon on.',
+      dark:
+        'Night on brick. The wall goes dark, the floor catches a little light, and the sign is the whole show.',
+    },
+  },
+  {
+    id: 'greenery',
+    label: 'Greenery wall',
+    family: 'room',
+    brightLabel: 'Day',
+    darkLabel: 'Night',
+    wallWidthM: 11,
+    caption: {
+      bright:
+        'A living wall of leaves with your sign mounted on it — the event-wall look, in daylight.',
+      dark:
+        'Night on the leaf wall. The leaves go deep green, and the sign\u2019s glow reflects off them.',
+    },
+  },
 ];
 
 export function presentSceneMeta(id: PresentSceneId): PresentSceneMeta {
@@ -127,19 +183,38 @@ const FOOD = [
   'bistro', 'restaurant', 'taco', 'sushi', 'bbq',
 ];
 const BAR = ['bar', 'pub', 'tavern', 'beer', 'wine', 'cocktail', 'club', 'open', 'brew'];
+/* Wave 10 — the beauty row (Mario's reference set is dominated by
+ * beauty-business signage: MATISEN AESTHETICS, LUMI, Cherry Lash).
+ * It sits BEFORE retail/office: 'salon' and 'studio' used to land in
+ * those rows, but a salon sign's home is the beauty studio scene. */
+const BEAUTY = [
+  'beauty', 'aesthetics', 'aesthetic', 'salon', 'lash', 'nails', 'spa',
+  'brows', 'makeup', 'glam', 'studio',
+];
 const RETAIL = [
-  'shop', 'store', 'salon', 'barber', 'boutique', 'market', 'flowers',
+  'shop', 'store', 'barber', 'boutique', 'market', 'flowers',
   'florist', 'pharmacy', 'books', 'shoes', 'jewel', 'optical', 'pet',
 ];
 const HOME = ['home', 'family', 'welcome', 'love', 'house', 'sweet', 'farm', 'cottage'];
 const PLAY = ['play', 'game', 'gaming', 'kids', 'kid', 'arcade', 'stream', 'toy'];
-const OFFICE = ['office', 'studio', 'agency', 'design', 'photo', 'law', 'dental', 'clinic', 'realty'];
+const OFFICE = ['office', 'agency', 'design', 'photo', 'law', 'dental', 'clinic', 'realty'];
 
 /** Short words that must match a whole token ('bar' must not fire on
  *  'barber', 'open' not on 'opening'). Longer words may also match as
  *  a token prefix ('cafe' → 'cafeteria'; 'pizzeria' is listed
- *  separately — it does not start with 'pizza'). */
-const EXACT_ONLY = new Set(['bar', 'pub', 'open', 'law', 'pet', 'kid', 'toy', 'bbq']);
+ *  separately — it does not start with 'pizza'). 'spa' is exact-only
+ *  so it can't fire on 'space'. */
+const EXACT_ONLY = new Set(['bar', 'pub', 'open', 'law', 'pet', 'kid', 'toy', 'bbq', 'spa']);
+
+/** A single name-like word, typed the way people type a name —
+ *  'Sophia', 'Olivia' — title case, letters only. All-caps words
+ *  ('MAZZA', 'DESK') read as signage words, not names, and keep the
+ *  older defaults (Wave 9 tests pin that behaviour). */
+function isNameLike(text: string): boolean {
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length !== 1) return false;
+  return /^[A-Z][a-z]{2,}$/.test(tokens[0]!);
+}
 
 function hit(text: string, words: string[]): boolean {
   const tokens = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -151,24 +226,35 @@ function hit(text: string, words: string[]): boolean {
 }
 
 /**
- * The suggestion. Keyword rows first (table order: food → bar → retail
- * → home → play → office); then the size/environment override for
- * wordless matches (≥200 mm letters or a non-indoor home prefers a
- * storefront; ≤150 mm + indoors prefers a room); then the default
- * (indoor → living room, otherwise the bakery storefront).
+ * The suggestion. Keyword rows first (table order: food → bar →
+ * beauty → retail → home → play → office); then the Wave 10 name
+ * rule (a single name-like word indoors is a bedroom name sign —
+ * the reference set's biggest category); then the Wave 10 neon
+ * rule (an unsteered neon sign belongs on the textured backdrops —
+ * brick for big/outdoor, greenery for room-scale indoor); then the
+ * size/environment override for wordless matches (≥200 mm letters
+ * or a non-indoor home prefers a storefront; ≤150 mm + indoors
+ * prefers a room); then the default (indoor → living room,
+ * otherwise the bakery storefront).
  */
 export function suggestScene(
   text: string,
   letterHeightMm: number,
   environment: 'indoor' | 'sheltered' | 'exposed',
+  lightingMode?: string,
 ): PresentSceneId {
   const t = text;
   if (hit(t, FOOD)) return 'bakery';
   if (hit(t, BAR)) return 'bar';
+  if (hit(t, BEAUTY)) return 'studio';
   if (hit(t, RETAIL)) return 'retail';
   if (hit(t, HOME)) return 'living';
   if (hit(t, PLAY)) return 'playroom';
   if (hit(t, OFFICE)) return 'office';
+  if (environment === 'indoor' && letterHeightMm <= 250 && isNameLike(t)) return 'bedroom';
+  if (lightingMode === 'neon') {
+    return environment !== 'indoor' || letterHeightMm >= 200 ? 'brick' : 'greenery';
+  }
   if (letterHeightMm >= 200 || environment !== 'indoor') return 'bakery';
   if (letterHeightMm <= 150 && environment === 'indoor') return 'living';
   return environment === 'indoor' ? 'living' : 'bakery';

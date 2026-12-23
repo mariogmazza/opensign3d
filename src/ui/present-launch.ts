@@ -16,7 +16,7 @@ import { suggestScene } from '../viewport/present-suggest';
 export function openPresent(): void {
   if (!presentSceneTouched.value) {
     const p = project.value;
-    presentScene.value = suggestScene(p.text, p.letterHeightMm, p.environment);
+    presentScene.value = suggestScene(p.text, p.letterHeightMm, p.environment, p.lightingMode);
   }
   presentOpen.value = true;
 }

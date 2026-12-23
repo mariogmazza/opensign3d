@@ -31,7 +31,9 @@ export function backToLanding(): void {
  * Session state ONLY (spec §1): scene / mode / camera choices live
  * here, never in the project file, and Present never writes to the
  * project — it is a read-only presentation of the current design. */
-export type PresentSceneId = 'bakery' | 'retail' | 'living' | 'bar' | 'playroom' | 'office';
+export type PresentSceneId =
+  | 'bakery' | 'retail' | 'living' | 'bar' | 'playroom' | 'office'
+  | 'bedroom' | 'studio' | 'brick' | 'greenery';
 export type PresentPreset = 'front' | 'three-quarter' | 'street' | 'closeup';
 
 export const presentOpen = signal(false);
