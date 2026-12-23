@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   project,
   updateProject,
@@ -76,9 +76,11 @@ function Viewport3DLazy() {
 
 export function Wizard() {
   const s = step.value;
+  const lastStepRef = useRef(1);
   // Wave 8 §0.2: stage focus never leaks across steps.
   useEffect(() => {
     stageFocus.value = { kind: 'none' };
+    lastStepRef.current = s;
   }, [s]);
   return (
     <>
@@ -96,18 +98,24 @@ export function Wizard() {
         ))}
       </div>
 
-      {cutEditorOpen.value && s === 2 ? (
-        <CutEditorLazy />
-      ) : (
-        <>
-          {s === 1 && <StepWords />}
-          {s === 2 && <StepSize />}
-        </>
-      )}
-      {s === 3 && <StepLight />}
-      {s === 4 && <StepPlace />}
-      {s === 5 && <StepLook />}
-      {s === 6 && <StepPrint />}
+      {/* Motion (Canva pass 2, §2.3 step change): the 3D stage above
+       * is the persistent shared element; the panel below it slides
+       * 12 px in the direction of travel + fades, keyed per step so
+       * every step change replays it. Direction from the step delta. */}
+      <div class="step-panel" key={s} data-dir={s >= lastStepRef.current ? 'fwd' : 'back'}>
+        {cutEditorOpen.value && s === 2 ? (
+          <CutEditorLazy />
+        ) : (
+          <>
+            {s === 1 && <StepWords />}
+            {s === 2 && <StepSize />}
+          </>
+        )}
+        {s === 3 && <StepLight />}
+        {s === 4 && <StepPlace />}
+        {s === 5 && <StepLook />}
+        {s === 6 && <StepPrint />}
+      </div>
 
       <StepBar
         step={s}

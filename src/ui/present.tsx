@@ -142,12 +142,30 @@ export function PresentOverlay() {
         }
       : null;
 
+  /* Motion (Canva pass 2, §2.3): exit runs at 0.7× the entrance —
+   * the close button starts the outro, the unmount follows it.
+   * Scene and Day/Dusk/Night switches dissolve the stage through
+   * its own dark (450 ms) instead of cutting. */
+  const [leaving, setLeaving] = useState(false);
+  const [xfading, setXfading] = useState(false);
+  const xfadeRef = useRef<number | undefined>(undefined);
+  const xfade = () => {
+    setXfading(true);
+    window.clearTimeout(xfadeRef.current);
+    xfadeRef.current = window.setTimeout(() => setXfading(false), 460);
+  };
+  const close = () => {
+    setLeaving(true);
+    window.setTimeout(() => (presentOpen.value = false), 270);
+  };
   const pickScene = (id: PresentSceneId) => {
+    if (id !== sceneId) xfade();
     presentScene.value = id;
     presentSceneTouched.value = true;
     setSaved(false);
   };
   const toggleDark = () => {
+    xfade();
     presentDarkByScene.value = { ...presentDarkByScene.value, [sceneId]: !dark };
     setSaved(false);
   };
@@ -169,12 +187,12 @@ export function PresentOverlay() {
   };
 
   return (
-    <div class="present-overlay" role="dialog" aria-label="Present my sign">
+    <div class={`present-overlay${leaving ? ' leaving' : ''}`} role="dialog" aria-label="Present my sign">
       <div class="present-top">
         <button
           type="button"
           class="chip present-back"
-          onClick={() => (presentOpen.value = false)}
+          onClick={close}
         >
           ← Back
         </button>
@@ -203,7 +221,7 @@ export function PresentOverlay() {
           <p>Couldn't build those words — try different letters.</p>
         </div>
       ) : (
-        <div class="present-stage">
+        <div class={`present-stage${xfading ? ' xfading' : ''}`}>
           <SceneLazy
             priority
             spec={spec}
