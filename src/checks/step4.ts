@@ -182,7 +182,7 @@ export function assessStep4(args: {
       out.push({
         id: 'WP-03',
         level: 'ready',
-        message: `✓ The power cable leaves through a printed gland boss (M12 / PG7 gland, on the buy list) entering from below, with a drip loop in the build steps — water runs off the cable, not into the sign.`,
+        message: `✓ The power cable leaves through a printed gland boss (PG7 gland, on the buy list) entering from below, with a drip loop in the build steps — water runs off the cable, not into the sign.`,
       });
     }
   }

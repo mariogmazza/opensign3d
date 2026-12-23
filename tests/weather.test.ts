@@ -179,7 +179,7 @@ describe('drain placement on a real glyph', () => {
     const layout = layoutText(font, 'O', 150);
     const g = layout.glyphs[0]!;
     const led = layoutLeds(layout.glyphs, {
-      product: ledProduct('strip-8mm-60'),
+      product: ledProduct('strip-10mm-60'),
       wallMm: 4,
       baseMm: 2.4,
       depthMm: 40,

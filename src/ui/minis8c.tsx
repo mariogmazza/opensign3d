@@ -402,7 +402,7 @@ export function BuyRows(props: {
     ...(props.env !== 'indoor' && permit.weather.glandGlyphIndex != null
       ? [
           {
-            label: 'Cable gland M12×1.5 / PG7',
+            label: 'Cable gland PG7',
             qty: '1',
             note: `for the printed boss on letter ${permit.layout.glyphs[permit.weather.glandGlyphIndex]?.char ?? ''}`,
             anchor: 'gland' as BuyItemKey,

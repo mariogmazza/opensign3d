@@ -17,7 +17,13 @@
  * documented — if this number passes, the real branch passes.
  */
 import type { LedLayoutResult } from './layout';
-import { LOOP_OHM_PER_M, type LedProduct, type PsuPlan } from './products';
+import {
+  LOOP_OHM_PER_M,
+  defaultController,
+  injectionIntervalMm,
+  type LedProduct,
+  type PsuPlan,
+} from './products';
 
 export interface WireGauge {
   awg: number;
@@ -32,8 +38,12 @@ export const WIRE_GAUGES: WireGauge[] = [
   { awg: 16, mm2: 1.31, ampacityA: 10 },
 ];
 
-/** Loop resistance for a gauge, scaled from the spec's 0.5 mm² anchor
- *  (0.5 mm² copper ≈ 35 mΩ per metre of loop, ENG §3.4). */
+/** Loop resistance for a gauge, scaled from the 0.5 mm² anchor.
+ *  The anchor is the true LOOP figure — 70 mΩ/m out-and-back for
+ *  0.5 mm² (dossier §5, R2; the single conductor is 35 mΩ/m, and
+ *  the app ran on that for a full hardware generation, halving
+ *  every drop it ever estimated). Per-gauge loop values: 22 AWG
+ *  0.106 · 20 AWG 0.070 · 18 AWG 0.043 · 16 AWG 0.027 Ω/m. */
 export function loopOhmPerM(gauge: WireGauge): number {
   return LOOP_OHM_PER_M * (0.5 / gauge.mm2);
 }
@@ -84,6 +94,9 @@ export interface BuyItem {
 export interface PowerPlan {
   lit: boolean;
   voltage: number;
+  /** The build's controller (addressable strips only), with its
+   *  fit verdict against the largest letter (dossier §8, R7). */
+  controller: { product: ReturnType<typeof defaultController>; fitsInLargestLetter: boolean } | null;
   branches: BranchPlan[];
   totalWatts: number;
   totalAmps: number;
@@ -172,9 +185,12 @@ export function planPower(args: {
     // is given up on (a feed is cheaper than re-wiring a letter).
     let gauge = WIRE_GAUGES[WIRE_GAUGES.length - 1]!;
     let feeds = 1;
-    // R9: a 12 V strip run is re-fed at least every 5 m.
-    if (voltage === 12 && g.fittedLengthMm > 5000) {
-      feeds = Math.floor(g.fittedLengthMm / 5000) + 1;
+    // R9, voltage-aware (dossier §5, R3): 5 V pixel strip is
+    // re-fed every ~120 LEDs, 12 V every 5 m, 24 V every 7.5 m —
+    // whether or not the drop math asks.
+    const interval = injectionIntervalMm(product);
+    if (g.fittedLengthMm > interval) {
+      feeds = Math.floor(g.fittedLengthMm / interval) + 1;
     }
     let dropPct = Infinity;
     outer: for (const cand of WIRE_GAUGES) {
@@ -254,11 +270,55 @@ export function planPower(args: {
       qty: `${Math.max(4, branches.length * 2)}`,
       note: 'For the branch joins at the supply — no soldering at the wall.',
     });
+    /* The controller (dossier §8, R7): every addressable build has
+     * one — it was missing from the kit entirely. Strips only:
+     * modules and neon flex are dumb loads (supply + dimmer). */
+    if (product.kind === 'strip') {
+      const ctl = defaultController(product);
+      partsList.push({
+        label: `Controller — ${ctl.name}`,
+        qty: '1',
+        note: `${ctl.dims.join(' × ')} mm. ${ctl.mount}. The supply feeds it; it feeds the first letter.`,
+      });
+      /* The JST-SM pigtail bottleneck (dossier §6, R8): the plug on
+       * the strip itself is rated 3 A — a hotter branch must be
+       * soldered or WAGO-fed, not plugged. */
+      const hot = branches.filter((b) => b.amps > 3);
+      if (hot.length > 0) {
+        partsList.push({
+          label: 'Solder / WAGO feed joints (no JST plugs)',
+          qty: `${hot.length} branch${hot.length > 1 ? 'es' : ''}`,
+          note: 'These branches draw over 3 A — the strip\u2019s JST-SM pigtail is only rated 3 A, so feed them soldered or WAGO-spliced, never through the plug.',
+        });
+      }
+    }
   }
+
+  const controller =
+    lit && product.kind === 'strip'
+      ? {
+          product: defaultController(product),
+          fitsInLargestLetter: (() => {
+            const c = defaultController(product);
+            let best: { w: number; h: number } | null = null;
+            for (const g of led.glyphs) {
+              if (!best || g.innerWidthMm * g.innerHeightMm > best.w * best.h) {
+                best = { w: g.innerWidthMm, h: g.innerHeightMm };
+              }
+            }
+            if (!best) return false;
+            const [cl, cw, ch] = c.dims;
+            const footprint =
+              (cl + 4 <= best.w && cw + 4 <= best.h) || (cw + 4 <= best.w && cl + 4 <= best.h);
+            return footprint && ch + 4 <= args.depthMm;
+          })(),
+        }
+      : null;
 
   return {
     lit,
     voltage,
+    controller,
     branches,
     totalWatts,
     totalAmps,

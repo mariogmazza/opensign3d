@@ -188,7 +188,7 @@ export function StepPlace() {
       ? !exitMark?.hasHole
         ? `No room for a cable hole in letter ${layout.glyphs[exitFocus]!.char} — pick another letter`
         : outdoor
-          ? `The cable leaves through the M12 gland on letter ${layout.glyphs[exitFocus]!.char} — it enters from below, so rain can't follow it in`
+          ? `The cable leaves through the PG7 gland on letter ${layout.glyphs[exitFocus]!.char} — it enters from below, so rain can't follow it in`
           : `The cable leaves through letter ${layout.glyphs[exitFocus]!.char}`
       : null;
   /* Per-location PSU positions for the card minis — the same
@@ -334,7 +334,7 @@ export function StepPlace() {
             </li>
             <li>
               <b>Cable gland boss</b> on letter {glandChar ?? '—'} — the power cable enters from
-              below through an M12 / PG7 gland, with a drip loop in the build steps.
+              below through a PG7 gland, with a drip loop in the build steps.
             </li>
             <li>
               <b>Face gasket</b> — a TPU cord in a groove around every rim

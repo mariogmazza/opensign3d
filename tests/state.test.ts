@@ -14,7 +14,7 @@ describe('project state defaults (TECH-PLAN §3.1)', () => {
     expect(p.text).toBe('OPEN');
     expect(p.fontId).toBe('anton');
     expect(p.letterHeightMm).toBe(150);
-    expect(p.voltage).toBe(12);
+    expect(p.voltage).toBe(5);
     expect(p.environment).toBe('indoor');
     expect(p.material).toBe('petg');
     expect(p.lightingMode).toBe('front');

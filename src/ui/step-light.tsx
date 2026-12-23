@@ -168,7 +168,7 @@ export function StepLight() {
       patch.voltage = neon.voltage;
     }
     if (mode !== 'neon' && mode !== 'none' && product.kind === 'neon') {
-      const strip = ledProduct('strip-8mm-60');
+      const strip = ledProduct('strip-10mm-60-5v');
       patch.ledProductId = strip.id;
       patch.voltage = strip.voltage;
     }

@@ -144,7 +144,7 @@ describe('Wave 10 script fonts', () => {
       expect(def!.cssFamily.length).toBeGreaterThan(2);
       expect(def!.blurb.length).toBeGreaterThan(10);
     }
-    expect(FONTS).toHaveLength(5);
+    expect(FONTS).toHaveLength(9); // 5 launch faces + the 4 fix-round faces (tests/new-fonts.test.ts)
   });
 
   it('a script word lays out with real glyph rings', () => {
@@ -162,17 +162,22 @@ describe('Wave 10 script fonts', () => {
      * width, which is exactly why real neon name signs use monoline
      * scripts: at 250 mm letters the narrowest stroke is ~9 mm,
      * enough for the 6 mm tube's groove plus its 1.2 mm side walls
-     * (EL-02). The word is the reference set's own: Olivia. */
+     * (EL-02). The word is Love — the classic neon name-sign word.
+     * (Olivia at this size is ~3.5 m of tube: at the REAL loop
+     * resistance, dossier R2, a single end feed drops ~5.9% and
+     * the DROP block correctly refuses it single-fed — asserted
+     * in the next test.) */
     const p: SignProject = {
-      ...defaultProject('Olivia'),
+      ...defaultProject('Love'),
       fontId: 'sacramento',
       letterHeightMm: 250,
       lightingMode: 'neon',
       ledProductId: 'neon-6x12',
+      voltage: 12,
       colors: { shell: '#3A2A33', base: '#241A20', face: '#FF7AB8' },
     };
     const { layout, led, parts, assessment, permit } = await runPipeline(p);
-    expect(layout.glyphCount).toBe(6);
+    expect(layout.glyphCount).toBe(4);
     // The neon path exists for every glyph — the tube has somewhere to live.
     for (const g of led.glyphs) expect(g.pathPoints.length).toBeGreaterThan(10);
     expect(parts.length).toBeGreaterThan(0);
@@ -181,18 +186,49 @@ describe('Wave 10 script fonts', () => {
     expect(permit).not.toBeNull();
   });
 
-  it('the monoline script also builds front-lit at showcase size', async () => {
+  it('Olivia in neon at 250 mm honestly trips the DROP block (real loop resistance)', async () => {
+    /* ~3.5 m of 12 V tube fed from one end: at the dossier's true
+     * 70 mΩ/m loop figure the far end loses ~5.9% — past the 5%
+     * block. Under the app's old half-resistance constant this
+     * sailed through at ~3%: the correction is the app catching a
+     * sign that would really glow dimmer at the far end. */
     const p: SignProject = {
       ...defaultProject('Olivia'),
       fontId: 'sacramento',
+      letterHeightMm: 250,
+      lightingMode: 'neon',
+      ledProductId: 'neon-6x12',
+      voltage: 12,
+    };
+    const { assessment, permit } = await runPipeline(p);
+    expect(assessment.verdicts.some((v) => v.id === 'DROP' && v.level === 'error')).toBe(true);
+    expect(permit).toBeNull();
+  });
+
+  it('front-lit script with a real strip is honestly refused (DROP)', async () => {
+    /* This test used to assert a front-lit script PERMIT — and it
+     * only passed on invented hardware: a 5 mm strip that does not
+     * exist (dossier R1) at 4.8 W/m (a third of the real figure)
+     * under a loop resistance half the real one (R2). With real
+     * parts the build is hungry — ~4.5 m of 14.4 W/m strip — and
+     * the far end of the run drops ~11% on a single feed, so the
+     * DROP block refuses it, and the swash-L back plate also fails
+     * its bed-contact check (PR-03). Both refusals are the app
+     * being right: real monoline scripts are lit as neon or left
+     * unlit — the hero test above proves the neon path permits. */
+    const p: SignProject = {
+      ...defaultProject('Love'),
+      fontId: 'sacramento',
       letterHeightMm: 400,
       lightingMode: 'front',
-      ledProductId: 'strip-5mm-60',
+      ledProductId: 'strip-10mm-60',
+      voltage: 12,
     };
     const { assessment, permit } = await runPipeline(p);
     const errors = assessment.verdicts.filter((v) => v.level === 'error');
-    expect(errors, JSON.stringify(errors, null, 1)).toHaveLength(0);
-    expect(permit).not.toBeNull();
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.some((v) => v.id === 'DROP')).toBe(true);
+    expect(permit).toBeNull();
   });
 
   it('Great Vibes builds unlit — and the checker honestly blocks its neon groove', async () => {
