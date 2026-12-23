@@ -470,7 +470,15 @@ function applyPresentCamera(preset: PresentPreset, snap: boolean): void {
   if (!builtPresent || !camera || !controls) return;
   builtPresentPreset = preset;
   builtPresentAspect = camera.aspect || 1;
-  const pr = builtPresent.presets[preset];
+  /* Per-mode framing (design review Round 3): bright states may
+   * carry their own preset set (presetsBright) — the dark set is
+   * the default and stays byte-for-byte the framing earlier rounds
+   * passed. */
+  const activePresets =
+    builtPresentDark === false && builtPresent.presetsBright
+      ? builtPresent.presetsBright
+      : builtPresent.presets;
+  const pr = activePresets[preset];
   const target = presentToStage(pr.target);
   const pos = presentToStage(pr.pos);
   const aspect = camera.aspect || 1;
@@ -517,6 +525,11 @@ function applyPresentUpdate(spec: SceneSpec): void {
     builtPresent.applyMode(P.dark);
     if (scene) {
       scene.background = new THREE.Color(P.dark ? builtPresent.bg.dark : builtPresent.bg.bright);
+    }
+    if (builtPresent.presetsBright) {
+      // The mode change is also a framing change in this scene —
+      // tween the current preset to the new mode's framing.
+      applyPresentCamera(P.preset, false);
     }
   }
   if (P.spinSeq !== builtPresentSpinSeq) {
@@ -818,6 +831,24 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     wall.position.set((minX + maxX) / 2, (topY + floorY - 110) / 2, -8);
     wall.userData.noFrame = true;
     signParent.add(wall);
+    /* Frontal fill (design review Round 3): in this rotated
+     * elevation the glyph solids' camera-facing surfaces catch
+     * only the stage hemisphere's ground bounce, so the sign
+     * rendered at half strength — pale, desaturated grey — while
+     * the door/person flats lit normally. One fill light on the
+     * camera's side of the scene lights exactly the surfaces the
+     * camera sees; the glyphs keep the exact opacity and colours
+     * of the "Just the sign" view (the Round 2 contact shadow
+     * above stays — it grounds them). */
+    signParent.updateWorldMatrix(true, false);
+    const fillCentre = signParent.localToWorld(
+      new THREE.Vector3((minX + maxX) / 2, (topY + floorY - 110) / 2, 0),
+    );
+    const fill = new THREE.DirectionalLight(0xfff4e0, 2.2);
+    fill.position.copy(fillCentre).add(new THREE.Vector3(0, -2600, 1100));
+    fill.target.position.copy(fillCentre);
+    group.add(fill);
+    group.add(fill.target);
   }
 
   /* ---- Wave 8C §4.1: environment context (wall + porch roof) ---- */
