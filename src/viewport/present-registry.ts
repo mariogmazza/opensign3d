@@ -28,6 +28,13 @@ export interface PresentBuildResult {
    *  only — never a rebuild (spec §5). */
   applyMode: (dark: boolean) => void;
   presets: Record<PresentPreset, PresentCameraPreset>;
+  /** Optional BRIGHT-state camera presets (design review Round 3:
+   *  the bakery's passed dusk framing crops the shop out of its own
+   *  day frame — a photographer reframes when the light changes).
+   *  When present, the stage frames bright states from this set and
+   *  dark states from `presets`, tweening between them on the
+   *  Day/Dusk toggle. Scenes that frame both states alike omit it. */
+  presetsBright?: Record<PresentPreset, PresentCameraPreset>;
   /** Scene background colours for the two states. */
   bg: { bright: string; dark: string };
   /** False when the sign is too wide for any room at its true size —
