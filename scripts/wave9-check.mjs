@@ -16,7 +16,7 @@ import { restorePassedFrames } from './passed-guard.mjs';
 const appDir = path.dirname(fileURLToPath(import.meta.url)) + '/..';
 const outDir = path.resolve(appDir, '../shots');
 mkdirSync(outDir, { recursive: true });
-const EXECUTABLE = '/home/hatch/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome';
+const EXECUTABLE = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
 const PORT = 4179;
 const BASE = `http://127.0.0.1:${PORT}/`;
 const server = spawn(
@@ -80,7 +80,7 @@ async function shot(page, name) {
 try {
   await waitForServer();
   const browser = await chromium.launch({
-    executablePath: EXECUTABLE,
+    ...(EXECUTABLE ? { executablePath: EXECUTABLE } : {}),
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
 
