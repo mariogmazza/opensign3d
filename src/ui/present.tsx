@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import { project } from '../state/project';
 import { buildError, currentDisplay, currentLayout } from '../state/derived';
 import {
@@ -31,6 +32,50 @@ const PRESET_LABELS: Record<PresentPreset, string> = {
   street: 'From the street',
   closeup: 'Close-up',
 };
+
+/**
+ * A horizontally scrolling chip row with honest edge dissolves.
+ * The Round 5 fix masked the scroller itself, but Chromium
+ * resolves a mask gradient against the scroller's full content
+ * width, so the fade never landed on the visible edge and labels
+ * still sliced mid-word in frame (Round 5 finding). Here the
+ * dissolves are painted overlays on this non-scrolling wrapper
+ * (.fade-row in app.css) — pinned to the row's visible edges —
+ * and each is shown only while the row actually overflows that
+ * edge, measured on render, scroll and resize.
+ */
+function ScrollRow(props: {
+  wrapClass?: string;
+  rowClass: string;
+  label?: string;
+  children: ComponentChildren;
+}) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ left: false, right: false });
+  const measure = () => {
+    const el = rowRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollWidth - el.clientWidth - el.scrollLeft > 4;
+    setFade((f) => (f.left === left && f.right === right ? f : { left, right }));
+  };
+  useEffect(() => {
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  });
+  return (
+    <div
+      class={`fade-row${props.wrapClass ? ` ${props.wrapClass}` : ''}`}
+      data-fade-left={fade.left}
+      data-fade-right={fade.right}
+    >
+      <div ref={rowRef} class={props.rowClass} aria-label={props.label} onScroll={measure}>
+        {props.children}
+      </div>
+    </div>
+  );
+}
 
 /**
  * Wave 9 — Present my sign (spec §1): a full-screen overlay that puts
@@ -133,7 +178,7 @@ export function PresentOverlay() {
         >
           ← Back
         </button>
-        <div class="present-scenes" aria-label="Scenes">
+        <ScrollRow wrapClass="present-scenes-wrap" rowClass="present-scenes" label="Scenes">
           {orderedScenes.map((m) => (
             <button
               key={m.id}
@@ -146,7 +191,7 @@ export function PresentOverlay() {
               {m.id === suggested && <span class="present-badge">Picked for your words</span>}
             </button>
           ))}
-        </div>
+        </ScrollRow>
       </div>
 
       {!scenes ? (
@@ -191,7 +236,7 @@ export function PresentOverlay() {
       </div>
 
       <div class="present-controls">
-        <div class="present-ctl-row">
+        <ScrollRow rowClass="present-ctl-row">
           <button type="button" class="chip" aria-pressed={dark} onClick={toggleDark}>
             {dark ? `☾ ${meta.darkLabel}` : `☀ ${meta.brightLabel}`}
           </button>
@@ -203,8 +248,8 @@ export function PresentOverlay() {
           >
             Spin {presentSpin.value ? 'on' : 'off'}
           </button>
-        </div>
-        <div class="present-ctl-row" aria-label="Camera views">
+        </ScrollRow>
+        <ScrollRow rowClass="present-ctl-row" label="Camera views">
           {(Object.keys(PRESET_LABELS) as PresentPreset[]).map((id) => (
             <button
               key={id}
@@ -216,7 +261,7 @@ export function PresentOverlay() {
               {id === 'street' && meta.family === 'room' ? 'From the door' : PRESET_LABELS[id]}
             </button>
           ))}
-        </div>
+        </ScrollRow>
       </div>
 
       <div class="present-bottom">

@@ -164,9 +164,10 @@ textarea {
   padding: 10px 18px;
   color: var(--ink);
   /* A chip label is one unit: it never wraps or clips inside its
-   * own chip — in a scrolling row the ROW fades at its edges
-   * instead (design review carried note, Rounds 2–4: labels were
-   * hard-clipped mid-word at the row edge, "Shop st…"). */
+   * own chip — in a scrolling row the row's edge dissolves the
+   * outgoing chip instead (.fade-row overlays; design review
+   * Rounds 2–5: labels were hard-clipped mid-word at the row
+   * edge, "Shop st…"). */
   white-space: nowrap;
 }
 
@@ -814,26 +815,66 @@ input:focus-visible,
 .present-back {
   flex: none;
 }
+/* Chip-row edge dissolves (design review Round 5 FINDING, closed
+ * here). The Round 5 fix put a mask-image on the scroller itself;
+ * in frame the labels still sliced at full opacity — probe-verified
+ * why: Chromium resolves the mask gradient's percentage stops
+ * against the scroller's full CONTENT width (998px of chips behind
+ * a 262px window), so the "opaque until calc(100% - 24px)"
+ * plateau covered the entire visible row and the fade itself sat
+ * off-screen. The dissolve is now a painted overlay on this
+ * NON-scrolling wrapper — pinned to the row's visible edge
+ * whatever the content width — 40px wide so it reads as a real
+ * dissolve in a still frame. present.tsx measures the scroller and
+ * sets data-fade-left/right, so an edge only dissolves while the
+ * row actually overflows it; scroll-snap on the rows keeps them
+ * resting on chip boundaries after a flick. */
+.fade-row {
+  position: relative;
+}
+.fade-row::before,
+.fade-row::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 1;
+}
+.fade-row::before {
+  left: 0;
+  background: linear-gradient(to left, rgba(255, 249, 241, 0), var(--paper));
+}
+.fade-row::after {
+  right: 0;
+  background: linear-gradient(to right, rgba(255, 249, 241, 0), var(--paper));
+}
+.fade-row[data-fade-left='true']::before {
+  opacity: 1;
+}
+.fade-row[data-fade-right='true']::after {
+  opacity: 1;
+}
+.present-scenes-wrap {
+  flex: 1;
+  min-width: 0;
+}
 .present-scenes {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  flex: 1;
   scrollbar-width: none;
   padding-bottom: 2px;
-  /* Edge fade (design review carried note → Round 5 fix): a chip
-   * sliding out of the row fades away instead of being sliced
-   * mid-word at the row's edge. The fade reaches full opacity at
-   * 16px — inside the first chip's own padding, so a chip at rest
-   * at the edge still reads whole. */
-  -webkit-mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 24px), transparent);
+  scroll-snap-type: x proximity;
 }
 .present-scenes::-webkit-scrollbar {
   display: none;
 }
 .present-scenes .chip {
   flex: none;
+  scroll-snap-align: start;
 }
 .present-badge {
   display: block;
@@ -882,15 +923,14 @@ input:focus-visible,
   gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
-  /* Same edge fade as .present-scenes — see the note there. */
-  -webkit-mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 24px), transparent);
+  scroll-snap-type: x proximity;
 }
 .present-ctl-row::-webkit-scrollbar {
   display: none;
 }
 .present-ctl-row .chip {
   flex: none;
+  scroll-snap-align: start;
 }
 .present-ctl-row .chip[aria-pressed="true"] {
   background: var(--blue);
