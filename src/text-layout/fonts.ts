@@ -56,6 +56,39 @@ export const FONTS: FontDef[] = [
     blurb: 'Thin monoline script — the classic neon name look',
     file: 'fonts/Sacramento-Regular.ttf',
   },
+  /* Mario, 2026-12-22 (22:29): "I want font that is not the one
+   * you're using now, I want better font." Four faces in styles the
+   * library had none of — geometric sans, retro display, serif
+   * display, rounded — each a different character, not more of the
+   * same. All OFL, via Google Fonts. */
+  {
+    id: 'jost',
+    cardName: 'Metro Geometric',
+    cssFamily: 'Jost',
+    blurb: 'Clean circles and lines — the modern shopfront look',
+    file: 'fonts/Jost-SemiBold.ttf',
+  },
+  {
+    id: 'bungee',
+    cardName: 'Retro Marquee',
+    cssFamily: 'Bungee',
+    blurb: 'Vintage theatre letters — diners, barbers, arcades',
+    file: 'fonts/Bungee-Regular.ttf',
+  },
+  {
+    id: 'playfair',
+    cardName: 'Elegant Serif',
+    cssFamily: 'Playfair Display',
+    blurb: 'High-fashion serif — boutiques, salons, jewellery',
+    file: 'fonts/PlayfairDisplay-Bold.ttf',
+  },
+  {
+    id: 'baloo2',
+    cardName: 'Soft Rounded',
+    cssFamily: 'Baloo 2',
+    blurb: 'Chunky rounded letters — bakeries, kids, ice cream',
+    file: 'fonts/Baloo2-Bold.ttf',
+  },
 ];
 
 export function fontDef(id: string): FontDef {
