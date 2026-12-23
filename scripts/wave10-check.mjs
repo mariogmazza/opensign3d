@@ -16,7 +16,7 @@
  *    are restored byte-identical at the end (passed-guard).
  * Run: npm run build && node scripts/wave10-check.mjs [port]
  */
-import { chromium } from 'playwright-core';
+import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -27,7 +27,7 @@ const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const outDir = path.join(appDir, '..', 'shots');
 const PORT = process.argv[2] ?? '4317';
 const BASE = `http://127.0.0.1:${PORT}/`;
-const EXECUTABLE = '/home/hatch/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome';
+const EXECUTABLE = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -284,7 +284,7 @@ const NEON_TRIM = { shell: '#3A2E33', base: '#241C20' };
 try {
   await waitForServer();
   const browser = await chromium.launch({
-    executablePath: EXECUTABLE,
+    ...(EXECUTABLE ? { executablePath: EXECUTABLE } : {}),
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
 
