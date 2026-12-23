@@ -50,6 +50,14 @@ export interface PresentBuildResult {
    *  lights, which inflated every reading by ~40% in the fix
    *  round's first probe. */
   signBody: THREE.Object3D;
+  /** Round 8 (root cause I, second pass): named set pieces the
+   *  scene's captions make claims about — pillows, the throw, the
+   *  bottle column, the power cord. The debug hook projects each
+   *  anchor's world bbox into the camera so the caption audit can
+   *  assert the claimed object is actually IN the exported frame
+   *  (centre in frame, and for fixtures like pendants, wholly in
+   *  frame) instead of keyword-matching the caption text. */
+  anchors?: Record<string, THREE.Object3D>;
 }
 
 export type PresentBuilder = (scene: PresentSceneId) => PresentBuildResult | null;

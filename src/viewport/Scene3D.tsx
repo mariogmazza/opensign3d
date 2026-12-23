@@ -1475,6 +1475,54 @@ function presentSignFrame(): {
   };
 }
 
+/** Round 8 (root cause I, second pass): project each named set
+ *  piece's world bbox into the camera. `inFrame` = the piece's
+ *  centre projects inside the frame; `wholeInFrame` = its whole
+ *  bbox does — the difference between "the lamp is in the shot"
+ *  and "the pendant is not severed by the top edge" (Round 7,
+ *  cause K). The caption audit asserts on these, not on words. */
+function presentAnchors(): Record<
+  string,
+  { inFrame: boolean; wholeInFrame: boolean; sidesInFrame: boolean; x: number; y: number }
+> {
+  const out: Record<
+    string,
+    { inFrame: boolean; wholeInFrame: boolean; sidesInFrame: boolean; x: number; y: number }
+  > = {};
+  if (!builtPresent?.anchors || !camera) return out;
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const v = new THREE.Vector3();
+  for (const [name, obj] of Object.entries(builtPresent.anchors)) {
+    const bb = new THREE.Box3().setFromObject(obj);
+    if (bb.isEmpty()) continue;
+    const c = bb.getCenter(new THREE.Vector3()).project(camera);
+    let whole = c.z < 1;
+    let sides = c.z < 1;
+    for (const cx of [bb.min.x, bb.max.x]) {
+      for (const cy of [bb.min.y, bb.max.y]) {
+        for (const cz of [bb.min.z, bb.max.z]) {
+          v.set(cx, cy, cz).project(camera);
+          if (v.z > 1 || Math.abs(v.x) > 1.03 || Math.abs(v.y) > 1.03) whole = false;
+          /* sidesInFrame: the piece's full WIDTH is inside the
+           * frame (no side-edge crop) — the honest form of
+           * "not half-cropped" for a floor-standing piece like
+           * the studio's bottle column, whose base is cropped by
+           * the frame's bottom edge exactly like the desk's. */
+          if (v.z > 1 || Math.abs(v.x) > 1.03) sides = false;
+        }
+      }
+    }
+    out[name] = {
+      inFrame: c.z < 1 && Math.abs(c.x) <= 1.02 && Math.abs(c.y) <= 1.02,
+      wholeInFrame: whole,
+      sidesInFrame: sides,
+      x: r3(c.x),
+      y: r3(c.y),
+    };
+  }
+  return out;
+}
+
 function snapshotStage(): void {
   // Dev/diagnostic hook (same precedent as __os3dViewport).
   (window as unknown as { __os3dStage?: unknown }).__os3dStage = {
@@ -1518,6 +1566,7 @@ function snapshotStage(): void {
           fov: camera ? Math.round(camera.fov * 10) / 10 : null,
           aspect: camera ? Math.round(camera.aspect * 1000) / 1000 : null,
           ...presentSignFrame(),
+          anchors: presentAnchors(),
         }
       : null,
   };

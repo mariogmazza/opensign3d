@@ -4,7 +4,7 @@ import {
   presentScene,
   presentSceneTouched,
 } from '../state/ui';
-import { suggestScene } from '../viewport/present-suggest';
+import { suggestScene } from '../viewport/scene-suggest';
 
 /**
  * Wave 9 — open Present my sign. The first open runs the context

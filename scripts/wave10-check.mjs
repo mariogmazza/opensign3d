@@ -77,6 +77,26 @@ async function waitScene(page, scene, dark) {
   );
   await page.waitForTimeout(1200);
 }
+
+/* Round 8: wait until the present camera has SETTLED (its sign
+ * rect identical across two reads 500 ms apart). A mode toggle
+ * re-applies the camera preset with a fresh ease, and under CPU
+ * contention a fixed wait can sample anchors mid-ease — the
+ * tablet studio evening frame measured its pendants from a
+ * camera still travelling. Assertions are unchanged; only the
+ * sampling waits for the camera to arrive. */
+async function waitCameraSettled(page) {
+  let last = null;
+  for (let i = 0; i < 40; i++) {
+    const cur = await page.evaluate(() => {
+      const r = window.__os3dStage?.present?.signRect;
+      return r ? JSON.stringify(r) : null;
+    });
+    if (cur && cur === last) return;
+    last = cur;
+    await page.waitForTimeout(500);
+  }
+}
 async function spinOff(page) {
   const btn = page.locator('.present-overlay').getByRole('button', { name: /Spin/ });
   const label = await btn.textContent().catch(() => '');
@@ -200,6 +220,30 @@ function expectCaption(a, label, { includes = [], excludes = [] }) {
   for (const t of includes) check(`${label}: caption promises only the frame — includes "${t}"`, a.caption.includes(t), a.caption.slice(0, 140));
   for (const t of excludes) check(`${label}: caption must not claim "${t}"`, !a.caption.includes(t), a.caption.slice(0, 140));
 }
+/* ---- Round 8: the caption audit READS the scene (cause I) ----
+ * Keyword includes/excludes only prove the COPY is disciplined.
+ * The anchors are the scene's own named set pieces, projected
+ * into the camera by the stage (Scene3D.presentAnchors): a
+ * caption claim ("two pillow sizes, a throw, one lamp") passes
+ * only when the claimed objects are actually IN the exported
+ * frame — and for fixtures the critic named (pendants severed by
+ * the top edge, the bottle column half-cropped), WHOLE in frame. */
+async function checkAnchors(page, label, names, { whole = [], sides = [] } = {}) {
+  const pr = await present(page);
+  const anchors = pr?.anchors ?? {};
+  for (const n of names) {
+    const a = anchors[n];
+    check(`${label}: caption claim in frame — "${n}"`, !!a && a.inFrame === true, a ? `ndc=${a.x},${a.y}` : 'anchor missing');
+  }
+  for (const n of whole) {
+    const a = anchors[n];
+    check(`${label}: fixture wholly in frame — "${n}"`, !!a && a.wholeInFrame === true, a ? `ndc=${a.x},${a.y}` : 'anchor missing');
+  }
+  for (const n of sides) {
+    const a = anchors[n];
+    check(`${label}: fixture full width in frame (not half-cropped) — "${n}"`, !!a && a.sidesInFrame === true && a.inFrame === true, a ? `ndc=${a.x},${a.y}` : 'anchor missing');
+  }
+}
 async function audit(page, label) {
   const a = await page.evaluate(() => {
     const pr = window.__os3dStage?.present;
@@ -295,6 +339,10 @@ try {
   const aBedDay = await audit(phone, 'bedroom-day');
   await checkShare(phone, 'bedroom-day', 0.4, 0.62);
   expectCaption(aBedDay, 'bedroom-day', { includes: ['slatted headboard', 'one lamp'], excludes: ['picture', 'shelf', 'lamps'] });
+  /* Round 8: the day caption's concrete claims — two pillow
+   * SIZES, a throw, one lamp, the headboard — are asserted
+   * against the scene contents in THIS frame, not the words. */
+  await checkAnchors(phone, 'bedroom-day', ['headboard', 'pillow-big', 'pillow-small', 'throw', 'lamp']);
   await phone.locator('.present-overlay').getByRole('button', { name: /Night|Day/ }).click();
   await waitScene(phone, 'bedroom', true);
   await phone.locator('.present-overlay').getByRole('button', { name: 'Three-quarter', exact: true }).click();
@@ -304,6 +352,7 @@ try {
   await checkShare(phone, 'bedroom-night', 0.4, 0.62);
   await checkNeonHierarchy(phone, 'wave10-bedroom-night.png', 'bedroom-night');
   expectCaption(aBedNight, 'bedroom-night', { includes: ['washes the wall', 'spills over the bedding'], excludes: ['whole room glows', 'lamps drop'] });
+  await checkAnchors(phone, 'bedroom-night', ['pillow-big', 'pillow-small', 'lamp']);
 
   // Save a photo of the benchmark frame: the PNG must carry the grade.
   const dlPromise = phone.waitForEvent('download', { timeout: 20000 });
@@ -358,6 +407,10 @@ try {
   const aStudioDay = await audit(phone, 'studio-day');
   await checkShare(phone, 'studio-day', 0.36, 0.6);
   expectCaption(aStudioDay, 'studio-day', { includes: ['curved reception desk', 'white bottles', 'gold pendants'], excludes: ['chair', 'spotlight'] });
+  /* Round 8 (cause K, third round): the pendants and the bottle
+   * column must be WHOLE in the exported frame — centre-in-frame
+   * is not enough for a fixture the frame edge used to sever. */
+  await checkAnchors(phone, 'studio-day', ['desk', 'pampas'], { whole: ['pendant-l', 'pendant-r'], sides: ['bottle-column'] });
   await phone.locator('.present-overlay').getByRole('button', { name: /Evening|Day/ }).click();
   await waitScene(phone, 'studio', true);
   await phone.locator('.present-overlay').getByRole('button', { name: 'Three-quarter', exact: true }).click();
@@ -373,12 +426,16 @@ try {
      * wall-BAND sampler (the band at sign height now legitimately
      * includes the pendant practicals, which are SUPPOSED to
      * glow). The discipline that survives: the letters beat their
-     * own surround, and their peak beats the room. */
-    check('studio-evening: the sign outshines its surround (sign mean > halo mean + 12)', sEve.signMean > sEve.haloMean + 12, `sign=${sEve.signMean} halo=${sEve.haloMean}`);
+     * own surround, and their peak beats the room. Round 8: the
+     * margin bar rises from +12 to +25 — the critic measured the
+     * old frame's margin at ~10% and called it indecisive next
+     * to ref-01's bronze; "decisive" is now the asserted bar. */
+    check('studio-evening: the sign decisively outshines its surround (sign mean > halo mean + 25)', sEve.signMean > sEve.haloMean + 25, `sign=${sEve.signMean} halo=${sEve.haloMean}`);
     check('studio-evening: the sign peak beats the room (sign top-3% > wall + 12)', sEve.signTop > sEve.wallMean + 12, `top=${sEve.signTop} wall=${sEve.wallMean}`);
     check('studio-evening: gold reads bright (sign top-3% > 165)', sEve.signTop > 165, `top=${sEve.signTop}`);
   }
   expectCaption(aStudioEve, 'studio-evening', { includes: ['pendants warm up', 'curved desk'], excludes: ['carries the room', 'ceiling spots', 'graze the wall'] });
+  await checkAnchors(phone, 'studio-evening', ['desk'], { whole: ['pendant-l', 'pendant-r'], sides: ['bottle-column'] });
   await phone.locator('.present-overlay').getByRole('button', { name: /Back/ }).click();
   await phone.waitForTimeout(500);
 
@@ -400,7 +457,9 @@ try {
   await phone.waitForTimeout(1200);
   await shot(phone, 'wave10-brick-night.png');
   const aBrick = await audit(phone, 'brick-night');
-  await checkShare(phone, 'brick-night', 0.44, 0.66);
+  /* Round 8: the share floor rises to the work order's 0.50 —
+   * Round 7 measured 0.474 against a stated ≥0.50. */
+  await checkShare(phone, 'brick-night', 0.5, 0.66);
   await checkNeonHierarchy(phone, 'wave10-brick-night.png', 'brick-night');
   expectCaption(aBrick, 'brick-night', { includes: ['the whole show'], excludes: ['floor catches'] });
   await phone.locator('.present-overlay').getByRole('button', { name: /Back/ }).click();
@@ -480,6 +539,10 @@ try {
   await shot(phone2, 'wave10-living-night-grade.png');
   const aLiving = await audit(phone2, 'living-night-grade');
   expectCaption(aLiving, 'living-night', { includes: ['lit face holds the wall'], excludes: ['nightlight'] });
+  /* Round 8: the rebuilt living set, asserted in frame — a real
+   * sofa, the lamp (the standing gap), and the VISIBLE POWER
+   * CORD the checklist has demanded for three rounds. */
+  await checkAnchors(phone2, 'living-night', ['sofa', 'lamp', 'power-cord']);
   // F: the bakery's Code2Image pieces, in the window at dusk.
   await phone2.locator('.present-overlay').getByRole('button', { name: /Bakery storefront/ }).click();
   await waitScene(phone2, 'bakery');
@@ -502,7 +565,16 @@ try {
   expectCaption(aBakery, 'bakery-dusk', { includes: ['brightest thing on the street'] });
   const sBak = await sampleStage(phone2, 'wave10-bakery-dusk-art.png');
   check('bakery-dusk: luminance sampled', !!sBak, JSON.stringify(sBak));
-  if (sBak) check('bakery-dusk: the sign is the brightest thing (sign top-3% > 200)', sBak.signTop > 200, `top=${sBak.signTop}`);
+  if (sBak) {
+    check('bakery-dusk: the sign is the brightest thing (sign top-3% > 200)', sBak.signTop > 200, `top=${sBak.signTop}`);
+    /* Round 8: "brightest thing on the street" as a measured
+     * claim, not a vibe — the letters must beat their own glow
+     * pool (the halo ring) decisively and the street field (the
+     * wall band, which here is the lit window field) by more. */
+    check('bakery-dusk: letters beat their own glow pool (sign top-3% > halo + 40)', sBak.signTop > sBak.haloMean + 40, `top=${sBak.signTop} halo=${sBak.haloMean}`);
+    check('bakery-dusk: letters beat the street field (sign top-3% > wall + 60)', sBak.signTop > sBak.wallMean + 60, `top=${sBak.signTop} wall=${sBak.wallMean}`);
+  }
+  await checkAnchors(phone2, 'bakery-dusk', ['window-l', 'window-r', 'string-lights', 'awning']);
   const saw2 = await phone2.evaluate(() => window.__sawBuilding === true);
   check('building flag never flipped (seeded-project session)', saw2 === false);
   await phone2.locator('.present-overlay').getByRole('button', { name: /Back/ }).click();
@@ -531,6 +603,44 @@ try {
   await checkShare(tablet, 'bedroom-night-tablet', 0.4, 0.62);
   await checkNeonHierarchy(tablet, 'wave10-bedroom-night-tablet.png', 'bedroom-night-tablet');
 
+  /* Round 8: the studio framing fix is asserted at TABLET too —
+   * cause K failed in the exported frames at both sizes, and the
+   * tablet's stage aspect pulls the camera differently than the
+   * phone's. Present always opens a scene in its Day mode (the
+   * bedroom's Night does not carry over), so Evening is reached
+   * on the toggle, exactly like the phone flow. */
+  await tablet.locator('.present-overlay').getByRole('button', { name: /Back/ }).click();
+  await tablet.waitForTimeout(500);
+  await setProject(tablet, {
+    text: 'LUMI', fontId: 'poppins-bold', letterHeightMm: 300,
+    lightingMode: 'front', ledProductId: 'strip-5mm-120',
+    colors: { shell: '#B08D3E', base: '#6B5320', face: '#D9B45B' },
+  });
+  await openPresent(tablet);
+  await tablet.locator('.present-overlay').getByRole('button', { name: /Beauty studio/ }).click();
+  await waitScene(tablet, 'studio');
+  await tablet.locator('.present-overlay').getByRole('button', { name: /Day|Evening/ }).click();
+  await waitScene(tablet, 'studio', true);
+  await spinOff(tablet);
+  await tablet.locator('.present-overlay').getByRole('button', { name: 'Three-quarter', exact: true }).click();
+  await waitCameraSettled(tablet);
+  await tablet.waitForTimeout(1200);
+  await shot(tablet, 'wave10-studio-evening-tablet.png');
+  await audit(tablet, 'studio-evening-tablet');
+  await checkShare(tablet, 'studio-evening-tablet', 0.36, 0.6);
+  await checkAnchors(tablet, 'studio-evening-tablet', ['desk'], { whole: ['pendant-l', 'pendant-r'], sides: ['bottle-column'] });
+  await tablet.locator('.present-overlay').getByRole('button', { name: /Day|Evening/ }).click();
+  await waitScene(tablet, 'studio', false);
+  await tablet.locator('.present-overlay').getByRole('button', { name: 'Three-quarter', exact: true }).click();
+  await waitCameraSettled(tablet);
+  await tablet.waitForTimeout(1200);
+  await shot(tablet, 'wave10-studio-day-tablet.png');
+  await audit(tablet, 'studio-day-tablet');
+  await checkShare(tablet, 'studio-day-tablet', 0.36, 0.6);
+  await checkAnchors(tablet, 'studio-day-tablet', ['desk', 'pampas'], { whole: ['pendant-l', 'pendant-r'], sides: ['bottle-column'] });
+  await tablet.locator('.present-overlay').getByRole('button', { name: /Back/ }).click();
+  await tablet.waitForTimeout(500);
+
   // ================= Font cards: the script faces at Step 1 =================
   // Round 6 left the script fonts UNJUDGED for lack of frames —
   // the cards are where a customer CHOOSES the font, so they go
@@ -545,6 +655,32 @@ try {
   await fc.waitForTimeout(600);
   const gridText = await fc.locator('.font-grid').textContent();
   check('font grid offers both script faces', /Wedding Script/.test(gridText ?? '') && /Skinny Script/.test(gridText ?? ''), (gridText ?? '').replace(/\s+/g, ' ').slice(0, 140));
+  /* Round 8 (critic, font cards): THREE cards ellipsised the
+   * user's word in Round 7's frames (Heavy Poster "Sop…",
+   * Friendly Bold "Sop…", Retro Marquee "SOP…"). The samples now
+   * shrink-to-fit by measured width (wizard fitFontSamples); the
+   * assertion is DOM truth — a sample whose scrollWidth exceeds
+   * its clientWidth IS truncated, whatever the copy says. */
+  const trunc = await fc.evaluate(() => [...document.querySelectorAll('.font-card')].map((card) => {
+    const el = card.querySelector('.sample');
+    return {
+      card: card.querySelector('.fname')?.textContent ?? '?',
+      text: el?.textContent ?? '',
+      sw: el?.scrollWidth ?? 0,
+      cw: el?.clientWidth ?? 0,
+      fs: el ? parseFloat(getComputedStyle(el).fontSize) : 0,
+    };
+  }));
+  check(
+    'font cards: the user\u2019s word NEVER truncates (all 9 samples fit their card)',
+    trunc.length === 9 && trunc.every((t) => t.sw <= t.cw + 1),
+    trunc.map((t) => `${t.card} "${t.text}" ${t.sw}/${t.cw}`).join(' | '),
+  );
+  check(
+    'font cards: fitted samples stay readable (smallest fitted size >= 9px)',
+    trunc.every((t) => t.fs >= 9),
+    trunc.map((t) => `${t.card}:${t.fs}px`).join(' | '),
+  );
   await fc.locator('.font-grid').screenshot({ path: path.join(outDir, 'wave10-fontcards-phone.png') });
   console.log('shot: wave10-fontcards-phone.png');
   const gvBox = await fc.locator('.font-card', { hasText: 'Wedding Script' }).boundingBox();
@@ -596,16 +732,17 @@ try {
  * failed audit — fixed in copy or in framing, never shipped. */
 console.log('--- COPY-VERSUS-FRAME AUDIT — WAVE 10 SCENES (verify by eye against this run\u2019s shots) ---');
 for (const line of [
-  'bedroom Day: slatted WOOD headboard ✓ (real-places §8 rebuild — the panel is gone) / two pillow SIZES ✓ (big propped + smaller flat, seamed) / a throw ✓ / ONE lamp ✓ (far-side stand whole in the hero frame; there is no second stand) / NO picture, NO shelf — the wall carries the sign alone ✓ / daylight over the duvet ✓ — frame wave10-bedroom-day',
-  'bedroom Night: the lamp warm at the EDGE only / sign colour washes the wall ✓ / spills over the bedding ✓ (pink fill + spill; bedding reads pink, not plum) — frame wave10-bedroom-night (+ tablet)',
-  'studio Day: the Munich set (real-places §2) — CURVED desk ✓ (3-panel arc, gold trim) / a COLUMN OF WHITE BOTTLES ✓ (4 shelves × 5 identical bottles, left) / GOLD PENDANTS ✓ (two teardrops over the desk) / PAMPAS ✓ (tall vase, right) / NO chair, NO ceiling spots (both deleted with the Drybar blend) — frame wave10-studio-day',
-  'studio Evening: pendants WARM UP ✓ (bulbs lit, pools on the desk top only — no wall scallops, luminance asserted) / name holds the light over the curved desk ✓ — frame wave10-studio-evening',
-  'brick Night: NO floor promised in the hero frame (physics: at 52% sign share the floor junction is outside a 68° frame; the floor shows in From-the-street) / sign is the whole show ✓ — frame wave10-brick-night',
-  'greenery Night: leaves stay GREEN ✓ (geometry leaves + lift + emissive) / glow catches their edges ✓ — frame wave10-greenery-night',
-  'living Night: NO nightlight claim (Round 6 correction) — the lit face holds the wall over the sofa — frame wave10-living-night-grade',
-  'bakery Dusk: windows warm up ✓ / string lights ✓ / sign brightest on the street ✓ (asserted p90) — frame wave10-bakery-dusk-art at the Round-2 passed framing',
+  'bedroom Day: PALE slatted headboard ✓ (Round 8 bleached palette — the orange-brown is gone) / two pillow SIZES ✓ (big propped + smaller flat, PIPED seams + rumple, anchor-asserted in frame) / a throw ✓ (on the duvet\u2019s foot third, in frame — anchors) / ONE lamp ✓ (far-side stand) / NO picture, NO shelf ✓ / the letters\u2019 shadow hugs the real standoff (frontal sun — no ghost copy) / duvet FOLDS read (ridge geometry, no cylinders) — frame wave10-bedroom-day',
+  'bedroom Night: the lamp warm at the EDGE only / sign colour washes the wall ✓ / spills over the bedding ✓ (pink fill + spill; bedding reads pink, not plum) / NO diagonal edge in the wash (the halo is a wall-parallel card now — a billboard sprite used to clip against the wall plane) — frames wave10-bedroom-night, wave10-bedroom-night-tablet',
+  'studio Day: the Munich set (real-places §2) — CURVED desk ✓ (3-panel arc, gold trim) / a COLUMN OF WHITE BOTTLES ✓ (4 shelves × 5, full WIDTH in frame — anchor-asserted; its base is cropped by the frame bottom like the desk\u2019s) / GOLD PENDANTS ✓ (two lathe-turned teardrops, WHOLE in frame at phone AND tablet — anchor-asserted) / PAMPAS ✓ (tall vase beside the desk\u2019s right wing, anchor in frame) / NO chair, NO ceiling spots — frames wave10-studio-day, wave10-studio-day-tablet',
+  'studio Evening: pendants WARM UP ✓ (bulbs lit, pools on the desk top — no wall scallops) / name holds the light over the curved desk ✓ with a DECISIVE margin (sign mean > halo + 25 asserted; wash tamed, pendants forward) — frames wave10-studio-evening, wave10-studio-evening-tablet',
+  'brick Night: sign share ≥ 0.50 (asserted; span 0.575) / brick RELIEF reads — irregular per-brick size/edges/depth + roughness canvas, graze 0.8 raking low-left / NO floor promised in the hero frame (the floor shows in From-the-street) / sign is the whole show ✓ — frame wave10-brick-night',
+  'greenery Night: leaves stay GREEN ✓ (geometry leaves + lift + emissive) / glow catches their edges ✓ — frame wave10-greenery-night (PASSED Round 7 — byte-identical, scene untouched)',
+  'living Night: REBUILT set (Round 8) — sofa with soft seat/back cushions + terracotta accent ✓ / floor LAMP in frame ✓ (anchor) / VISIBLE POWER CORD dropping from the sign\u2019s right end behind the sofa ✓ (anchor) / wainscot line ✓ / NO nightlight claim — the lit face holds the wall over the sofa — frame wave10-living-night-grade',
+  'bakery Dusk: LEVEL, uncropped storefront (Round 8 dark framing: span 0.225, dir levelled — the Round-2 composition recovered on the current stage) / windows warm up ✓ (anchors in frame) / string lights ✓ (anchor) / sign brightest on the street ✓ — MEASURED: top-3% > halo + 40 and > wall + 60, wash cut to 0.55 so the letters are not drowned in their pool — frame wave10-bakery-dusk-art',
   'font cards: both script faces offered with the user\u2019s own word as the sample — frames wave10-fontcards-phone, wave10-fontcards-scripts',
   'font cards (fix round): FOUR new faces — Metro Geometric (Jost), Retro Marquee (Bungee), Elegant Serif (Playfair), Soft Rounded (Baloo 2) — asserted in the grid below and shot in wave10-fontcards-new',
+  'font cards (Round 8): NO sample truncates, ever — shrink-to-fit by measured webfont width; DOM assertion (scrollWidth <= clientWidth on all 9 cards, min fitted size >= 9px) — frame wave10-fontcards-phone',
 ]) console.log(`audit: ${line}`);
 console.log(failures === 0 ? '\nWAVE10 CHECKS: ALL PASS' : `\nWAVE10 CHECKS: ${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

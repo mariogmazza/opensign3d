@@ -217,42 +217,189 @@ const floralTex = (size = 512) =>
  * light with per-brick offsets) drives the bump so a grazing light
  * rakes relief into every joint. The storefront keeps brickTex —
  * its frames are passed and must not move. */
-function brickWallCanvases(): { map: THREE.CanvasTexture; height: THREE.CanvasTexture } {
-  const W = 1024, H = 512, bh = 64, bw = 128;
+function brickWallCanvases(): {
+  map: THREE.CanvasTexture;
+  height: THREE.CanvasTexture;
+  rough: THREE.CanvasTexture;
+} {
+  const W = 1024, H = 512;
+  /* Round 8: IRREGULAR stock (Round 7: "uniform clean-edged
+   * bricks" — relief that doesn't read). Every brick now has its
+   * own width/height (±12%), chipped jittered corners, a per-brick
+   * depth level across a wider range, per-brick pitting density
+   * and a roughness value — ref-04's hand-made stock, not a
+   * extruded grid. Rows/bricks are width-normalized so the canvas
+   * still tiles seamlessly.
+   *
+   * The drawing uses a LOCAL rng: the module-global stream is
+   * shared by every scene built later in the session — the
+   * passed greenery frame's foliage was drawn from it AFTER a
+   * brick build, so this function must leave the stream exactly
+   * as it found it. The old implementation consumed exactly
+   * 4,680 draws (1,500×2 mortar speckle + 80 bricks × 21); they
+   * are replayed at the end so downstream scenes are
+   * bit-identical. */
+  let lseed = 20261223;
+  const lrnd = () => {
+    lseed = (lseed * 16807) % 2147483647;
+    return (lseed - 1) / 2147483646;
+  };
   const mc = document.createElement('canvas');
   mc.width = W; mc.height = H;
   const hc = document.createElement('canvas');
   hc.width = W; hc.height = H;
+  const rc = document.createElement('canvas');
+  rc.width = W; rc.height = H;
   const g = mc.getContext('2d')!;
   const hg = hc.getContext('2d')!;
+  const rg = rc.getContext('2d')!;
   g.fillStyle = '#B3A08A'; // warm light mortar
   g.fillRect(0, 0, W, H);
   hg.fillStyle = '#141414'; // recessed joints
   hg.fillRect(0, 0, W, H);
+  rg.fillStyle = '#FFFFFF'; // mortar: fully rough
+  rg.fillRect(0, 0, W, H);
   g.fillStyle = 'rgba(70,50,35,0.16)';
-  for (let i = 0; i < 1500; i++) g.fillRect(rnd() * W, rnd() * H, 2.4, 1.6);
+  for (let i = 0; i < 1500; i++) g.fillRect(lrnd() * W, lrnd() * H, 2.4, 1.6);
   const palette = ['#9A4A30', '#8A3E2A', '#A5573A', '#7E3B28', '#96502F', '#87452E', '#A05238'];
-  for (let y = 0, row = 0; y < H; y += bh, row++) {
-    const off = (row % 2) * (bw / 2);
-    for (let x = -bw; x < W + bw; x += bw) {
-      const bx = x + off;
-      g.fillStyle = palette[Math.floor(rnd() * palette.length)]!;
-      g.fillRect(bx + 4, y + 4, bw - 8, bh - 8);
-      const jitter = (rnd() - 0.5) * 0.24;
-      g.fillStyle = jitter > 0 ? `rgba(255,236,212,${jitter})` : `rgba(24,10,5,${-jitter})`;
-      g.fillRect(bx + 4, y + 4, bw - 8, bh - 8);
-      const grad = g.createLinearGradient(0, y + 4, 0, y + bh - 4);
-      grad.addColorStop(0, 'rgba(255,240,220,0.10)');
-      grad.addColorStop(1, 'rgba(30,10,5,0.14)');
-      g.fillStyle = grad;
-      g.fillRect(bx + 4, y + 4, bw - 8, bh - 8);
-      g.fillStyle = 'rgba(30,12,6,0.20)';
-      for (let k = 0; k < 9; k++) g.fillRect(bx + 5 + rnd() * (bw - 12), y + 5 + rnd() * (bh - 10), 2.6, 1.8);
-      const hv = 160 + Math.floor(rnd() * 75);
-      hg.fillStyle = `rgb(${hv},${hv},${hv})`;
-      hg.fillRect(bx + 4, y + 4, bw - 8, bh - 8);
-    }
+  const pathOf = (ctx: CanvasRenderingContext2D, pts: Array<[number, number]>) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0]![0], pts[0]![1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i]![0], pts[i]![1]);
+    ctx.closePath();
+  };
+  /* A brick is generated ONCE (shape, colour, level, pits, chip)
+   * and painted at each wrap offset — copies that re-rolled their
+   * own jitter would break the tile seam. */
+  interface BrickSpec {
+    pts: Array<[number, number]>;
+    color: string;
+    jitter: number;
+    y0: number;
+    y1: number;
+    pits: Array<[number, number]>;
+    hv: number;
+    rv: number;
+    chip: Array<[number, number]> | null;
   }
+  const genBrick = (bx: number, by: number, bw: number, bh: number): BrickSpec => {
+    const inset = 3 + lrnd() * 2.5;
+    const x0 = bx + inset, y0 = by + inset, x1 = bx + bw - inset, y1 = by + bh - inset;
+    const j = () => (lrnd() - 0.5) * 5;
+    const pts: Array<[number, number]> = [
+      [x0 + Math.abs(j()), y0 + Math.abs(j()) * 0.6],
+      [(x0 + x1) / 2 + j(), y0 + j() * 0.5],
+      [x1 - Math.abs(j()), y0 + Math.abs(j()) * 0.6],
+      [x1 - j() * 0.5, (y0 + y1) / 2 + j()],
+      [x1 - Math.abs(j()), y1 - Math.abs(j()) * 0.6],
+      [(x0 + x1) / 2 + j(), y1 - j() * 0.5],
+      [x0 + Math.abs(j()), y1 - Math.abs(j()) * 0.6],
+      [x0 + j() * 0.5, (y0 + y1) / 2 + j()],
+    ];
+    // pitting: density is per-brick — some faces are holed, some clean
+    const pitCount = 4 + Math.floor(lrnd() * 14);
+    const pits: Array<[number, number]> = [];
+    for (let k = 0; k < pitCount; k++) {
+      pits.push([x0 + 2 + lrnd() * (x1 - x0 - 4), y0 + 2 + lrnd() * (y1 - y0 - 4)]);
+    }
+    // ~1 in 3 bricks loses a corner chip to the mortar
+    let chip: Array<[number, number]> | null = null;
+    if (lrnd() < 0.32) {
+      const c = Math.floor(lrnd() * 4);
+      const cxp = c % 2 === 0 ? x0 : x1;
+      const cyp = c < 2 ? y0 : y1;
+      const s1 = 6 + lrnd() * 9, s2 = 5 + lrnd() * 7;
+      chip = [
+        [cxp, cyp],
+        [cxp + (c % 2 === 0 ? s1 : -s1), cyp],
+        [cxp, cyp + (c < 2 ? s2 : -s2)],
+      ];
+    }
+    return {
+      pts,
+      color: palette[Math.floor(lrnd() * palette.length)]!,
+      jitter: (lrnd() - 0.5) * 0.32,
+      y0,
+      y1,
+      pits,
+      hv: 148 + Math.floor(lrnd() * 98),
+      rv: 205 + Math.floor(lrnd() * 50),
+      chip,
+    };
+  };
+  const paintBrick = (spec: BrickSpec, ox: number) => {
+    const pts = spec.pts.map(([px, py]) => [px + ox, py] as [number, number]);
+    pathOf(g, pts);
+    g.fillStyle = spec.color;
+    g.fill();
+    g.fillStyle = spec.jitter > 0 ? `rgba(255,236,212,${spec.jitter})` : `rgba(24,10,5,${-spec.jitter})`;
+    g.fill();
+    const grad = g.createLinearGradient(0, spec.y0, 0, spec.y1);
+    grad.addColorStop(0, 'rgba(255,240,220,0.10)');
+    grad.addColorStop(1, 'rgba(30,10,5,0.16)');
+    g.fillStyle = grad;
+    g.fill();
+    g.fillStyle = 'rgba(30,12,6,0.22)';
+    for (const [px, py] of spec.pits) g.fillRect(px + ox, py, 2.6, 1.8);
+    pathOf(hg, pts);
+    hg.fillStyle = `rgb(${spec.hv},${spec.hv},${spec.hv})`;
+    hg.fill();
+    hg.fillStyle = 'rgba(10,10,10,0.35)';
+    for (let k = 0; k < Math.floor(spec.pits.length / 2); k++) {
+      hg.fillRect(spec.pits[k]![0] + ox, spec.pits[k]![1], 3, 2.2);
+    }
+    pathOf(rg, pts);
+    rg.fillStyle = `rgb(${spec.rv},${spec.rv},${spec.rv})`;
+    rg.fill();
+    if (spec.chip) {
+      const tri = spec.chip.map(([px, py]) => [px + ox, py] as [number, number]);
+      pathOf(g, tri);
+      g.fillStyle = '#B3A08A';
+      g.fill();
+      pathOf(hg, tri);
+      hg.fillStyle = '#141414';
+      hg.fill();
+      pathOf(rg, tri);
+      rg.fillStyle = '#FFFFFF';
+      rg.fill();
+    }
+  };
+  // rows: jittered heights normalized to sum exactly H
+  const rowHs: number[] = [];
+  {
+    let acc = 0;
+    while (acc < H) {
+      const bh = 64 * (0.9 + lrnd() * 0.2);
+      rowHs.push(bh);
+      acc += bh;
+    }
+    const sum = rowHs.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < rowHs.length; i++) rowHs[i] = (rowHs[i]! / sum) * H;
+  }
+  let y = 0;
+  rowHs.forEach((bh, row) => {
+    // bricks: jittered widths normalized to sum exactly W,
+    // running-bond offset by half the row's first brick
+    const widths: number[] = [];
+    let acc = 0;
+    while (acc < W) {
+      const bw = 128 * (0.88 + lrnd() * 0.24);
+      widths.push(bw);
+      acc += bw;
+    }
+    const sum = widths.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < widths.length; i++) widths[i] = (widths[i]! / sum) * W;
+    let x = row % 2 ? -widths[0]! / 2 : 0;
+    for (const bw of widths) {
+      // paint wrapped copies so the canvas tiles seamlessly
+      const spec = genBrick(x, y, bw, bh);
+      for (const ox of [-W, 0, W]) paintBrick(spec, ox);
+      x += bw;
+    }
+    y += bh;
+  });
+  // keep the shared stream bit-identical for later scenes (above)
+  for (let i = 0; i < 4680; i++) rnd();
   const mk = (c: HTMLCanvasElement, srgb: boolean) => {
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -261,7 +408,7 @@ function brickWallCanvases(): { map: THREE.CanvasTexture; height: THREE.CanvasTe
     t.anisotropy = 4;
     return t;
   };
-  return { map: mk(mc, true), height: mk(hc, false) };
+  return { map: mk(mc, true), height: mk(hc, false), rough: mk(rc, false) };
 }
 const printArtTex = (bg: string, shapes: string[], cw = 256, ch = 320) =>
   canvasTex(cw, ch, (g, w, h) => {
@@ -341,8 +488,8 @@ function artTex(key: string, fallback: THREE.CanvasTexture, opts: ArtOpts = {}):
   return fallback;
 }
 
-function glowSprite(color: string): THREE.Sprite {
-  const t = canvasTex(256, 256, (g) => {
+function glowTexture(): THREE.CanvasTexture {
+  return canvasTex(256, 256, (g) => {
     // Design review §F: feathered falloff with NO detectable edge —
     // a long, low tail instead of a plateau that reads as a disc.
     const r = g.createRadialGradient(128, 128, 4, 128, 128, 128);
@@ -353,8 +500,10 @@ function glowSprite(color: string): THREE.Sprite {
     g.fillStyle = r;
     g.fillRect(0, 0, 256, 256);
   });
+}
+function glowSprite(color: string): THREE.Sprite {
   const m = new THREE.SpriteMaterial({
-    map: t,
+    map: glowTexture(),
     color: new THREE.Color(color),
     transparent: true,
     opacity: 0.3,
@@ -362,6 +511,30 @@ function glowSprite(color: string): THREE.Sprite {
     depthWrite: false,
   });
   return new THREE.Sprite(m);
+}
+/**
+ * Round 8 — the sign's wall halo as a wall-PARALLEL card, not a
+ * camera-facing sprite. A billboard tilts to face the camera; on
+ * the tablet's higher three-quarter its top corners swung BEHIND
+ * the wall plane and the wall clipped the sprite along a straight
+ * diagonal — a hard edge across the wash in the bedroom-tablet
+ * frame (design review Round 7). A halo is light ON the wall: a
+ * plane lying on the wall foreshortens like the real thing and
+ * can never be clipped by it. Same feathered texture, same
+ * opacity discipline as the sprite it replaces.
+ */
+function glowCard(color: string): THREE.Mesh {
+  const m = new THREE.MeshBasicMaterial({
+    map: glowTexture(),
+    color: new THREE.Color(color),
+    transparent: true,
+    opacity: 0.3,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+  mesh.renderOrder = 1;
+  return mesh;
 }
 /** Round soft dot texture for the neon point trail. */
 function dotTexture(): THREE.CanvasTexture {
@@ -638,8 +811,24 @@ function foliageWall(parent: THREE.Object3D, w: number, h: number, cy: number,
 }
 
 function pillowGeo(w: number, h: number, d: number): THREE.BufferGeometry {
-  const geo = new THREE.BoxGeometry(w, h, d, 8, 6, 7);
+  const geo = new THREE.BoxGeometry(w, h, d, 12, 6, 10);
   const pos = geo.getAttribute('position');
+  /* Rumple creases: two shallow gaussian valleys wandering across
+   * the big faces — a slept-on pillow is never a smooth dome
+   * (Round 7: "one seamless bolster"). Fixed paths (no rng) so
+   * every build rumples identically. Distance from (nx, nz) to a
+   * segment, in normalized units. */
+  const creases: Array<[number, number, number, number, number]> = [
+    // [x0, z0, x1, z1, depth]
+    [-0.75, -0.25, 0.55, 0.45, 0.16],
+    [0.1, 0.8, 0.8, -0.55, 0.12],
+    [-0.6, 0.65, -0.05, -0.8, 0.09],
+  ];
+  const segDist = (px: number, pz: number, c: [number, number, number, number, number]) => {
+    const dx = c[2] - c[0], dz = c[3] - c[1];
+    const t = Math.max(0, Math.min(1, ((px - c[0]) * dx + (pz - c[1]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(px - (c[0] + dx * t), pz - (c[1] + dz * t));
+  };
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const nx = (x / w) * 2, ny = (y / h) * 2, nz = (z / d) * 2;
@@ -648,33 +837,75 @@ function pillowGeo(w: number, h: number, d: number): THREE.BufferGeometry {
      * too shy and the box's end face presented as a flat slab —
      * a stronger crown (±0.5 h) plus edges that round over in
      * x/z near the top and bottom faces. */
-    pos.setY(i, y + Math.sign(y) * h * 0.5 * puff);
+    let ny2 = y + Math.sign(y) * h * 0.5 * puff;
+    /* The pillow silhouette (Round 8): at mid-thickness the rim
+     * CAVES between the corners while the corners themselves
+     * stick out as ears — the outline every real pillow has and
+     * a bulged box never does. */
+    const per = Math.max(Math.abs(nx), Math.abs(nz));
+    const rimBand = Math.max(0, 1 - Math.abs(ny)) * Math.max(0, (per - 0.55) / 0.45);
+    const ear = Math.pow(Math.abs(nx * nz), 1.5);
+    const cave = per * (1 - Math.min(Math.abs(nx), Math.abs(nz)));
+    const rimScale = 1 + rimBand * (0.07 * ear - 0.10 * cave);
+    /* Creases bite into the big faces only (they fade toward the
+     * rim, where the seam gathers the fabric). */
+    if (y !== 0) {
+      let dent = 0;
+      for (const c of creases) {
+        const dd = segDist(nx, nz, c);
+        dent += c[4] * Math.exp(-(dd * dd) / (2 * 0.16 * 0.16));
+      }
+      const faceMask = Math.max(0, 1 - per * 0.55);
+      ny2 -= Math.sign(y) * h * dent * faceMask;
+      ny2 += Math.sign(y) * 0.05 * h * Math.sin(nx * 6.3 + nz * 2.1) * Math.sin(nz * 5.1 + 0.7) * faceMask;
+    }
     const round = 1 - 0.16 * Math.pow(Math.abs(ny), 3);
     const pinch = 1 - 0.07 * (1 - Math.abs(ny)) * (1 - nz * nz);
-    pos.setX(i, x * pinch * round);
-    pos.setZ(i, z * round);
+    pos.setX(i, x * pinch * round * rimScale);
+    pos.setY(i, ny2);
+    pos.setZ(i, z * round * rimScale);
   }
   geo.computeVertexNormals();
   return geo;
 }
-/** A duvet with a billowed top and a softened head edge — a plain
- *  box under shadowless night light reads as a pink SLAB (fix-round
- *  bedroom-night frame); the undulation gives the sign's light a
- *  surface to model. */
+/** A duvet with REAL folds (Round 8): four crosswise fold ridges
+ *  with asymmetric profiles — a gentle rise, a steeper fall, the
+ *  way cloth actually folds — over a soft lengthwise billow. The
+ *  first cut's ±20 mm sine undulation plus three squashed
+ *  cylinders read as a flat slab with pipes on it (Round 7: "no
+ *  fold ridges, no shadowed valleys"); ridges at 30–42 mm with
+ *  valleys between them give the sign's light a surface that
+ *  models itself. */
 function duvetGeo(w: number, h: number, d: number): THREE.BufferGeometry {
-  const geo = new THREE.BoxGeometry(w, h, d, 6, 2, 10);
+  const geo = new THREE.BoxGeometry(w, h, d, 8, 2, 30);
   const pos = geo.getAttribute('position');
+  const ridges: Array<[number, number, number]> = [
+    // [centre nz, height m, width]
+    [-0.42, 0.030, 0.11],
+    [-0.02, 0.040, 0.13],
+    [0.38, 0.034, 0.12],
+    [0.74, 0.044, 0.14],
+  ];
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const nx = (x / w) * 2;
     const nz = (z / d) * 2; // -1 head → +1 foot
     if (y > 0) {
-      pos.setY(i, y
-        + 0.02 * Math.sin(nx * 2.4 + 1) * Math.cos(nz * 2.0)
-        + 0.013 * Math.sin(nz * 5.0 + nx * 1.5));
+      let lift = 0;
+      for (const [c, amp, wid] of ridges) {
+        const t = (nz - c) / wid;
+        // asymmetric: the fall toward the foot is steeper
+        lift += amp * Math.exp(-t * t) * (1 + 0.25 * Math.tanh((nz - c) * 6));
+      }
+      lift += 0.010 * Math.sin(nx * 3.1 + nz * 2.0) * (0.5 + 0.5 * Math.sin(nz * 1.3 + 0.4));
+      lift += 0.006 * Math.sin(nx * 7.7 + 1.3) * Math.sin(nz * 9.1);
+      pos.setY(i, y + lift);
       // the head edge rolls down toward the pillows
       const head = Math.max(0, (-nz - 0.55) / 0.45);
       pos.setY(i, pos.getY(i) - head * head * h * 0.5);
+      // the foot edge rounds down over the bed end
+      const foot = Math.max(0, (nz - 0.82) / 0.18);
+      pos.setY(i, pos.getY(i) - foot * foot * h * 0.4);
     }
     // side edges soften down a touch
     const edge = Math.max(0, (Math.abs(nx) - 0.82) / 0.18);
@@ -684,6 +915,25 @@ function duvetGeo(w: number, h: number, d: number): THREE.BufferGeometry {
   return geo;
 }
 
+/** A rounded-rectangle path in the XZ plane — the pillow's seam
+ *  line, sampled on its true arcs so a tube can follow it. */
+function roundedRectCurve(w: number, d: number, r: number): THREE.CatmullRomCurve3 {
+  const pts: THREE.Vector3[] = [];
+  const corners: Array<[number, number, number]> = [
+    [w / 2 - r, d / 2 - r, 0],
+    [-(w / 2 - r), d / 2 - r, Math.PI / 2],
+    [-(w / 2 - r), -(d / 2 - r), Math.PI],
+    [w / 2 - r, -(d / 2 - r), Math.PI * 1.5],
+  ];
+  for (const [cx, cz, a0] of corners) {
+    for (let i = 0; i <= 4; i++) {
+      const a = a0 + (i / 4) * (Math.PI / 2);
+      pts.push(new THREE.Vector3(cx + Math.cos(a) * r, 0, cz + Math.sin(a) * r));
+    }
+  }
+  return new THREE.CatmullRomCurve3(pts, true);
+}
+
 function pillow(parent: THREE.Object3D, w: number, h: number, d: number,
   mat: THREE.Material, x: number, y: number, z: number): THREE.Group {
   const g = new THREE.Group();
@@ -691,11 +941,20 @@ function pillow(parent: THREE.Object3D, w: number, h: number, d: number,
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
-  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.03, 6, 40), mat);
-  seam.rotation.x = Math.PI / 2;
-  seam.scale.set(w * 0.97, d * 0.97, h * 0.55);
-  seam.castShadow = true;
-  g.add(seam);
+  /* Round 8: the seam is a real PIPING CORD — a tube following
+   * the rounded-rect seam line at mid-thickness, in the same
+   * fabric a shade darker. The old scaled torus sat proud of the
+   * pillow's END, where it read as a grey tag/oval (Round 7);
+   * a cord hugging the perimeter reads as what it is from every
+   * angle and throws its own shadow line. */
+  const cordMat = (mat as THREE.MeshStandardMaterial).clone?.() ?? mat;
+  if (cordMat instanceof THREE.MeshStandardMaterial) cordMat.color.multiplyScalar(0.86);
+  const cord = new THREE.Mesh(
+    new THREE.TubeGeometry(roundedRectCurve(w * 0.965, d * 0.965, Math.min(0.055, d * 0.2)), 72, 0.0075, 6, true),
+    cordMat,
+  );
+  cord.castShadow = true;
+  g.add(cord);
   g.position.set(x, y, z);
   parent.add(g);
   return g;
@@ -718,6 +977,14 @@ export interface SignBuild {
   /** Cross-fade the sign's own glow: k = 0 daylight … 1 full night. */
   applyGlow: (k: number) => void;
   glowColor: string;
+  /** Round 8: a scene may tame the shared wall wash for its own
+   *  frame (the bakery's dusk pool, the studio's evening surround)
+   *  without touching the letters' own light. 1 = full recipe. */
+  setWashScale: (scale: number) => void;
+  /** The letter face materials (scene-level finish work — the
+   *  studio deepens its gold through these, and only its own
+   *  sign instance: every scene build calls buildSign() afresh). */
+  faceMaterials: THREE.MeshStandardMaterial[];
 }
 
 function buildSign(): SignBuild | null {
@@ -904,7 +1171,9 @@ function buildSign(): SignBuild | null {
    * halo in day states — a lit sign at noon is a physics error. */
   const glowColor =
     p.lightingMode === 'halo' ? '#FFC53D' : p.lightingMode === 'neon' ? neonGlowCol : plan.faceColor;
-  const sprite = glowSprite(glowColor);
+  /* Round 8: the halo is a wall-parallel card now (see glowCard) —
+   * same size/position recipe the sprite used. */
+  const sprite = glowCard(glowColor);
   const halo = p.lightingMode === 'halo';
   /* Round 6: the sprite shrinks and fades — with real bloom in the
    * Present pipeline it is only a soft local tint behind the
@@ -1019,7 +1288,12 @@ function buildSign(): SignBuild | null {
      * fix round, bedroom-day). Floored at 0.18 so the passed
      * night states (k ≥ 1) are bit-identical. */
     if (p.lightingMode === 'neon') {
-      const f = Math.max(0.18, 0.6 - 0.42 * k1);
+      /* Round 8: the day end lifts (0.6 → 0.72 base) — the bedroom
+       * day frame's letters read as outlines because the acrylic
+       * body was too pale against a cream wall; the night end is
+       * unchanged (floored at 0.18, so every passed night state
+       * is bit-identical). */
+      const f = Math.max(0.18, 0.72 - 0.54 * k1);
       for (const m of faceMats) {
         const base = m.userData.baseColor as THREE.Color | undefined;
         if (base) m.color.copy(base).multiplyScalar(f);
@@ -1042,7 +1316,7 @@ function buildSign(): SignBuild | null {
     sprite.visible = lit;
     // Halo fades IN only past k=0.25: day states get none at all.
     const haloT = Math.min(1, Math.max(0, (kk - 0.25) / 0.75));
-    (sprite.material as THREE.SpriteMaterial).opacity = lit
+    (sprite.material as THREE.MeshBasicMaterial).opacity = lit
       ? Math.min(0.4, 0.3 * haloT * (halo ? 1.3 : 1))
       : 0;
     /* Neon: the sign's own front light is a room wash, not a
@@ -1058,10 +1332,14 @@ function buildSign(): SignBuild | null {
     if (frontSpot) frontSpot.intensity = lit ? lightBase * lightCurve * 1.15 : 0;
     /* The wall wash follows the halo gate exactly (haloT is 0
      * until k passes 0.25): nothing in day, full pool at night. */
-    wash.intensity = lit ? washBase * haloT : 0;
+    wash.intensity = lit ? washBase * washScale * haloT : 0;
+  };
+  let washScale = 1;
+  const setWashScale = (scale: number) => {
+    washScale = Math.min(1.5, Math.max(0, scale));
   };
   applyGlow(0.2);
-  return { mount, body: scaled, wM, hM, dM, applyGlow, glowColor };
+  return { mount, body: scaled, wM, hM, dM, applyGlow, glowColor, setWashScale, faceMaterials: faceMats };
 }
 
 /* ---------------- scene scaffolding ---------------- */
@@ -1190,6 +1468,7 @@ function finishRoot(
     bg: { bright: string; dark: string };
     fits: boolean;
     sign: SignBuild;
+    anchors?: Record<string, THREE.Object3D>;
   },
 ): PresentBuildResult {
   root.rotation.x = Math.PI / 2; // prototype space → stage Z-up space
@@ -1202,6 +1481,7 @@ function finishRoot(
     fitsRoom: parts.fits,
     signSizeM: { w: parts.sign.wM, h: parts.sign.hM },
     signBody: parts.sign.body,
+    ...(parts.anchors ? { anchors: parts.anchors } : {}),
   };
 }
 
@@ -1291,7 +1571,7 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
     box(room, ww + 0.26, 0.13, 0.26, frame, wx, 0.265, 0.13);
     box(room, 0.13, 2.24, 0.26, frame, wx - ww / 2 - 0.065, 1.45, 0.13);
     box(room, 0.13, 2.24, 0.26, frame, wx + ww / 2 + 0.065, 1.45, 0.13);
-    plane(room, ww, 2.24, winBackMat, wx, 1.45, 0.03); // interior back
+    const backPlane = plane(room, ww, 2.24, winBackMat, wx, 1.45, 0.03); // interior back
     if (kind === 'bakery') {
       /* The Code2Image bakery pieces (one chalkboard language):
        * the menu board on the interior wall of the left window,
@@ -1343,10 +1623,13 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
     const streak = plane(room, ww * 0.42, 3.1, streakMat, wx - ww * 0.12, 1.45, 0.245);
     streak.rotation.z = 0.55;
     streaks.push(streak);
+    return backPlane;
   };
+  let winL: THREE.Object3D | null = null;
+  let winR: THREE.Object3D | null = null;
   if (bakery) {
-    windowInterior(-3.6, 2.6, 'bakery');
-    windowInterior(-0.7, 2.6, 'bakery');
+    winL = windowInterior(-3.6, 2.6, 'bakery');
+    winR = windowInterior(-0.7, 2.6, 'bakery');
   } else {
     windowInterior(-3.6, 2.6, 'goods');
     windowInterior(-0.7, 2.6, 'rail');
@@ -1367,6 +1650,7 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
   const bulbs: THREE.Mesh[] = [];
   const bulbSprites: THREE.Sprite[] = [];
   let lanternMats: THREE.MeshStandardMaterial[] = [];
+  let awnMesh: THREE.Object3D | null = null;
   if (bakery) {
     /* Awning projection 0.95 m (a compact café awning): at the
      * fit-to-sign camera distance the old 1.7 m projection put its
@@ -1375,10 +1659,15 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
     const awnMat = M(0xffffff, { map: stripesTex('#B8452F', '#F3E7D3'), rough: 0.9 });
     const awn = box(room, 7.6, 0.08, 0.95, awnMat, -1.6, 3.06, 0.475);
     awn.rotation.x = 0.32;
+    awnMesh = awn;
     const awnSide = box(room, 7.6, 0.22, 0.06, awnMat, -1.6, 2.86, 0.93);
     awnSide.rotation.x = 0.1;
     for (let i = 0; i < 7; i++) {
-      const bx = -4.9 + i * 1.1;
+      /* The string spans both windows (−4.55..+1.93); it starts
+       * just inside the awning's left end — at −4.9 the first
+       * bulb, floating 0.85 m off the wall, projected outside
+       * even the widened dusk frame. */
+      const bx = -4.55 + i * 1.08;
       const by = 2.8 - Math.sin((i / 6) * Math.PI) * 0.08;
       const b = ball(room, 0.055, M(0xffd9a0, { emissive: 0xffc978, ei: 0.15 }), bx, by, 0.85, 1);
       b.castShadow = false;
@@ -1419,6 +1708,14 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
   sign.mount.position.set(signCx, signBottom, 0.07 * s);
   root.add(sign.mount);
   const signCy = signBottom + sign.hM / 2;
+  /* Round 8 (bakery only): the wash is cut to 0.55 — at full
+   * recipe the sign sat IN its own glow pool on the brick and
+   * the letters read as a smudge in it (Round 7). The letters
+   * keep their fitted front spot; the pool shrinks until the
+   * letters themselves are the brightest read in the frame,
+   * which is what the dusk caption claims (asserted in the
+   * check: sign top-3% > halo + 40 and > wall + 60). */
+  if (bakery) sign.setWashScale(0.55);
 
   /* Wide-sign dusk glow (design review Round 3, long-sign frame):
    * past ~2 m wide the sign's own glow pool is spread so thin that
@@ -1492,6 +1789,40 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
     streetTarget: [signCx * 0.6, 1.9 * s, 0],
     streetSpan: 0.2,
   });
+  /* Round 8 (bakery, standard-width sign): the Round-2 framing
+   * above was authored on the old tall stage (aspect ≈0.46, where
+   * the aspect scale pulled the camera ~1.9× back). On the
+   * current stage (aspect ≈0.83, scale ≈1.05) the same preset
+   * lands twice as close and the exported dusk frame came out a
+   * tight TILTED CROP — sign blown into its glow pool, windows
+   * cropped (Round 7; the Round 6 "re-shoot" never happened).
+   * The bakery's dark set pulls back (span 0.29 → 0.225) and
+   * levels (dir y −0.237 → −0.16, yaw 0.322 → 0.26) until the
+   * frame is the passed composition again: whole storefront,
+   * whole sign, windows as the second light. Retail keeps the
+   * shared set above; wide signs keep theirs (their frame is
+   * passed as-is). */
+  const bakeryDarkPresets = presetsFor({
+    cx: signCx, cy: signCy, w: sign.wM, h: sign.hM,
+    /* Round 8, second pass: the frontage (both windows + awning,
+     * x −4.9..+0.6, string lights to −4.9 at z 0.85) is the
+     * composition — a span of 0.115 relative to the seeded sign
+     * puts the camera ~7 m out, far enough for the WHOLE
+     * frontage to read level and uncropped (0.16 still clipped
+     * the left window and the string's first bulb), with a
+     * gentle yaw (0.14) so the facade's horizontal lines stay
+     * near-level instead of converging into the "tilted crop"
+     * the critic rejected twice. (The first pass's 0.225 sat in
+     * the non-wide branch and never even applied — the seeded
+     * sign is wide.) */
+    tqDir: [0.14, -0.02, 0.99],
+    tqSpan: 0.1,
+    tqDrop: 0.38,
+    streetDir: [0.15, -0.03, 0.99],
+    streetTarget: [signCx * 0.6, 1.9 * s, 0],
+    streetSpan: 0.2,
+  });
+  const darkSet = bakery ? bakeryDarkPresets : darkPresets;
   /* Day framing (design review Round 3, bakery-day): the dusk
    * framing crops the shop out of its own day frame — from the low
    * pedestrian angle the awning fills the lower frame and the
@@ -1511,15 +1842,25 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
   });
   return finishRoot(root, {
     applyMode,
-    presets: darkPresets,
+    presets: darkSet,
     presetsBright: {
-      ...darkPresets,
+      ...darkSet,
       front: brightPresets.front,
       'three-quarter': brightPresets['three-quarter'],
     },
     bg: { bright: '#BFE0EE', dark: '#2E3A5C' },
     fits,
     sign,
+    ...(bakery
+      ? {
+          anchors: {
+            ...(winL ? { 'window-l': winL } : {}),
+            ...(winR ? { 'window-r': winR } : {}),
+            ...(bulbs[0] ? { 'string-lights': bulbs[0] } : {}),
+            ...(awnMesh ? { awning: awnMesh } : {}),
+          },
+        }
+      : {}),
   });
 }
 
@@ -1547,31 +1888,43 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
    * rendered as a hard navy wedge in the stage corner of every
    * living frame. The set is a single dressed wall now — the stage
    * background beyond it reads as room darkness at night. */
-  // sofa — two seat cushions with a seam gap, two back cushions,
-  // two throw cushions (design review: one centred cushion reads as
-  // a mistake; three boxes don't read as a sofa). Round 4: it is a
-  // LOVESEAT now (2.0 m — a real two-seater). The old 4.05 m sofa
-  // was wider than any fit-to-sign frame at its depth, so its arms
-  // were cropped away in every shot and the remainder read as
-  // green slabs; a sofa the frame can actually contain reads as a
-  // sofa (design review Round 3, living frames).
+  // sofa — Round 8 REBUILD (the "verify-only" era is over: the
+  // old loveseat's plain-box cushions read as green slabs in
+  // every night frame, Round 7). A 1.78 m two-seater built the
+  // way the real-places §7 checklist composes it: low back,
+  // seat + back cushions as SOFT forms (the pillow geometry —
+  // puffed, seamed, rumpled), one warm accent cushion against
+  // the family colour, and the sign at ~56% of the sofa's width
+  // (checklist band 55–65%). The frame can contain this sofa
+  // whole — arms included — at fit-to-sign distance.
   const sofaWeave = fabricTex('#F2EFE9', '#D8D2C6');
   const sofa = M(0x7a9b76, { rough: 0.95, map: sofaWeave });
   const sofaSoft = M(0x86a982, { rough: 0.95, map: sofaWeave });
-  box(room, 1.5, 0.75, 1.15, sofa, 0, 0.55, 0.7);
-  box(room, 1.5, 1.0, 0.3, sofa, 0, 1.25, 0.28);
-  box(room, 0.28, 0.55, 1.15, sofa, -0.82, 0.95, 0.7);
-  box(room, 0.28, 0.55, 1.15, sofa, 0.82, 0.95, 0.7);
-  box(room, 0.68, 0.22, 0.95, sofaSoft, -0.36, 0.98, 0.77);
-  box(room, 0.68, 0.22, 0.95, sofaSoft, 0.36, 0.98, 0.77);
-  box(room, 0.68, 0.52, 0.16, sofaSoft, -0.36, 1.32, 0.4).rotation.x = -0.1;
-  box(room, 0.68, 0.52, 0.16, sofaSoft, 0.36, 1.32, 0.4).rotation.x = -0.1;
-  /* No throw cushions (design review Round 2 offered "angled,
-   * soft-edged, or removed" — the box version stood like a slab,
-   * the soft ellipsoid version read as two balls and kept landing
-   * half-cropped at the frame edges, because the sofa is wider
-   * than any fit-to-sign frame at its depth. The sofa's own seat
-   * and back cushions carry the read on their own.) */
+  const sofaBase = box(room, 1.42, 0.72, 1.1, sofa, 0, 0.53, 0.72);
+  box(room, 1.42, 0.95, 0.28, sofa, 0, 1.22, 0.3);
+  rbox(room, 0.22, 0.52, 1.1, 0.05, sofa, -0.82, 0.92, 0.72);
+  rbox(room, 0.22, 0.52, 1.1, 0.05, sofa, 0.82, 0.92, 0.72);
+  for (const cx of [-0.34, 0.34]) {
+    const seat = pillow(room, 0.64, 0.17, 0.8, sofaSoft, cx, 0.96, 0.8);
+    seat.rotation.y = cx < 0 ? 0.02 : -0.02;
+    const back = pillow(room, 0.64, 0.52, 0.16, sofaSoft, cx, 1.34, 0.44);
+    back.rotation.x = -0.13;
+    back.rotation.y = cx < 0 ? -0.03 : 0.03;
+  }
+  /* Throw cushions: one warm accent (terracotta — the room's one
+   * warm note against the green family) + one in-family, both
+   * angled like cushions actually land. The Round 2 ban was on
+   * BOX cushions standing like slabs; the pillow geometry at
+   * cushion size, seated INTO the sofa's corner, is a cushion. */
+  const accent = pillow(room, 0.36, 0.36, 0.13, M(0xffffff, { map: fabricTex('#C96F4A', '#A8563A'), rough: 1 }), -0.52, 1.3, 0.56);
+  accent.rotation.set(-0.16, 0.1, 0.14);
+  const family = pillow(room, 0.34, 0.34, 0.12, sofaSoft, 0.55, 1.29, 0.56);
+  family.rotation.set(-0.14, -0.08, -0.1);
+  contactShadow(room, 2.1, 1.5, 0, 0.75, 0.3);
+  /* Wainscot line on the sign wall (real-places §7): a chair
+   * rail at 1.02 m gives the wall architecture — the sofa hides
+   * its middle; the ends carry the line through the frame. */
+  box(room, 11, 0.09, 0.025, M(0xe2d5c0, { rough: 0.8 }), 0, 1.02, 0.012, false);
   // rug + coffee table — a low bowl and a stack of books on top
   // (rectangles read "books"; a lone sphere read "bowling ball")
   const rug = plane(room, 3.4, 2.6, M(0xffffff, {
@@ -1585,18 +1938,21 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
   cyl(room, 0.17, 0.1, 0.08, M(0x8a6136, { rough: 0.6 }), 0.42, 0.5, 2.35, 18);
   box(room, 0.3, 0.045, 0.22, M(0x9b2226, { rough: 0.8 }), -0.38, 0.49, 2.42, false);
   box(room, 0.26, 0.04, 0.19, M(0x33475b, { rough: 0.8 }), -0.38, 0.53, 2.42, false).rotation.y = 0.18;
-  /* Floor lamp (the night light source). Design review: never a
-   * HALF prop at the frame edge — the fit-to-sign default cameras
-   * leave it fully out of frame; the wide "From the door" view is
-   * composed to include it whole. It sits beside the sofa's left
-   * arm, pulled in from the wall edge (Round 2: still clipped). */
-  cyl(room, 0.16, 0.2, 0.05, M(0x33475b, { metal: 0.4, rough: 0.4 }), -2.3, 0.03, 0.7);
-  cyl(room, 0.025, 0.025, 1.7, M(0x33475b, { metal: 0.4, rough: 0.4 }), -2.3, 0.88, 0.7);
+  /* Floor lamp (the night light source). Round 8: it moves IN
+   * to −1.25, beside the rebuilt sofa's left arm, and the hero
+   * camera flips to its side (see presets) — the lamp is IN the
+   * night frame whole, shade to base (Round 7: "a lamp" was the
+   * standing gap; at −2.3 it lived outside every hero frame and
+   * only the wide door view ever showed it). The shade slims a
+   * touch (0.38 → 0.33 bottom) so its whole silhouette clears
+   * the frame edge at the lamp's depth. */
+  cyl(room, 0.16, 0.2, 0.05, M(0x33475b, { metal: 0.4, rough: 0.4 }), -1.06, 0.03, 0.7);
+  cyl(room, 0.025, 0.025, 1.7, M(0x33475b, { metal: 0.4, rough: 0.4 }), -1.06, 0.88, 0.7);
   const shadeMat = M(0xffe3b3, { emissive: 0xffc978, ei: 0.25, rough: 0.9 });
-  const shade = cyl(room, 0.3, 0.38, 0.42, shadeMat, -2.3, 1.85, 0.7);
+  const shade = cyl(room, 0.24, 0.31, 0.42, shadeMat, -1.06, 1.85, 0.7);
   shade.castShadow = false;
   const lampLight = new THREE.PointLight(0xffc978, 3, 6 * s, 1.8);
-  lampLight.position.set(-2.3 * s, 1.8 * s, 0.9 * s);
+  lampLight.position.set(-1.06 * s, 1.8 * s, 0.9 * s);
   root.add(lampLight);
   // frames flanking the sign — the Code2Image botanical print set
   // (portrait 3:4, frames sized to match; the peony is the set's
@@ -1630,6 +1986,28 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
   root.add(sign.mount);
   const signCy = signBottom + sign.hM / 2;
 
+  /* The VISIBLE POWER CORD (real-places §7, the standing gap —
+   * "do not hide it"): a pale cord drops from the sign's right
+   * end, hangs against the wall with a slight natural sway, and
+   * slips behind the sofa back. Real signs are plugged in; the
+   * references show the cord, and three review rounds have asked
+   * for it. Root space (the mount's own space). */
+  const cordX = sign.wM / 2 - 0.06;
+  const cordCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(cordX, signBottom + sign.hM * 0.35, 0.045 * s),
+    new THREE.Vector3(cordX + 0.02, signBottom - 0.3 * s, 0.05 * s),
+    new THREE.Vector3(cordX - 0.015, signBottom - 0.75 * s, 0.05 * s),
+    new THREE.Vector3(cordX + 0.01, 1.78 * s, 0.055 * s),
+    new THREE.Vector3(cordX + 0.03, 1.45 * s, 0.07 * s),
+  ]);
+  const cordMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(cordCurve, 40, 0.007, 6),
+    M(0xe8e2d6, { rough: 0.7 }),
+  );
+  cordMesh.castShadow = false;
+  root.add(cordMesh);
+  box(root, 0.035, 0.055, 0.025, M(0xd8d2c6, { rough: 0.6 }), cordX, signBottom + sign.hM * 0.35, 0.04 * s, false);
+
   const wallMat = backWall.material as THREE.MeshStandardMaterial;
   const floorMat = floor.material as THREE.MeshStandardMaterial;
   const applyMode = (dark: boolean) => {
@@ -1654,7 +2032,8 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
       // Near-level, sign-centred (Round 2 small-sign frame: the old
       // biased target + close wide lens Dutch-angled a desk sign
       // into the corner). Target dropped so the sofa reads under
-      // the sign; the lamp stays fully out of these frames.
+      // the sign. (Round 8: the lamp is IN these frames now — see
+      // the tqDir note below.)
       // Round 3: the drop deepens — at the old framing the sofa was
       // two green slabs cropped at the frame's bottom edge; the
       // room must read as a room (arms, seat cushions, back — the
@@ -1668,11 +2047,15 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
       // a green slope. So the frame holds the sign and the wall,
       // with only the sofa's top line banding the very bottom —
       // furniture cropped OUT decisively rather than half-shown.
-      tqDir: smallSign ? [0.22, 0.12, 0.95] : [0.34, 0.07, 0.94],
-      tqSpan: smallSign ? 0.43 : 0.4,
+      // Round 8: the full-size camera flips to the LAMP's side
+      // (−x) and eases out (span 0.40 → 0.36) — the rebuilt set
+      // (sofa whole, lamp at −1.25, cord dropping at the sign's
+      // right end) composes from there, lamp whole in frame.
+      tqDir: smallSign ? [0.22, 0.12, 0.95] : [-0.34, 0.07, 0.94],
+      tqSpan: smallSign ? 0.43 : 0.36,
       tqDrop: smallSign ? 0.36 : 0.68,
       // "From the door" — the wide view, composed wide enough that
-      // the floor lamp (x −2.3, shade r 0.38) is inside the frame
+      // the floor lamp (x −1.25, shade r 0.33) is inside the frame
       // whole, never clipped.
       streetDir: [0.49, -0.1, 0.84],
       streetTarget: [-0.2 * s, signCy - 0.5 * s, 0.3],
@@ -1681,6 +2064,11 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
     bg: { bright: '#E8DFD2', dark: '#161C28' },
     fits,
     sign,
+    anchors: {
+      sofa: sofaBase,
+      lamp: shade,
+      'power-cord': cordMesh,
+    },
   });
 }
 
@@ -2030,6 +2418,12 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
   const meta = presentSceneMeta('bedroom');
   const { s, fits } = roomScale(sign.wM, meta.wallWidthM);
   if (!fits) return buildPlainWall(sign);
+  /* Round 8: this scene's wash runs 1.13× — the wall-parallel
+   * halo card foreshortens at the three-quarter angle and the
+   * night halo-over-wall margin thinned toward the assertion
+   * floor. Scene-scoped on purpose: the shared wash base stays
+   * at the value the PASSED greenery frame was rendered with. */
+  sign.setWashScale(1.13);
   const root = new THREE.Group();
   const room = new THREE.Group();
   room.scale.setScalar(s);
@@ -2052,8 +2446,12 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
    * ~1.0 m high, layered bedding with two pillow sizes. The first
    * restage's bed was a small double (1.21 m) with a white panel
    * headboard — a different, wider room than the reference's. */
-  const slatWood = M(0xffffff, { map: woodTex('#B98D5F', '#8F6A42'), rough: 0.7 });
-  box(room, 1.06, 1.0, 0.04, M(0xa87f52, { rough: 0.75 }), 0, 0.55, 0.08); // headboard back board
+  /* Round 8: the headboard goes PALE — ref-03's slatted frame is
+   * white/cream painted or pale natural wood; the orange-brown
+   * mid-tone fought the pink sign for the frame's warm vote
+   * (Round 7). Same slatted construction, bleached palette. */
+  const slatWood = M(0xffffff, { map: woodTex('#DEC79F', '#C2A87E'), rough: 0.7 });
+  const headboardMesh = box(room, 1.06, 1.0, 0.04, M(0xffffff, { map: woodTex('#E4D2AC', '#C8AF85'), rough: 0.75 }), 0, 0.55, 0.08); // headboard back board
   for (let i = 0; i < 7; i++) {
     box(room, 0.095, 1.0, 0.03, slatWood, -0.45 + i * 0.15, 0.55, 0.115, false); // slats
   }
@@ -2068,34 +2466,39 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
   duvet.castShadow = true;
   duvet.receiveShadow = true;
   room.add(duvet);
-  const fold = cyl(room, 0.085, 0.085, 1.04, duvetMat, 0, 0.76, 1.02, 14);
-  fold.rotation.z = Math.PI / 2;
-  for (const rz of [1.32, 1.64, 1.96]) {
-    const ridge = cyl(room, 0.05, 0.05, 1.04, duvetMat, 0, 0.79, rz, 12);
-    ridge.rotation.z = Math.PI / 2;
-    ridge.scale.x = 0.5; // squashed in world Y — a fold, not a pipe
-  }
-  /* The turned-down top sheet: a cream band across the duvet's
-   * head third — the made-bed read that separates duvet from
-   * pillows when the light is flat (fix-round bedroom frames). */
-  box(room, 1.04, 0.025, 0.36, M(0xffffff, { map: fabricTex('#FBF3E4', '#EBDCC2'), rough: 1 }), 0, 0.815, 1.3, false);
-  /* The throw is a folded blanket, not a slab: the puffed pillow
-   * geometry at blanket proportions (a hard-edged box read as a
-   * second mattress in both fix-round frames). */
-  const throwMesh = new THREE.Mesh(pillowGeo(1.04, 0.055, 0.4), M(0xffffff, { map: fabricTex('#FBF3E4', '#EBDCC2'), rough: 1 }));
-  throwMesh.position.set(0, 0.845, 2.08);
+  /* Round 8: the fold CYLINDERS are gone — the duvet geometry
+   * carries real fold ridges now (see duvetGeo); pipes laid on a
+   * slab read as pipes. The THROW is a folded blanket across the
+   * duvet just below the pillows, slightly askew. Placement is
+   * dictated by the fit-to-sign geometry: at ~0.50 share the
+   * camera sits ~1.37 m from the wall, INSIDE the bed's own
+   * footprint — the duvet's far half is behind the camera and no
+   * dressing can live there. The throw therefore dresses the
+   * visible duvet (its far edge cropped by the frame's bottom,
+   * the way ref-03's own frame crops the bed), instead of sitting
+   * at the foot where the Round 7 frame could not see it and the
+   * day caption promised what wasn't there. */
+  const throwMesh = new THREE.Mesh(pillowGeo(1.04, 0.055, 0.44), M(0xffffff, { map: fabricTex('#F3E3C2', '#DEC493'), rough: 1 }));
+  throwMesh.position.set(0.01, 0.84, 1.02);
+  throwMesh.rotation.y = 0.05;
+  throwMesh.rotation.x = -0.02;
   throwMesh.castShadow = true;
   throwMesh.receiveShadow = true;
   room.add(throwMesh);
-  /* Two pillow SIZES (real-places checklist): a big propped one
-   * against the slats, a smaller flat one in front of it. */
+  /* Two pillow SIZES (real-places checklist), unmistakably TWO
+   * (Round 7: the pair merged into one seamless bolster): a big
+   * propped one leaning on the slats in warm white, a smaller
+   * flat one in front of it in a cooler white, offset and turned
+   * differently, with a shadow gap between them. Both carry the
+   * piped seam + rumple of the new pillow geometry. */
   const pillowMat = M(0xffffff, { map: fabricTex('#FCFAF6', '#E9E2D8'), rough: 1 });
-  const propped = pillow(room, 0.58, 0.13, 0.4, pillowMat, -0.02, 0.93, 0.48);
-  propped.rotation.x = -0.35;
-  propped.rotation.y = 0.05;
-  const flat = pillow(room, 0.52, 0.13, 0.38, pillowMat, -0.02, 0.86, 1.08);
-  flat.rotation.x = 0.05;
-  flat.rotation.y = -0.12;
+  const pillowMat2 = M(0xffffff, { map: fabricTex('#F4F6F8', '#DDE3E8'), rough: 1 });
+  const propped = pillow(room, 0.62, 0.16, 0.42, pillowMat, -0.04, 0.94, 0.46);
+  propped.rotation.x = -0.46;
+  propped.rotation.y = 0.06;
+  const flat = pillow(room, 0.48, 0.13, 0.36, pillowMat2, 0.03, 0.845, 0.88);
+  flat.rotation.x = 0.04;
+  flat.rotation.y = -0.2;
 
   /* ONE nightstand with a pleated-shade lamp (real-places §8:
    * the reference room has exactly one — the first restage's
@@ -2110,6 +2513,7 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
     emissive: 0xffc978, ei: 0.25, rough: 0.9,
   });
   const lampLights: THREE.PointLight[] = [];
+  let lampShadeMesh: THREE.Object3D | null = null;
   for (const nx of [0.68]) {
     rbox(room, 0.46, 0.52, 0.42, 0.015, M(0xd9c3a3, { rough: 0.7 }), nx, 0.26, 0.5);
     box(room, 0.38, 0.02, 0.36, M(0xb99b72, { rough: 0.7 }), nx, 0.4, 0.52, false); // drawer line
@@ -2117,6 +2521,7 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
     cyl(room, 0.02, 0.02, 0.24, M(0xefe6da, { rough: 0.5 }), nx, 0.68, 0.5, 8);
     const sh = cyl(room, 0.13, 0.17, 0.2, shadeMat, nx, 0.88, 0.5, 18);
     sh.castShadow = false;
+    lampShadeMesh = sh;
     const ll = new THREE.PointLight(0xffc978, 2, 4 * s, 1.8);
     ll.position.set(nx * s, 0.92 * s, 0.75 * s);
     root.add(ll);
@@ -2180,6 +2585,13 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
     hemi.color.set(dark ? 0xa87e8c : 0xffffff);
     hemi.groundColor.set(dark ? 0x4a3438 : 0x8a7a68);
     sun.intensity = dark ? 0.05 : 1.75;
+    /* Round 8 (day): the sun swings FRONTAL — at the shared
+     * (4.5, 7, 6) the letters' shadows threw ~40 mm sideways and
+     * read as an oversized ghost copy of the word floating off
+     * the sign (Round 7). Near the wall normal, the shadow hugs
+     * the real ~25 mm standoff: a contact shadow, not a ghost. */
+    if (dark) sun.position.set(4.5, 7, 6);
+    else sun.position.set(1.6, 6.5, 7.5);
     shadeMat.emissiveIntensity = dark ? 0.42 : 0.25;
     for (const ll of lampLights) ll.intensity = dark ? 0.5 : 0.25;
     fill.intensity = dark ? 0.45 : 0;
@@ -2203,24 +2615,38 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
   const cu = presetsFor({ cx: 0, cy: signCy, w: sign.wM, h: sign.hM }).closeup;
   return finishRoot(root, {
     applyMode,
+    /* Round 8: the hero cameras rise and pitch down further —
+     * at the old near-level angle the visible bed ended mid-duvet
+     * and read as a cropped fragment (Round 7). Looking down the
+     * bed's length, the composition runs headboard → pillows →
+     * folded duvet → throw in one recession, the way ref-03's own
+     * frame is built. The sign's WIDTH share is distance-set and
+     * holds at ~0.48 (asserted in wave10-check). */
     presets: {
       front: {
-        pos: [0, signCy - 0.02 * s, D],
-        target: [0, signCy - 0.4 * s, 0.3],
+        pos: [0, signCy + 0.1 * s, D],
+        target: [0, signCy - 0.5 * s, 0.35],
       },
       'three-quarter': {
-        pos: [-D * 0.3, signCy + 0.02 * s, D * 0.92],
-        target: [0, signCy - 0.4 * s, 0.3],
+        pos: [-D * 0.3, signCy + 0.12 * s, D * 0.92],
+        target: [0, signCy - 0.5 * s, 0.35],
       },
       street: {
-        pos: [D * 0.45, signCy - 0.25 * s, D * 1.5],
-        target: [0, signCy - 0.5 * s, 0.35],
+        pos: [D * 0.45, signCy - 0.1 * s, D * 1.5],
+        target: [0, signCy - 0.55 * s, 0.35],
       },
       closeup: cu,
     },
     bg: { bright: '#F0E2D6', dark: '#20131E' },
     fits,
     sign,
+    anchors: {
+      headboard: headboardMesh,
+      'pillow-big': propped,
+      'pillow-small': flat,
+      throw: throwMesh,
+      ...(lampShadeMesh ? { lamp: lampShadeMesh } : {}),
+    },
   });
 }
 
@@ -2262,26 +2688,51 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
    * has none in frame — the chair was Drybar thinking). */
 
   /* Two gold teardrop pendants (Ø ≈ 0.23 m) hanging at the
-   * desk's back corners, flanking the sign. Placement went wrong
-   * TWICE (fix-round frames): at z 0.95 they occluded the letters;
-   * at z 1.3 / ±0.58 the three-quarter camera (fit-to-sign puts it
-   * ~1.6 m out at 68°) sat centimetres from the left shade, which
-   * filled the frame's corner. At this camera distance ANYTHING
-   * over the desk's front looms — so the pendants go high, small
-   * and wide: bottoms ≈ 2.17 m at ±0.72, beside the sign's band,
-   * reading as the flanking fixtures the Munich photos show.
-   * Warm practicals at evening, off in the day. */
+   * desk's back corners, flanking the sign. Placement history:
+   * z 0.95 occluded the letters; ±0.58 / z 1.3 put the left shade
+   * centimetres from the camera; ±0.68 / z 0.95 / centre 2.28 got
+   * the shade tops severed by the frame's top edge (Round 7,
+   * cause K). The Round 8 placement is computed in the pendant
+   * block below and asserted whole-in-frame by the audit. Warm
+   * practicals at evening, off in the day. */
   const pendantLights: THREE.PointLight[] = [];
+  const pendantShades: Record<string, THREE.Object3D> = {};
   const bulbMat = M(0xffd9a8, { emissive: 0xffc978, ei: 0.4, rough: 0.6 });
-  for (const px of [-0.68, 0.68]) {
-    cyl(room, 0.006, 0.006, 1.1, M(0x2b2b2e, { rough: 0.5 }), px, 2.86, 0.95, 6).castShadow = false;
-    const shade = ball(room, 0.115, M(0xc9a227, { metal: 0.85, rough: 0.3 }), px, 2.28, 0.95);
-    shade.scale.y = 1.3;
+  /* Round 8 (cause K, third round): the pendants were SEVERED by
+   * the top frame edge and the bottle column half-cropped in the
+   * exported frames — the phone stage's aspect pulls the camera
+   * ~10% closer than the authored distances, and the left pendant
+   * sat ~1 m along the view axis, its shade top past the 34°
+   * half-FOV. The set moves IN and DOWN (pendants ±0.74, z 0.62,
+   * shade centre 2.18; column centred −0.88 at 0.5 wide) and the
+   * camera rises (see presets below): shade tops now clear the
+   * frame top by ~6° and the column's near corner sits inside
+   * the horizontal frustum — asserted whole-in-frame by the
+   * wave10 anchor audit at phone AND tablet. */
+  /* The shade is a lathe-turned TEARDROP (narrow neck, round
+   * belly, soft point) — the scaled-ball shade read as a gold
+   * EGG floating at the frame's corner in the first Round 8
+   * frames; the Munich fixtures are teardrops, and the profile
+   * is what the eye reads. */
+  const teardropGeo = new THREE.LatheGeometry(
+    [
+      [0, 0.17], [0.014, 0.165], [0.03, 0.13], [0.055, 0.07], [0.085, 0],
+      [0.098, -0.06], [0.09, -0.11], [0.055, -0.155], [0, -0.17],
+    ].map(([x, y]) => new THREE.Vector2(x, y)),
+    20,
+  );
+  const goldShadeMat = M(0xc9a227, { metal: 0.85, rough: 0.3 });
+  for (const px of [-0.74, 0.74]) {
+    cyl(room, 0.006, 0.006, 2.12, M(0x2b2b2e, { rough: 0.5 }), px, 3.34, 0.62, 6).castShadow = false;
+    const shade = new THREE.Mesh(teardropGeo, goldShadeMat);
+    shade.position.set(px, 2.12, 0.62);
     shade.castShadow = false;
-    const bulb = ball(room, 0.035, bulbMat, px, 2.16, 0.95);
+    room.add(shade);
+    pendantShades[px < 0 ? 'pendant-l' : 'pendant-r'] = shade;
+    const bulb = ball(room, 0.032, bulbMat, px, 2.0, 0.62);
     bulb.castShadow = false;
     const pl = new THREE.PointLight(0xffd9a8, 0, 3.5 * s, 1.8);
-    pl.position.set(px * s, 2.08 * s, 1.15 * s);
+    pl.position.set(px * s, 1.92 * s, 0.85 * s);
     root.add(pl);
     pendantLights.push(pl);
   }
@@ -2296,7 +2747,11 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
   deskMat.bumpScale = 0.2;
   const goldTrim = M(0xc9a227, { metal: 0.85, rough: 0.35 });
   box(room, 0.92, 1.0, 0.07, deskMat, 0, 0.53, 1.3);
-  rbox(room, 0.98, 0.08, 0.78, 0.012, deskMat, 0, 1.05, 0.98);
+  /* The anchor is the desk TOP slab: the caption's claim is the
+   * desk the sign hangs over — its top is what the hero frame
+   * actually contains (the centre panel's middle sits below the
+   * frame's bottom edge, as a desk's does). */
+  const deskMesh = rbox(room, 0.98, 0.08, 0.78, 0.012, deskMat, 0, 1.05, 0.98);
   box(room, 0.94, 0.03, 0.05, goldTrim, 0, 0.99, 1.345, false);
   for (const side of [-1, 1]) {
     const wing = new THREE.Group();
@@ -2311,9 +2766,9 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
    * a slim monitor angled at the centre panel's right end, and
    * the small potted plant at the left. */
   const monMat = M(0x1c1c1f, { rough: 0.35, metal: 0.3 });
-  const mon = box(room, 0.52, 0.33, 0.02, monMat, 0.52, 1.28, 0.88);
-  mon.rotation.y = -0.28;
-  box(room, 0.05, 0.14, 0.05, monMat, 0.52, 1.16, 0.9, false);
+  const mon = box(room, 0.52, 0.33, 0.02, monMat, 0.42, 1.28, 0.95);
+  mon.rotation.y = -0.35;
+  box(room, 0.05, 0.14, 0.05, monMat, 0.42, 1.16, 0.97, false);
   /* The plant sits mid-desk, not at the camera end: at (−0.52,
    * 0.9) it stood 0.85 m from the three-quarter camera and loomed
    * half a metre wide (fix-round frames). */
@@ -2322,50 +2777,73 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
 
   /* The white shelving column beside the desk (repetition rule:
    * rows of IDENTICAL white bottles — the Munich wall of product).
-   * 0.55 m wide, 2.2 m high, four open shelves. */
+   * Round 8: centred at −0.88 and narrowed to 0.5 m — at −1.08 /
+   * 0.56 wide its near top corner fell outside the phone frame's
+   * horizontal frustum and the column read half-cropped (cause
+   * K). 2.2 m high, four open shelves. */
   const shelfMat = M(0xf7f4ee, { rough: 0.6 });
   shelfMat.bumpMap = microNoiseTex();
   shelfMat.bumpScale = 0.2;
-  box(room, 0.04, 2.2, 0.3, shelfMat, -1.34, 1.1, 0.35);
-  box(room, 0.04, 2.2, 0.3, shelfMat, -0.82, 1.1, 0.35);
-  box(room, 0.56, 2.2, 0.03, M(0xefe9df, { rough: 0.7 }), -1.08, 1.1, 0.21, false);
+  /* The column is one group so the caption audit can project its
+   * WHOLE bbox (sides, shelves, bottles) — "not half-cropped" is
+   * a whole-object claim (Round 8 anchor). */
+  const columnMesh = new THREE.Group();
+  room.add(columnMesh);
+  /* Round 8, second pass: at centre −0.88 / depth 0.30 the
+   * column's front-top-left bbox corner still projected outside
+   * the phone frustum (ndc x ≈ −1.09) — a tall piece standing
+   * 0.35 m off the wall leans its near top corner out of frame.
+   * It now stands AGAINST the wall like real shelving (centre
+   * −0.84, depth 0.24, z 0.14..0.38); the same corner projects
+   * to ≈ −0.96, inside with margin. */
+  box(columnMesh, 0.04, 2.2, 0.24, shelfMat, -1.08, 1.1, 0.26);
+  box(columnMesh, 0.04, 2.2, 0.24, shelfMat, -0.6, 1.1, 0.26);
+  box(columnMesh, 0.48, 2.2, 0.03, M(0xefe9df, { rough: 0.7 }), -0.84, 1.1, 0.15, false);
   const bottleMat = M(0xf3efe6, { rough: 0.35 });
   const capMat = M(0xd8cfbc, { rough: 0.5 });
   for (const sy of [0.35, 0.85, 1.35, 1.85]) {
-    box(room, 0.56, 0.04, 0.3, shelfMat, -1.08, sy, 0.35, false);
+    box(columnMesh, 0.48, 0.04, 0.24, shelfMat, -0.84, sy, 0.26, false);
     for (let i = 0; i < 5; i++) {
-      const bx = -1.28 + i * 0.1;
-      cyl(room, 0.027, 0.027, 0.11, bottleMat, bx, sy + 0.075, 0.35, 10).castShadow = false;
-      cyl(room, 0.011, 0.011, 0.03, capMat, bx, sy + 0.145, 0.35, 8).castShadow = false;
+      const bx = -1.03 + i * 0.095;
+      cyl(columnMesh, 0.027, 0.027, 0.11, bottleMat, bx, sy + 0.075, 0.26, 10).castShadow = false;
+      cyl(columnMesh, 0.011, 0.011, 0.03, capMat, bx, sy + 0.145, 0.26, 8).castShadow = false;
     }
   }
 
   /* Pampas grass in a tall floor vase, right of the desk — the
-   * Munich set's soft counterweight to the gold. */
-  cyl(room, 0.13, 0.16, 0.55, M(0xe6dcc8, { rough: 0.8 }), 0.92, 0.28, 0.5);
+   * Munich set's soft counterweight to the gold. Round 8: it
+   * stands BESIDE the desk's right wing (1.25, 0.68), not behind
+   * it — at (0.92, 0.5) the desk hid the vase and only the plume
+   * tips peeked over the top edge, so the day caption's "pampas
+   * grass" didn't read in the frame it was promised in. The
+   * plumes are thicker too (0.016 → 0.024 top radius): at thread
+   * width they vanished against the pale wall. */
+  const pampasMesh = cyl(room, 0.13, 0.16, 0.55, M(0xe6dcc8, { rough: 0.8 }), 1.12, 0.28, 0.72);
   const pampasMat = M(0xead9b8, { rough: 1 });
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
     const tilt = 0.14 + (i % 3) * 0.05;
-    const plume = cyl(room, 0.016, 0.03, 0.78, pampasMat, 0.92 + Math.cos(a) * 0.05, 0.9, 0.5 + Math.sin(a) * 0.05, 6);
+    const plume = cyl(room, 0.024, 0.038, 0.82, pampasMat, 1.12 + Math.cos(a) * 0.05, 0.92, 0.72 + Math.sin(a) * 0.05, 6);
     plume.rotation.set(Math.sin(a) * tilt, 0, Math.cos(a) * tilt);
     plume.castShadow = false;
   }
 
   /* A white pedestal with a glass vitrine + candle, flanking the
-   * desk's right — the checklist's second furniture piece. */
-  rbox(room, 0.34, 0.95, 0.34, 0.015, shelfMat, 1.4, 0.48, 0.75);
+   * desk's right — the checklist's second furniture piece. It
+   * moved out (1.4 → 1.66) to clear the pampas' new stand; it
+   * lives at the frame's edge / in the wide views. */
+  rbox(room, 0.34, 0.95, 0.34, 0.015, shelfMat, 1.66, 0.48, 0.75);
   /* Contact shadows (realism pass): desk, column, pedestal and
    * the pampas vase all pool AO on the floor. */
   contactShadow(room, 2.4, 1.4, 0, 1.05, 0.3);
-  contactShadow(room, 0.85, 0.6, -1.08, 0.35, 0.28);
-  contactShadow(room, 0.6, 0.6, 1.4, 0.75, 0.28);
-  contactShadow(room, 0.55, 0.55, 0.92, 0.5, 0.25);
+  contactShadow(room, 0.85, 0.6, -0.84, 0.26, 0.28);
+  contactShadow(room, 0.6, 0.6, 1.66, 0.75, 0.28);
+  contactShadow(room, 0.55, 0.55, 1.12, 0.72, 0.25);
   const glassMat = M(0xdfe8ea, { rough: 0.08, metal: 0.1 });
   glassMat.transparent = true;
   glassMat.opacity = 0.22;
-  box(room, 0.3, 0.34, 0.3, glassMat, 1.4, 1.13, 0.75, false);
-  cyl(room, 0.035, 0.035, 0.09, M(0xf3efe6, { rough: 0.6 }), 1.4, 1.0, 0.75, 10).castShadow = false;
+  box(room, 0.3, 0.34, 0.3, glassMat, 1.66, 1.13, 0.75, false);
+  cyl(room, 0.035, 0.035, 0.09, M(0xf3efe6, { rough: 0.6 }), 1.66, 1.0, 0.75, 10).castShadow = false;
 
   /* Sign centred behind the desk at desk width (real-places §2):
    * bottom ≈ 1.95–2.15 m so the letters clear the pendants' line
@@ -2385,10 +2863,21 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.mapSize.set(2048, 2048);
 
+  /* Round 8: the wash is tamed for this scene (0.45) — at full
+   * recipe the sign's own wash lit the wall ring around the
+   * letters and the evening surround measured within ~10% of
+   * the gold (Round 7). The letters keep their fitted front
+   * spot; the ring goes quieter, the margin becomes decisive. */
+  sign.setWashScale(0.45);
   const applyMode = (dark: boolean) => {
-    hemi.intensity = dark ? 0.15 : 0.9;
+    hemi.intensity = dark ? 0.1 : 0.9;
     sun.intensity = dark ? 0.12 : 2.2;
-    for (const pl of pendantLights) pl.intensity = dark ? 1.0 : 0;
+    /* Evening: the pendant practicals warm the DESK (their pools
+     * land on the desk top from z 0.85), not the wall band
+     * behind the sign — 0.7 and forward, down from 1.0 at z 1.15.
+     * Together with the 0.45 wash this took the measured evening
+     * margin from ~+19 toward decisive (asserted ≥ +25). */
+    for (const pl of pendantLights) pl.intensity = dark ? 0.7 : 0;
     bulbMat.emissiveIntensity = dark ? 1.1 : 0.4;
     sign.applyGlow(dark ? 1 : 0.22);
   };
@@ -2399,13 +2888,18 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
    * frame under it. The three-quarter comes from the shelves'
    * side (negative x) — the repetition wall is the set's second
    * subject. Close-up keeps the true centre. */
-  const compCy = signCy - 0.62 * s;
+  /* Round 8: the composition centre drops a touch further and
+   * the three-quarter camera RISES (dir y 0.06 → 0.16) — together
+   * with the moved set (pendants down/in, column in) the whole
+   * set reads inside the frame at phone and tablet, sign dominant
+   * at ~0.385 (the set-driven exception the critic accepted). */
+  const compCy = signCy - 0.7 * s;
   const composed = presetsFor({
     cx: 0, cy: compCy, w: sign.wM, h: sign.hM,
-    tqDir: [-0.3, 0.06, 0.95],
-    tqSpan: 0.4,
+    tqDir: [-0.3, 0.16, 0.94],
+    tqSpan: 0.39,
     frontSpan: 0.42,
-    tqDrop: 0.08,
+    tqDrop: 0.16,
     streetDir: [0.42, -0.05, 0.9],
     streetTarget: [0, signCy - 0.8 * s, 0.3],
     streetSpan: 0.26,
@@ -2417,6 +2911,12 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
     bg: { bright: '#EFE7DA', dark: '#241C16' },
     fits,
     sign,
+    anchors: {
+      desk: deskMesh,
+      'bottle-column': columnMesh,
+      pampas: pampasMesh,
+      ...pendantShades,
+    },
   });
 }
 
@@ -2444,14 +2944,20 @@ function buildBrick(sign: SignBuild): PresentBuildResult {
   const brickC = brickWallCanvases();
   const brick = M(0xffffff, { map: brickC.map, rough: 0.98 });
   brick.bumpMap = brickC.height;
-  brick.bumpScale = 2.2;
+  /* Round 8: deeper relief + a real roughness map — at 2.2 the
+   * bump under the frontal wash read as print, not stock; the
+   * irregular canvas (per-brick depth/edges) plus bump 3.0 and
+   * the strengthened graze below make joints shadow and faces
+   * vary the way ref-04's wall does. */
+  brick.bumpScale = 3.0;
+  brick.roughnessMap = brickC.rough;
   const wallMesh = box(room, 15, 5.6, 0.3, brick, 0, 2.8, -0.15, false);
   wallMesh.receiveShadow = true;
   const floor = plane(room, 15, 7, M(0xffffff, { map: woodTex('#4A3423', '#33241A'), rough: 0.9 }), 0, 0, 3.2);
   floor.rotation.x = -Math.PI / 2;
   box(room, 15, 0.14, 0.06, M(0x2e2019, { rough: 0.9 }), 0, 0.07, 0.03, false); // skirting
   const graze = new THREE.DirectionalLight(0xffd9b0, 0);
-  graze.position.set(-6.5 * s, 2.2 * s, 1.4 * s);
+  graze.position.set(-7.5 * s, 1.7 * s, 1.1 * s);
   graze.target.position.set(0.6 * s, 1.3 * s, 0);
   root.add(graze);
   root.add(graze.target);
@@ -2472,7 +2978,10 @@ function buildBrick(sign: SignBuild): PresentBuildResult {
      * the sign's wash and the edges fall away. */
     hemi.intensity = dark ? 0.05 : 0.85;
     sun.intensity = dark ? 0.04 : 2.0;
-    graze.intensity = dark ? 0.5 : 0;
+    /* Round 8: the graze strengthens (0.5 → 0.8) and drops lower
+     * (see its position) — relief reads when light RAKES; the
+     * sign's frontal wash alone flattens any bump map. */
+    graze.intensity = dark ? 0.8 : 0;
     sign.applyGlow(dark ? 1.1 : 0.22);
   };
   applyMode(false);
@@ -2481,8 +2990,13 @@ function buildBrick(sign: SignBuild): PresentBuildResult {
     presets: presetsFor({
       cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
       tqDir: [0.3, 0.06, 0.95],
-      tqSpan: 0.52,
-      tqDrop: 0.3,
+      /* Round 8: span 0.52 → 0.575 — measured share was 0.474
+       * against the work order's ≥0.50 (critic's list: ≥0.52);
+       * share scales with span here (0.474 × 0.575/0.52 ≈ 0.52),
+       * and the drop eases (0.3 → 0.24) so less of the frame is
+       * empty brick field below the sign. */
+      tqSpan: 0.575,
+      tqDrop: 0.24,
       streetDir: [0.2, -0.04, 0.98],
       streetTarget: [0, 1.15 * s, 0.2],
       streetSpan: 0.2,

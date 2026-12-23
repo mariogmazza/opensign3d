@@ -170,12 +170,43 @@ function GlowStrip(props: { verdict: DiffusionVerdict; pitchMm: number; widthMm:
   );
 }
 
+/* Round 8 (critic, font cards): the sample must NEVER truncate.
+ * fontSample() sizes by character count only, but faces differ
+ * wildly in advance width (Archivo Black / Poppins Bold / Bungee
+ * overflowed and ellipsised the user's word). After render, every
+ * sample's TRUE width is measured with its loaded webfont and the
+ * size shrunk until it fits the card — re-run on text change and
+ * on resize. The wave10 check asserts no card ever overflows. */
+function fitFontSamples(root: HTMLElement) {
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return;
+  root.querySelectorAll<HTMLElement>('.font-card .sample').forEach((el) => {
+    const base = Number(el.dataset.basePx || 40);
+    ctx.font = `${base}px ${getComputedStyle(el).fontFamily}`;
+    const w = ctx.measureText(el.textContent ?? '').width;
+    if (w <= 0 || el.clientWidth <= 0) return;
+    // 0.97 headroom: the 2px shadow offset + script swashes.
+    el.style.fontSize = `${Math.max(9, Math.floor(base * Math.min(1, (el.clientWidth * 0.97) / w) * 2) / 2)}px`;
+  });
+}
+
 function StepWords() {
   const p = project.value;
   const layout = currentLayout.value;
   const led = currentLed.value;
   const def = fontDef(p.fontId);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  // Shrink-to-fit for the font-card samples (see fitFontSamples):
+  // run once the webfonts are usable (a fallback face measures
+  // narrower and would re-truncate on swap-in) and on resize.
+  useEffect(() => {
+    let live = true;
+    const fit = () => { if (live && gridRef.current) fitFontSamples(gridRef.current); };
+    void document.fonts.ready.then(fit);
+    window.addEventListener('resize', fit);
+    return () => { live = false; window.removeEventListener('resize', fit); };
+  }, [p.text]);
   // §1.2: changing depth steers the stage to the side (profile) view
   // so the channel change is visible; the chip under the stage
   // restores the front three-quarter view.
@@ -205,7 +236,7 @@ function StepWords() {
           style={{ textAlign: 'left' }}
           onInput={(e) => updateProject({ text: (e.target as HTMLInputElement).value })}
         />
-        <div class="font-grid" style={{ marginTop: 14 }}>
+        <div class="font-grid" style={{ marginTop: 14 }} ref={gridRef}>
           {FONTS.map((f) => {
             const fs = fontSample(p.text);
             return (
@@ -218,6 +249,7 @@ function StepWords() {
               >
                 <span
                   class={`sample ${fs.isExample ? 'sample-example' : ''}`}
+                  data-base-px={fs.fontSizePx}
                   style={{
                     fontFamily: `'${f.cssFamily}', sans-serif`,
                     fontSize: `${fs.fontSizePx}px`,
