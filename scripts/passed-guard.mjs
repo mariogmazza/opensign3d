@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const shotsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../shots');
+const shotsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../project/shots');
 const passedDir = path.join(shotsDir, 'passed');
 const manifestPath = path.join(passedDir, 'MANIFEST.md5');
 
@@ -29,8 +29,8 @@ function md5(file) {
 
 export function restorePassedFrames() {
   if (!existsSync(manifestPath)) {
-    console.log('passed-guard: no shots/passed/MANIFEST.md5 — nothing to restore');
-    return true;
+    console.log('passed-guard: FAIL — missing shots/passed/MANIFEST.md5');
+    return false;
   }
   let ok = true;
   for (const line of readFileSync(manifestPath, 'utf8').split('\n')) {
