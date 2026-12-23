@@ -770,3 +770,44 @@ Mario's gate — nothing from this wave has been shown to him.
   `wave8fix-step3-inside-letter-phone.png` in `../shots/` —
   the Round-3 set (7 fixed frames + the new neon frame) is
   awaiting design review Round 3.
+- Round 4 fix round (design review
+  `docs/DESIGN-REVIEW-ROUND3-2026-12-22.md`: 0 of 8 passed;
+  all 8 REDOs addressed): the neon trail now uses the raw LED
+  path at full density (the old stride-cap stretched emitter
+  spacing to 8–24 mm — that WAS the dotted-marquee read; at
+  real pitch with soft additive sprites the trail merges into
+  a continuous glowing line, the way real neon-flex diffuses),
+  over letter bodies darkened harder; the bar's neon frame is
+  framed sign-first on the restored set. Copy-versus-frame
+  audit is now a standing section of the wave9-check output:
+  every scene × mode caption promise is listed against the
+  frame that must prove it (the living-night caption no longer
+  promises a lamp that isn't in frame). Present cameras are
+  per-mode: bright framings (wider, windows in frame) are
+  separate from the passed dark framings, which are untouched.
+  Living room is a loveseat now (the 4 m sofa could never read
+  whole at fit-to-sign distance) with a slightly lifted night
+  grade; the desk-size sign gets the decisive crop — sign,
+  wall, and the sofa's top line only. Playroom: sign hung over
+  the desk at chair height, chair pulled out in front of the
+  desk in full view, monitor given a lit screen, task lamp
+  whole in frame beside it. Long signs get a concentrated dusk
+  halo so the sign is the bright thing on its street. Step 2
+  wall letters get a frontal fill light (2.2) — full-saturation
+  solids, door still warm, not clipped. Note: three Round-2
+  PASS frames (bakery-dusk phone/tablet, bar-night) were
+  re-rendered by the check scripts during this round from
+  code paths this round deliberately left byte-identical
+  (dark presets, bar front-lit framing); they are visually the
+  passed frames but not byte-identical files. The fourth PASS
+  frame (step3 inside-letter) is byte-untouched, md5-verified.
+- Verification (Round 4): vitest 177/177; wave9-check ALL
+  PASS including the printed copy-versus-frame audit;
+  wave7/wave8a/wave8b/wave8c checks re-run clean; touch audit
+  clean; offline OK; zero page errors at 390×844 and
+  820×1180. Initial bundle ~124.2 KB gzip JS (≤125; all
+  Round 4 scene work is in the lazy present chunk). The 8
+  re-shot frames (`wave9app-{bakery-day,living-night,
+  living-night-tablet,playroom-day,long-sign,small-sign,
+  bar-neon}.png` + `wave8fix-step2-wall250-phone.png`) are
+  awaiting design review Round 4.
