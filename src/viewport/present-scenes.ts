@@ -849,11 +849,26 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
     // sign also drops its target (Round 3: fit-to-sign solved the
     // width, then the top fifth of the frame was dead sky — the
     // vertical framing gets the same discipline; brick, not sky,
-    // fills the top). The 0.99 m BAKERY keeps drop 0.1 exactly —
-    // its dusk frame is passed and final.
-    tqDir: wideSign ? [0.3, -0.12, 0.94] : [0.32, -0.34, 0.9],
-    tqSpan: 0.42,
-    tqDrop: wideSign ? 0.38 : 0.1,
+    // fills the top).
+    // Round 5 (design review Round 4, incident re-verification
+    // FAILED): the non-wide values below are the ROUND 2 PASSED
+    // framing recovered from git history (bdc3faf's explicit
+    // three-quarter: target dropped 0.55 m under the sign centre,
+    // camera offset (0.95, −0.70, 2.70) ≈ 2.95 m out at eye
+    // height). Rounds 3–4 had tightened it to span 0.42 / drop
+    // 0.1 / dir y −0.34 — a steep close-up in which the windows
+    // fell out of the bottom of the frame, the cornice became a
+    // black wedge, and the dusk copy ("windows warm up, string
+    // lights come on") described a frame that did not exist. In
+    // presetsFor terms the passed geometry is span 0.29, drop
+    // 0.32, dir (0.322, −0.237, 0.916): for the 0.99 m BAKERY that
+    // reproduces target cy − 0.55 and camera (0.94, cy − 1.24,
+    // 2.81) — the frame with the windows in shot as the second
+    // light source and the sign as luminance hero. Do not tighten
+    // again without re-shooting BOTH dusk frames against it.
+    tqDir: wideSign ? [0.3, -0.12, 0.94] : [0.322, -0.237, 0.916],
+    tqSpan: wideSign ? 0.42 : 0.29,
+    tqDrop: wideSign ? 0.38 : 0.32,
     streetDir: [0.15, -0.03, 0.99],
     streetTarget: [signCx * 0.6, 1.9 * s, 0],
     streetSpan: 0.2,
@@ -1204,8 +1219,16 @@ function buildPlayroom(sign: SignBuild, variant: 'playroom' | 'office'): Present
 
   const floor = plane(room, 11, 8, M(0xffffff, { map: woodTex('#D9B98A', '#B89468'), rough: 0.85 }), 0, 0, 2.5);
   floor.rotation.x = -Math.PI / 2;
-  box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex(office ? '#D8DEE6' : '#CFE8D8', true) }), 0, 2.2, -0.12, false);
-  box(room, 0.25, 4.4, 8, M(0xffffff, { map: plasterTex(office ? '#C3CEDA' : '#F6E3B4', true) }), 5.4, 2.2, 2.5, false);
+  /* The walls RECEIVE shadows (design review Round 4, playroom):
+   * they were built shadow-off, so the sign's contact shadow —
+   * the thing that makes pale letters read as a solid object on a
+   * pale wall in every other day scene (bakery-day) — had nowhere
+   * to land, and the sign read as a watermark. Cast stays off
+   * (walls shade nothing), receive goes on. */
+  const backWallMesh = box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex(office ? '#D8DEE6' : '#CFE8D8', true) }), 0, 2.2, -0.12, false);
+  backWallMesh.receiveShadow = true;
+  const sideWallMesh = box(room, 0.25, 4.4, 8, M(0xffffff, { map: plasterTex(office ? '#C3CEDA' : '#F6E3B4', true) }), 5.4, 2.2, 2.5, false);
+  sideWallMesh.receiveShadow = true;
   // desk under the sign
   box(room, 3.0, 0.09, 0.95, M(0xf2efe9, { rough: 0.5 }), -0.9, 1.02, 0.55);
   for (const [lx, lz] of [[-2.25, 0.2], [-2.25, 0.9], [0.45, 0.2], [0.45, 0.9]] as const) {
@@ -1317,8 +1340,14 @@ function buildPlayroom(sign: SignBuild, variant: 'playroom' | 'office'): Present
   const signCy = signBottom + sign.hM / 2;
 
   const applyMode = (dark: boolean) => {
-    hemi.intensity = dark ? 0.25 : 0.95;
-    sun.intensity = dark ? 0.1 : 2.3;
+    /* Day grade (design review Round 5, playroom): hemi down, sun
+     * up — at hemi 0.95 the fill flooded the letters' contact
+     * shadow back to invisibility even once the wall received it;
+     * a more directional day gives the shadow depth and models
+     * the letter edges, the way bakery-day reads. Still a bright
+     * room — the sun does the work, not the ambient. */
+    hemi.intensity = dark ? 0.25 : 0.78;
+    sun.intensity = dark ? 0.1 : 2.6;
     deskLight.intensity = dark ? 7 : 2;
     dShadeMat.emissiveIntensity = dark ? 1.2 : 0.3;
     sign.applyGlow(dark ? 1 : 0.25);
