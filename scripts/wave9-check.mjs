@@ -112,7 +112,12 @@ try {
   const caption = await phone.locator('.present-caption').textContent();
   check('honest caption shows the Preview class', /Preview — how it should look/.test(caption ?? ''), (caption ?? '').slice(0, 90));
   await spinOff(phone);
-  await phone.waitForTimeout(400);
+  // Shoot the AUTHORED default framing, not wherever the auto-spin
+  // drifted to: re-apply the Three-quarter preset and let the tween
+  // finish (design review Round 3: the day frame was judged on a
+  // spin-drift camera that was never the designed view).
+  await phone.locator('.present-overlay').getByRole('button', { name: 'Three-quarter', exact: true }).click();
+  await phone.waitForTimeout(1200);
   await shot(phone, 'wave9app-bakery-day.png');
   await phone.evaluate(() => { window.__sawBuilding = false; });
 
@@ -261,6 +266,29 @@ try {
   await tablet.close();
 
   await browser.close();
+
+  /* ---- COPY-VERSUS-FRAME AUDIT (design review Round 3: the
+   * recurring root cause — captions promising props the default
+   * frame doesn't contain). Every Present scene × mode: what the
+   * caption/chips promise, and the frame that must prove it. This
+   * checklist is re-verified BY EYE against the fresh screenshots
+   * every design-review round; a promise with no frame proof is a
+   * failed audit, fixed in copy or in framing — never shipped. */
+  console.log('--- COPY-VERSUS-FRAME AUDIT (verify by eye against this run\u2019s shots) ---');
+  for (const line of [
+    'bakery Day: brick + awning + sign over the front, sidewalk view — frame wave9app-bakery-day (windows/glass under the awning in frame)',
+    'bakery Dusk: windows warm up ✓ / string lights come on ✓ / sign brightest on the street ✓ — frames wave9app-bakery-dusk, wave9app-long-sign',
+    'retail Day: sign over the windows AND the door — no dedicated shot; verified when the scene is next shot (storefront bright framing is shared with bakery)',
+    'retail Dusk: windows glow, sign carries the shop — no dedicated shot; same note as retail Day',
+    'living Day: sign over the sofa, warm wood floor — frame wave9app-living-night camera in Day state (same framing, audited Round 4)',
+    'living Night: NO lamp promised (copy rewritten Round 4) — sign\u2019s own glow over the sofa; sofa whole in frame — frames wave9app-living-night, wave9app-living-night-tablet, wave9app-small-sign',
+    'bar Lights up: bottles, counter and stools read clearly — frame wave9app-bar-night camera in Lights-up state (audited Round 4)',
+    'bar Night: pendants pool light on the counter ✓ / sign runs the room ✓ — frames wave9app-bar-night, wave9app-bar-neon (bottle clusters in BOTH; panelled counter front reads in bar-night; in the tighter neon frame the evidence is the pooled light on the counter top)',
+    'playroom Day: desk under the sign ✓ / shelves of books beside it ✓ / chair reads as a chair ✓ — frame wave9app-playroom-day',
+    'playroom Night: desk lamp on (lamp stands right of the monitor, whole in set) — no dedicated shot; set-audited Round 4',
+    'office Day/Night: desk under the sign ✓ / one lamp at night (desk lamp in set) — no dedicated shot; set-audited Round 4',
+  ]) console.log(`audit: ${line}`);
+
   check('zero page errors across both viewports', errors.length === 0, errors.slice(0, 4).join(' | '));
   console.log(failures.length === 0 ? 'WAVE9 CHECK: ALL PASS' : `WAVE9 CHECK: ${failures.length} FAILURES`);
   process.exit(failures.length === 0 ? 0 : 1);
