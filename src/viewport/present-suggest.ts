@@ -20,8 +20,13 @@ export interface PresentSceneMeta {
   /** Native wall width of the built set, metres — the room grows
    *  (never the sign shrinks) past 66% of this. */
   wallWidthM: number;
-  /** One-line captions per state: plain words, illustrative place. */
-  caption: { bright: string; dark: string };
+  /** One-line captions per state: plain words, illustrative place.
+   *  `darkNeon`: the dark caption when the sign itself is a neon
+   *  tube — the neon framing is a different composition (sign-first,
+   *  counter out of frame), so it may only promise what THAT frame
+   *  shows (design review Round 4, bar-neon: the pendant line was
+   *  true in bar-night and false in bar-neon, four rounds running). */
+  caption: { bright: string; dark: string; darkNeon?: string };
 }
 
 export const PRESENT_SCENES: PresentSceneMeta[] = [
@@ -79,6 +84,8 @@ export const PRESENT_SCENES: PresentSceneMeta[] = [
         'The bar with the house lights up — bottles, counter and stools read clearly, and the sign still holds its own.',
       dark:
         'Lights down. The shelves go moody, the pendants pool warm light on the counter, and the sign runs the room.',
+      darkNeon:
+        'Lights down. The shelves go moody, the bottles fade to silhouettes, and the sign runs the room.',
     },
   },
   {

@@ -175,7 +175,13 @@ export function PresentOverlay() {
           {(dark ? meta.darkLabel : meta.brightLabel).toLowerCase()}. Your real sign, in a
           made-up {meta.family === 'storefront' ? 'shop' : 'room'}.
         </p>
-        <p>{dark ? meta.caption.dark : meta.caption.bright}</p>
+        <p>
+          {dark && p.lightingMode === 'neon' && meta.caption.darkNeon
+            ? meta.caption.darkNeon
+            : dark
+              ? meta.caption.dark
+              : meta.caption.bright}
+        </p>
         {!fits && (
           <p class="present-line">
             Your sign is wider than this {meta.family === 'storefront' ? 'shop front' : 'room'}{' '}
