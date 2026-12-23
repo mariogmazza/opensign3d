@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { restorePassedFrames } from './passed-guard.mjs';
 
 const appDir = path.dirname(fileURLToPath(import.meta.url)) + '/..';
 const outDir = path.resolve(appDir, '../shots');
@@ -262,4 +263,5 @@ try {
   }
 } finally {
   server.kill();
+  restorePassedFrames();
 }

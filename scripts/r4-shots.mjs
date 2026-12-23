@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { restorePassedFrames } from './passed-guard.mjs';
 
 const appDir = path.dirname(fileURLToPath(import.meta.url)) + '/..';
 const outDir = path.resolve(appDir, '../shots');
@@ -166,4 +167,5 @@ try {
   console.log(errors.length === 0 ? 'R4 SHOTS: no page errors' : `R4 SHOTS ERRORS: ${errors.slice(0, 4).join(' | ')}`);
 } finally {
   server.kill();
+  restorePassedFrames();
 }

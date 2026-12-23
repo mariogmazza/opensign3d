@@ -4,6 +4,7 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { restorePassedFrames } from './passed-guard.mjs';
 
 const appDir = '/home/hatch/workspace/opensign3d-v2/app';
 const outDir = '/home/hatch/workspace/opensign3d-v2/shots';
@@ -70,4 +71,5 @@ try {
   console.log(errors.length === 0 ? 'ZERO PAGE ERRORS' : `ERRORS: ${errors.join(' | ')}`);
 } finally {
   server.kill();
+  restorePassedFrames();
 }
