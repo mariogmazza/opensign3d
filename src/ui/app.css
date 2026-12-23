@@ -163,6 +163,11 @@ textarea {
   font-size: 15px;
   padding: 10px 18px;
   color: var(--ink);
+  /* A chip label is one unit: it never wraps or clips inside its
+   * own chip — in a scrolling row the ROW fades at its edges
+   * instead (design review carried note, Rounds 2–4: labels were
+   * hard-clipped mid-word at the row edge, "Shop st…"). */
+  white-space: nowrap;
 }
 
 .chip[aria-pressed='true'] {
@@ -816,6 +821,13 @@ input:focus-visible,
   flex: 1;
   scrollbar-width: none;
   padding-bottom: 2px;
+  /* Edge fade (design review carried note → Round 5 fix): a chip
+   * sliding out of the row fades away instead of being sliced
+   * mid-word at the row's edge. The fade reaches full opacity at
+   * 16px — inside the first chip's own padding, so a chip at rest
+   * at the edge still reads whole. */
+  -webkit-mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 24px), transparent);
 }
 .present-scenes::-webkit-scrollbar {
   display: none;
@@ -870,6 +882,9 @@ input:focus-visible,
   gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
+  /* Same edge fade as .present-scenes — see the note there. */
+  -webkit-mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 24px), transparent);
 }
 .present-ctl-row::-webkit-scrollbar {
   display: none;
