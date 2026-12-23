@@ -787,7 +787,7 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     const shadowMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color('#2E3844'),
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.32,
       depthWrite: false,
     });
     signParent.traverse((obj) => {
@@ -824,9 +824,16 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     );
     floor.position.set((minX + maxX) / 2, floorY - 55, -7);
     signParent.add(floor);
+    /* Wall value (design review Round 4, third round on this
+     * defect): the wall drops a FULL step — cream #EDE3D0 → warm
+     * sand #D9C49E — so the sign's real face colour (#FFF6E0)
+     * separates from it by value, the way the same sign separates
+     * from the bakery brick in Present. The glyphs keep the exact
+     * materials of the "Just the sign" view; it is the WALL that
+     * was the same colour as the product. */
     const wall = new THREE.Mesh(
       new THREE.PlaneGeometry((maxX - minX) * 1.08 + 80, topY - (floorY - 110) + 80),
-      flatMat('#EDE3D0'),
+      flatMat('#D9C49E'),
     );
     wall.position.set((minX + maxX) / 2, (topY + floorY - 110) / 2, -8);
     wall.userData.noFrame = true;
@@ -839,12 +846,16 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
      * camera's side of the scene lights exactly the surfaces the
      * camera sees; the glyphs keep the exact opacity and colours
      * of the "Just the sign" view (the Round 2 contact shadow
-     * above stays — it grounds them). */
+     * above stays — it grounds them). Round 5: the fill drops
+     * from 2.2 to 1.5 — at 2.2 it blew the cream face past its
+     * real colour toward white (the critic: "a fill that washed
+     * it further"); the deepened wall now carries the separation,
+     * so the fill only has to restore saturation, not contrast. */
     signParent.updateWorldMatrix(true, false);
     const fillCentre = signParent.localToWorld(
       new THREE.Vector3((minX + maxX) / 2, (topY + floorY - 110) / 2, 0),
     );
-    const fill = new THREE.DirectionalLight(0xfff4e0, 2.2);
+    const fill = new THREE.DirectionalLight(0xfff4e0, 1.5);
     fill.position.copy(fillCentre).add(new THREE.Vector3(0, -2600, 1100));
     fill.target.position.copy(fillCentre);
     group.add(fill);
