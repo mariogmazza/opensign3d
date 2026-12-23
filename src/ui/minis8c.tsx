@@ -236,6 +236,7 @@ const GALLERY: Array<{
   { word: 'CAFE', fontId: 'poppins-bold', style: 'halo', label: 'Halo' },
   { word: 'BAKERY', fontId: 'archivo-black', style: 'night', label: 'Night' },
   { word: 'PIZZA', fontId: 'anton', style: 'colour', label: 'Colour' },
+  { word: 'Sophia', fontId: 'sacramento', style: 'night', label: 'Script' },
 ];
 
 export function GalleryMinis() {
