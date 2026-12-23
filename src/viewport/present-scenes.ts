@@ -134,6 +134,126 @@ const rugTex = () =>
         g.fill();
       }
   });
+/* Wave 10 — richer surfaces (BENCHMARK T10): fabric weave, leaf
+ * clusters, dark florals. All procedural canvas, drawn once. */
+const fabricTex = (base: string, thread: string) =>
+  canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    // woven cross-hatch: alternating thread lines both ways
+    g.fillStyle = thread;
+    for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1.4);
+    g.globalAlpha = 0.5;
+    for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 1.4, h);
+    g.globalAlpha = 1;
+    g.fillStyle = 'rgba(0,0,0,0.05)';
+    for (let i = 0; i < 500; i++) g.fillRect(rnd() * w, rnd() * h, 2, 1.4);
+  }, 3, 3);
+const leafTex = () =>
+  canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#1C3320';
+    g.fillRect(0, 0, w, h);
+    const greens = ['#2E5B33', '#3E7A3E', '#57A047', '#274D2A', '#6FA856', '#22401F'];
+    for (let i = 0; i < 420; i++) {
+      const x = rnd() * w, y = rnd() * h;
+      const len = 16 + rnd() * 26, wid = len * (0.36 + rnd() * 0.14);
+      const ang = rnd() * Math.PI * 2;
+      g.save();
+      g.translate(x, y);
+      g.rotate(ang);
+      g.fillStyle = greens[Math.floor(rnd() * greens.length)]!;
+      g.beginPath();
+      g.moveTo(-len / 2, 0);
+      g.quadraticCurveTo(0, -wid, len / 2, 0);
+      g.quadraticCurveTo(0, wid, -len / 2, 0);
+      g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.18)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(-len / 2, 0);
+      g.lineTo(len / 2, 0);
+      g.stroke();
+      g.restore();
+    }
+    // a few lit tips so the wall sparkles like leaves, not felt
+    g.fillStyle = 'rgba(214,236,180,0.20)';
+    for (let i = 0; i < 130; i++) g.fillRect(rnd() * w, rnd() * h, 2.4, 1.4);
+  }, 3, 1.8);
+const floralTex = () =>
+  canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#2B2129';
+    g.fillRect(0, 0, w, h);
+    const petals = ['#8A5568', '#A9717F', '#C4A0A8', '#7A4A5E'];
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * w, y = rnd() * h, r = 12 + rnd() * 26;
+      for (let p = 0; p < 6; p++) {
+        const a = (p / 6) * Math.PI * 2 + rnd() * 0.4;
+        g.fillStyle = petals[Math.floor(rnd() * petals.length)]!;
+        g.globalAlpha = 0.5 + rnd() * 0.3;
+        g.beginPath();
+        g.arc(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.42, 0, 7);
+        g.fill();
+      }
+      g.globalAlpha = 0.9;
+      g.fillStyle = '#D8B7A0';
+      g.beginPath();
+      g.arc(x, y, r * 0.16, 0, 7);
+      g.fill();
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = 'rgba(46,66,44,0.8)';
+    for (let i = 0; i < 60; i++) {
+      g.beginPath();
+      g.ellipse(rnd() * w, rnd() * h, 10 + rnd() * 12, 4 + rnd() * 4, rnd() * 3, 0, 7);
+      g.fill();
+    }
+  }, 1.6, 1.6);
+const printArtTex = (bg: string, shapes: string[]) =>
+  canvasTex(256, 320, (g, w, h) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    shapes.forEach((col, i) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(w * (0.3 + 0.2 * i), h * (0.34 + 0.13 * i), 34 - i * 6, 0, 7);
+      g.fill();
+    });
+    g.fillStyle = shapes[0];
+    g.fillRect(w * 0.18, h * 0.68, w * 0.64, 7);
+    g.fillStyle = 'rgba(0,0,0,0.16)';
+    g.fillRect(w * 0.18, h * 0.74, w * 0.44, 5);
+  });
+
+/* Wave 10 — Code2Image art swap layer (Mario's addition, 20:00 ET).
+ * The scenes' flat artwork — framed prints, the floral panel, the
+ * greenery surface, the rug, the bakery window poster — is being
+ * produced separately as real image files (native-code drawing,
+ * its own reviewer loop). Each art surface registers the public
+ * path its finished file will live at; the surface is built with
+ * its procedural texture NOW, and if a file exists at the path it
+ * is loaded and swapped into the same texture object — the swap
+ * needs no code change, just the file dropped into public/art/.
+ * A missing file (404) silently keeps the procedural art. */
+const ART_PATHS: Record<string, string> = {
+  'print-1': 'art/print-1.jpg',
+  'print-2': 'art/print-2.jpg',
+  'floral': 'art/floral.jpg',
+  'greenery': 'art/greenery.jpg',
+  'rug': 'art/rug.jpg',
+  'window-art': 'art/window-art.jpg',
+};
+function artTex(key: string, fallback: THREE.CanvasTexture): THREE.Texture {
+  const path = ART_PATHS[key];
+  if (!path || typeof Image === 'undefined') return fallback;
+  const img = new Image();
+  img.onload = () => {
+    fallback.image = img;
+    fallback.needsUpdate = true;
+  };
+  img.src = `${import.meta.env.BASE_URL}${path}`;
+  return fallback;
+}
+
 function glowSprite(color: string): THREE.Sprite {
   const t = canvasTex(256, 256, (g) => {
     // Design review §F: feathered falloff with NO detectable edge —
@@ -313,6 +433,15 @@ function buildSign(): SignBuild | null {
    * medial-axis grid samples (scan order, not a path), so — exactly
    * like the Wave 7 glow stage — the tube is drawn as a dense trail
    * of glowing points at the real pitch, over the coral-lit face. */
+  /* Wave 10 — the neon tube takes the user's colour when they
+   * picked a saturated one (a pink name sign is PINK, per Mario's
+   * references); a near-white face keeps the signature coral the
+   * design gate passed in Round 4. */
+  const faceHsl = { h: 0, s: 0, l: 0 };
+  new THREE.Color(colors.face).getHSL(faceHsl);
+  const neonCore = faceHsl.s > 0.45 ? colors.face : '#FF4A2E';
+  const neonGlowCol = faceHsl.s > 0.45 ? colors.face : '#FF5A3C';
+
   let neonPoints: THREE.Points | null = null;
   let neonMat: THREE.PointsMaterial | null = null;
   let neonHaloMat: THREE.PointsMaterial | null = null;
@@ -344,7 +473,7 @@ function buildSign(): SignBuild | null {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
       neonMat = new THREE.PointsMaterial({
-        color: new THREE.Color('#FF4A2E'),
+        color: new THREE.Color(neonCore),
         // PointsMaterial size is a world-unit uniform — it is NOT
         // scaled by the parent group (positions are, via the model
         // matrix). The group is scaled 0.001 into metres, so the
@@ -366,7 +495,7 @@ function buildSign(): SignBuild | null {
        * tube's bloom — without it the 7 mm core reads as a dotted
        * line of sparks instead of a glowing tube. */
       neonHaloMat = new THREE.PointsMaterial({
-        color: new THREE.Color('#FF5A3C'),
+        color: new THREE.Color(neonGlowCol),
         size: 0.02,
         sizeAttenuation: true,
         map: dotTexture(),
@@ -400,7 +529,7 @@ function buildSign(): SignBuild | null {
    * pool elliptical (wider than tall, like real wall-wash), and ZERO
    * halo in day states — a lit sign at noon is a physics error. */
   const glowColor =
-    p.lightingMode === 'halo' ? '#FFC53D' : p.lightingMode === 'neon' ? '#FF5A3C' : plan.faceColor;
+    p.lightingMode === 'halo' ? '#FFC53D' : p.lightingMode === 'neon' ? neonGlowCol : plan.faceColor;
   const sprite = glowSprite(glowColor);
   const halo = p.lightingMode === 'halo';
   sprite.scale.set(wM * (halo ? 1.8 : 1.65), Math.max(hM * 2.7, 0.45), 1);
@@ -415,6 +544,28 @@ function buildSign(): SignBuild | null {
   );
   light.position.set(0, hM / 2, halo ? -0.42 : dM + 1.2);
   mount.add(light);
+
+  /* Wave 10 — the colour wash (BENCHMARK T4, the references' whole
+   * point): a wide soft spot in the sign's REAL colour, aimed back
+   * at the wall from just in front of the sign. It has no shadows,
+   * so its cone pools on the wall around and behind the letters
+   * and spills onto whatever stands under the sign — bedding,
+   * counter, floor. This is what makes a pink name sign turn a
+   * bedroom pink. Gated by the same halo discipline as the sprite:
+   * ZERO in day states — a lit sign at noon is a physics error. */
+  const wash = new THREE.SpotLight(
+    new THREE.Color(glowColor),
+    0,
+    Math.max(9, wM * 5),
+    1.08,
+    1,
+    1.1,
+  );
+  wash.position.set(0, hM / 2, dM + 1.15);
+  wash.target.position.set(0, hM / 2 - 0.1, -1.4);
+  mount.add(wash);
+  mount.add(wash.target);
+  const washBase = 30 * Math.min(2.6, Math.max(0.7, wM));
 
   const lit = p.lightingMode !== 'none';
   const applyGlow = (k: number) => {
@@ -458,6 +609,9 @@ function buildSign(): SignBuild | null {
     light.intensity = lit
       ? lightBase * Math.min(1, Math.max(0, (kk - 0.2) / 0.8)) * 0.95 * (neonPoints ? 0.3 : 1)
       : 0;
+    /* The wall wash follows the halo gate exactly (haloT is 0
+     * until k passes 0.25): nothing in day, full pool at night. */
+    wash.intensity = lit ? washBase * haloT : 0;
   };
   applyGlow(0.2);
   return { mount, wM, hM, dM, applyGlow, glowColor };
@@ -654,7 +808,10 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
    * out in daylight — the wall tone goes down so the product reads,
    * with the letters' real contact shadow on top. The sign's own
    * colours are untouched. */
-  const brick = M(0xffffff, { map: brickTex('#DCC7A2', '#AC9069'), rough: 0.95 });
+  const brickMap = brickTex('#DCC7A2', '#AC9069');
+  const brick = M(0xffffff, { map: brickMap, rough: 0.95 });
+  brick.bumpMap = brickMap; // Wave 10: brick relief, not just brick print
+  brick.bumpScale = 0.6;
   const wallMesh = box(room, 15, 5.6, 0.3, brick, 0, 2.8, -0.15, false); // wall
   wallMesh.receiveShadow = true;
   box(room, 15, 0.5, 0.34, M(0x51606e), 0, 5.85, -0.15); // cornice
@@ -688,6 +845,12 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
     box(room, 0.13, 2.24, 0.26, frame, wx + ww / 2 + 0.065, 1.45, 0.13);
     plane(room, ww, 2.24, winBackMat, wx, 1.45, 0.03); // interior back
     if (kind === 'bakery') {
+      /* Window poster (Wave 10 art swap surface): a framed print
+       * on the shop's back wall, seen through the glass. */
+      plane(room, 0.52, 0.68, M(0xffffff, {
+        map: artTex('window-art', printArtTex('#F7E8C8', ['#B8452F', '#E8B04B', '#3E6B5E'])),
+        rough: 0.9,
+      }), wx + ww * 0.28, 1.62, 0.045);
       // shelves with jars + bread silhouettes, counter, lamp balls
       for (const sy of [1.15, 1.85]) {
         box(room, ww * 0.82, 0.05, 0.1, silhouette, wx, sy, 0.1, false);
@@ -916,7 +1079,11 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
   root.add(room);
   const { hemi, sun } = baseLights(room, 1);
 
-  const floor = plane(room, 11, 8, M(0xffffff, { map: woodTex('#B0824F', '#8A6136'), rough: 0.8 }), 0, 0, 2.5);
+  const livingWood = woodTex('#B0824F', '#8A6136');
+  const livingFloorMat = M(0xffffff, { map: livingWood, rough: 0.8 });
+  livingFloorMat.bumpMap = livingWood;
+  livingFloorMat.bumpScale = 0.25;
+  const floor = plane(room, 11, 8, livingFloorMat, 0, 0, 2.5);
   floor.rotation.x = -Math.PI / 2;
   const backWall = box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex('#EFE6D8') }), 0, 2.2, -0.12, false);
   backWall.receiveShadow = true;
@@ -932,8 +1099,9 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
   // were cropped away in every shot and the remainder read as
   // green slabs; a sofa the frame can actually contain reads as a
   // sofa (design review Round 3, living frames).
-  const sofa = M(0x7a9b76, { rough: 0.95 });
-  const sofaSoft = M(0x86a982, { rough: 0.95 });
+  const sofaWeave = fabricTex('#F2EFE9', '#D8D2C6');
+  const sofa = M(0x7a9b76, { rough: 0.95, map: sofaWeave });
+  const sofaSoft = M(0x86a982, { rough: 0.95, map: sofaWeave });
   box(room, 1.5, 0.75, 1.15, sofa, 0, 0.55, 0.7);
   box(room, 1.5, 1.0, 0.3, sofa, 0, 1.25, 0.28);
   box(room, 0.28, 0.55, 1.15, sofa, -0.82, 0.95, 0.7);
@@ -950,7 +1118,7 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
    * and back cushions carry the read on their own.) */
   // rug + coffee table — a low bowl and a stack of books on top
   // (rectangles read "books"; a lone sphere read "bowling ball")
-  const rug = plane(room, 3.4, 2.6, M(0xffffff, { map: rugTex(), rough: 1 }), 0, 0.012, 2.6);
+  const rug = plane(room, 3.4, 2.6, M(0xffffff, { map: artTex('rug', rugTex()), rough: 1 }), 0, 0.012, 2.6);
   rug.rotation.x = -Math.PI / 2;
   box(room, 1.3, 0.09, 0.85, M(0x6b4a2f), 0, 0.42, 2.4);
   box(room, 0.09, 0.4, 0.7, M(0x6b4a2f), -0.55, 0.2, 2.4);
@@ -971,10 +1139,17 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
   const lampLight = new THREE.PointLight(0xffc978, 3, 6 * s, 1.8);
   lampLight.position.set(-2.3 * s, 1.8 * s, 0.9 * s);
   root.add(lampLight);
-  // frames flanking the sign
-  for (const [fx, fw, col] of [[-3.3, 0.85, 0xc96f4a], [3.35, 0.7, 0x7a9b76]] as const) {
+  // frames flanking the sign — real art surfaces (Wave 10 art swap:
+  // procedural abstract now, Code2Image prints when they land)
+  for (const [fx, fw, col, key] of [
+    [-3.3, 0.85, '#C96F4A', 'print-1'],
+    [3.35, 0.7, '#7A9B76', 'print-2'],
+  ] as const) {
     box(room, fw + 0.08, fw * 1.25 + 0.08, 0.05, M(0x6b4a2f), fx, 2.5, 0.03);
-    box(room, fw, fw * 1.25, 0.03, M(col, { rough: 0.9 }), fx, 2.5, 0.05, false);
+    box(room, fw, fw * 1.25, 0.03, M(0xffffff, {
+      map: artTex(key, printArtTex('#F3E9DC', [col, '#E8B04B', '#33475B'])),
+      rough: 0.9,
+    }), fx, 2.5, 0.05, false);
   }
 
   /* Hung where a sign over a sofa actually hangs: centre ~2.55 m,
@@ -1377,6 +1552,334 @@ function buildPlayroom(sign: SignBuild, variant: 'playroom' | 'office'): Present
   });
 }
 
+/* ---------------- Wave 10: bedroom (the Sophia composition) -------- */
+
+function buildBedroom(sign: SignBuild): PresentBuildResult {
+  const meta = presentSceneMeta('bedroom');
+  const { s, fits } = roomScale(sign.wM, meta.wallWidthM);
+  if (!fits) return buildPlainWall(sign);
+  const root = new THREE.Group();
+  const room = new THREE.Group();
+  room.scale.setScalar(s);
+  root.add(room);
+  const { hemi, sun } = baseLights(room, 1);
+
+  const floorMat = M(0xffffff, { map: woodTex('#C4A17A', '#9C7A52'), rough: 0.8 });
+  const floor = plane(room, 11, 8, floorMat, 0, 0, 2.5);
+  floor.rotation.x = -Math.PI / 2;
+  const backWall = box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex('#F2E3DA') }), 0, 2.2, -0.12, false);
+  backWall.receiveShadow = true;
+
+  /* The bed — the references' centre of gravity. Volume comes from
+   * layers: frame, mattress, a duvet with a fold ridge and a throw,
+   * and three plump pillows (flattened ellipsoids read as pillows;
+   * boxes read as boxes). */
+  const bedWhite = M(0xf7f3ec, { rough: 0.8 });
+  box(room, 1.8, 1.15, 0.09, bedWhite, 0, 0.98, 0.1); // headboard
+  box(room, 1.66, 0.3, 2.2, bedWhite, 0, 0.3, 1.3); // frame
+  const mattressMat = M(0xffffff, { map: fabricTex('#FBF7F2', '#E7DFD4'), rough: 0.95 });
+  box(room, 1.6, 0.24, 2.08, mattressMat, 0, 0.57, 1.3);
+  const duvetMat = M(0xffffff, { map: fabricTex('#F7D9DE', '#E9BCC6'), rough: 1 });
+  duvetMat.bumpMap = duvetMat.map as THREE.Texture;
+  duvetMat.bumpScale = 0.3;
+  box(room, 1.64, 0.17, 1.5, duvetMat, 0, 0.72, 1.68);
+  const fold = cyl(room, 0.085, 0.085, 1.64, duvetMat, 0, 0.76, 0.98, 14);
+  fold.rotation.z = Math.PI / 2;
+  box(room, 1.64, 0.05, 0.42, M(0xffffff, { map: fabricTex('#FBF3E4', '#EBDCC2'), rough: 1 }), 0, 0.79, 2.28); // throw
+  const pillowMat = M(0xffffff, { map: fabricTex('#FCFAF6', '#E9E2D8'), rough: 1 });
+  for (const [px, rot] of [[-0.52, 0.1], [0.02, -0.05], [0.55, 0.14]] as const) {
+    const p = ball(room, 0.36, pillowMat, px, 0.88, 0.52);
+    p.scale.set(1.15, 0.42, 0.66);
+    p.rotation.y = rot;
+    p.rotation.x = -0.35;
+  }
+
+  /* Nightstands + warm lamps, both sides — the lamps balance the
+   * sign's glow at the frame edges in the reference frames. */
+  const shadeMat = M(0xffe3b3, { emissive: 0xffc978, ei: 0.25, rough: 0.9 });
+  const lampLights: THREE.PointLight[] = [];
+  for (const nx of [-1.45, 1.45]) {
+    box(room, 0.58, 0.52, 0.42, M(0xd9c3a3, { rough: 0.7 }), nx, 0.26, 0.5);
+    box(room, 0.5, 0.02, 0.36, M(0xb99b72, { rough: 0.7 }), nx, 0.4, 0.52, false); // drawer line
+    cyl(room, 0.09, 0.12, 0.04, M(0xefe6da, { rough: 0.5 }), nx, 0.55, 0.5);
+    cyl(room, 0.02, 0.02, 0.24, M(0xefe6da, { rough: 0.5 }), nx, 0.68, 0.5, 8);
+    const sh = cyl(room, 0.13, 0.17, 0.2, shadeMat, nx, 0.86, 0.5);
+    sh.castShadow = false;
+    const ll = new THREE.PointLight(0xffc978, 2, 5 * s, 1.8);
+    ll.position.set(nx * s, 0.9 * s, 0.75 * s);
+    root.add(ll);
+    lampLights.push(ll);
+  }
+
+  /* Floating shelves with a plush and books (the references' right
+   * wall) — a plush is a body, a head and two ears; at presentation
+   * distance that is exactly what a plush reads as. */
+  for (const sy of [1.62, 2.14]) {
+    box(room, 1.15, 0.05, 0.26, bedWhite, 2.5, sy, 0.16);
+  }
+  const plushMat = M(0xe8b7c2, { rough: 1 });
+  ball(room, 0.105, plushMat, 2.28, 1.76, 0.16);
+  ball(room, 0.08, plushMat, 2.28, 1.9, 0.16);
+  ball(room, 0.032, plushMat, 2.22, 1.99, 0.16);
+  ball(room, 0.032, plushMat, 2.34, 1.99, 0.16);
+  const bookCols = [0xc96f4a, 0x7a9b76, 0xe8b04b, 0x9b5de5, 0x577590];
+  for (let i = 0; i < 5; i++) {
+    box(room, 0.11, 0.24 + (i % 2) * 0.05, 0.17, M(bookCols[i]!, { rough: 0.85 }), 2.32 + i * 0.15, 2.29, 0.16, false);
+  }
+  ball(room, 0.09, M(0xf2e3da, { rough: 1 }), 2.78, 2.26, 0.16); // second plush, plain round (a cushion ball)
+
+  /* Framed pictures left of the sign: one abstract print, one
+   * floral (both Wave 10 art-swap surfaces). */
+  for (const [fx, fw, key, fb] of [
+    [-2.62, 0.62, 'print-1', printArtTex('#F6E7DA', ['#C96F4A', '#E8B04B', '#7A9B76'])],
+    [-1.82, 0.5, 'floral', floralTex()],
+  ] as const) {
+    box(room, fw + 0.07, fw * 1.24 + 0.07, 0.05, M(0xe9e2d8), fx, 2.42, 0.03);
+    box(room, fw, fw * 1.24, 0.03, M(0xffffff, { map: artTex(key, fb), rough: 0.9 }), fx, 2.42, 0.05, false);
+  }
+
+  const rug = plane(room, 3.4, 2.4, M(0xffffff, { map: artTex('rug', rugTex()), rough: 1 }), 0, 0.012, 2.9);
+  rug.rotation.x = -Math.PI / 2;
+
+  /* Over the bed, over the headboard — the Sophia composition. */
+  const signBottom = Math.max(1.92 * s, 2.35 * s - sign.hM / 2);
+  sign.mount.position.set(0, signBottom, 0.05 * s);
+  root.add(sign.mount);
+  const signCy = signBottom + sign.hM / 2;
+
+  const applyMode = (dark: boolean) => {
+    hemi.intensity = dark ? 0.14 : 0.9;
+    sun.intensity = dark ? 0.05 : 2.2;
+    shadeMat.emissiveIntensity = dark ? 1.15 : 0.25;
+    for (const ll of lampLights) ll.intensity = dark ? 9 : 2;
+    sign.applyGlow(dark ? 1.05 : 0.2);
+  };
+  applyMode(false);
+  return finishRoot(root, {
+    applyMode,
+    presets: presetsFor({
+      cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
+      tqDir: [0.3, 0.15, 0.94],
+      tqSpan: 0.42,
+      tqDrop: 0.52,
+      streetDir: [0.49, -0.06, 0.86], // "From the door"
+      streetTarget: [0, signCy - 0.55 * s, 0.3],
+      streetSpan: 0.18,
+    }),
+    bg: { bright: '#F0E2D6', dark: '#20131E' },
+    fits,
+    sign,
+  });
+}
+
+/* ---------------- Wave 10: beauty studio (MATISEN / LUMI) ----------- */
+
+function buildStudio(sign: SignBuild): PresentBuildResult {
+  const meta = presentSceneMeta('studio');
+  const { s, fits } = roomScale(sign.wM, meta.wallWidthM);
+  if (!fits) return buildPlainWall(sign);
+  const root = new THREE.Group();
+  const room = new THREE.Group();
+  room.scale.setScalar(s);
+  root.add(room);
+  const { hemi, sun } = baseLights(room, 1);
+
+  const floorMat = M(0xffffff, { map: woodTex('#D3B48C', '#B08D5E'), rough: 0.75 });
+  const floor = plane(room, 11, 8, floorMat, 0, 0, 2.5);
+  floor.rotation.x = -Math.PI / 2;
+  const backWall = box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex('#EFE6D8') }), 0, 2.2, -0.12, false);
+  backWall.receiveShadow = true;
+
+  /* Ceiling spots washing the wall — the beauty references are lit
+   * by warm downlights grazing the sign wall. */
+  const spotLights: THREE.SpotLight[] = [];
+  for (const sx of [-1.5, 0, 1.5]) {
+    const fix = cyl(room, 0.05, 0.07, 0.16, M(0x2b2b2e, { metal: 0.4, rough: 0.4 }), sx, 3.62, 0.85, 12);
+    fix.rotation.x = 0.5;
+    const sp = new THREE.SpotLight(0xffd9a8, 30, 12, 0.62, 1, 1.2);
+    sp.position.set(sx, 3.6, 0.85);
+    sp.target.position.set(sx * 0.7, 1.7, 0);
+    room.add(sp);
+    room.add(sp.target);
+    spotLights.push(sp);
+  }
+
+  /* Reception desk under the sign. */
+  const deskWood = M(0xffffff, { map: woodTex('#C8A075', '#A67C52'), rough: 0.55 });
+  box(room, 2.5, 0.09, 0.75, deskWood, 0, 0.98, 0.95);
+  box(room, 2.5, 0.92, 0.07, M(0xf5efe4, { rough: 0.6 }), 0, 0.49, 1.28);
+  box(room, 0.07, 0.92, 0.6, M(0xe9e0cf, { rough: 0.6 }), -1.18, 0.49, 0.95);
+  box(room, 0.07, 0.92, 0.6, M(0xe9e0cf, { rough: 0.6 }), 1.18, 0.49, 0.95);
+  cyl(room, 0.05, 0.07, 0.16, M(0x7a9b76, { rough: 0.8 }), -0.72, 1.1, 0.9); // desk vase
+  ball(room, 0.09, M(0x5c7a45, { rough: 1 }), -0.72, 1.24, 0.9, 1.2);
+  box(room, 0.3, 0.04, 0.22, M(0x9b2226, { rough: 0.8 }), 0.68, 1.05, 0.95, false); // desk book
+  box(room, 0.26, 0.035, 0.19, M(0x33475b, { rough: 0.8 }), 0.68, 1.09, 0.95, false);
+
+  /* Two woven lounge chairs + a round side table (the MATISEN
+   * waiting corner), angled in toward the room. */
+  const chairMat = M(0xd9c6a5, { rough: 1, map: fabricTex('#F4EDE0', '#DCCDB4') });
+  for (const side of [-1, 1]) {
+    const chair = new THREE.Group();
+    box(chair, 0.64, 0.15, 0.58, chairMat, 0, 0.46, 0);
+    box(chair, 0.64, 0.66, 0.15, chairMat, 0, 0.86, -0.26).rotation.x = -0.14;
+    box(chair, 0.13, 0.3, 0.5, chairMat, -0.32, 0.68, 0);
+    box(chair, 0.13, 0.3, 0.5, chairMat, 0.32, 0.68, 0);
+    for (const [lx, lz] of [[-0.26, -0.22], [0.26, -0.22], [-0.26, 0.22], [0.26, 0.22]] as const) {
+      cyl(chair, 0.022, 0.022, 0.4, M(0xa67c52, { rough: 0.6 }), lx, 0.2, lz, 8);
+    }
+    chair.position.set(side * 2.15, 0, 2.1);
+    chair.rotation.y = -side * 0.38;
+    room.add(chair);
+  }
+  cyl(room, 0.3, 0.3, 0.04, M(0xf5efe4, { rough: 0.4 }), 2.95, 0.58, 2.15, 22); // side table top
+  cyl(room, 0.03, 0.03, 0.56, M(0xa67c52, { rough: 0.6 }), 2.95, 0.29, 2.15, 10);
+  cyl(room, 0.045, 0.06, 0.13, M(0xc96f4a, { rough: 0.8 }), 2.9, 0.67, 2.1); // table vase
+
+  /* Plant, left — every beauty reference has one. */
+  cyl(room, 0.19, 0.14, 0.34, M(0xb08968, { rough: 0.9 }), -3.0, 0.17, 1.15);
+  ball(room, 0.3, M(0x5c7a45, { rough: 1 }), -3.0, 0.62, 1.15, 1.25);
+  ball(room, 0.22, M(0x6e8c52, { rough: 1 }), -2.78, 0.5, 1.28, 1.1);
+  ball(room, 0.2, M(0x55703f, { rough: 1 }), -3.22, 0.52, 1.05, 1.1);
+
+  const signBottom = Math.max(2.28 * s, 2.62 * s - sign.hM / 2);
+  sign.mount.position.set(0, signBottom, 0.05 * s);
+  root.add(sign.mount);
+  const signCy = signBottom + sign.hM / 2;
+
+  const applyMode = (dark: boolean) => {
+    hemi.intensity = dark ? 0.3 : 0.9;
+    sun.intensity = dark ? 0.12 : 2.2;
+    for (const sp of spotLights) sp.intensity = dark ? 55 : 26;
+    sign.applyGlow(dark ? 1 : 0.22);
+  };
+  applyMode(false);
+  return finishRoot(root, {
+    applyMode,
+    presets: presetsFor({
+      cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
+      tqDir: [0.32, 0.08, 0.94],
+      tqSpan: 0.42,
+      tqDrop: 0.58,
+      streetDir: [0.49, -0.06, 0.86],
+      streetTarget: [0, signCy - 0.5 * s, 0.3],
+      streetSpan: 0.18,
+    }),
+    bg: { bright: '#EFE7DA', dark: '#241C16' },
+    fits,
+    sign,
+  });
+}
+
+/* ---------------- Wave 10: brick + greenery backdrops --------------- */
+
+function buildBrick(sign: SignBuild): PresentBuildResult {
+  const meta = presentSceneMeta('brick');
+  const { s, fits } = roomScale(sign.wM, meta.wallWidthM);
+  if (!fits) return buildPlainWall(sign);
+  const root = new THREE.Group();
+  const room = new THREE.Group();
+  room.scale.setScalar(s);
+  root.add(room);
+  const { hemi, sun } = baseLights(room, 1);
+
+  /* The Lucky composition: exposed brick with real relief, a dark
+   * floor, nothing else — the sign is everything. */
+  const brickMap = brickTex('#9E4F30', '#6E4234');
+  const brick = M(0xffffff, { map: brickMap, rough: 0.98 });
+  brick.bumpMap = brickMap;
+  brick.bumpScale = 0.9;
+  const wallMesh = box(room, 15, 5.6, 0.3, brick, 0, 2.8, -0.15, false);
+  wallMesh.receiveShadow = true;
+  const floor = plane(room, 15, 7, M(0xffffff, { map: woodTex('#4A3423', '#33241A'), rough: 0.9 }), 0, 0, 3.2);
+  floor.rotation.x = -Math.PI / 2;
+  box(room, 15, 0.14, 0.06, M(0x2e2019, { rough: 0.9 }), 0, 0.07, 0.03, false); // skirting
+
+  const signBottom = Math.max(2.3 * s, 2.75 * s - sign.hM / 2);
+  sign.mount.position.set(0, signBottom, 0.05 * s);
+  root.add(sign.mount);
+  const signCy = signBottom + sign.hM / 2;
+
+  const applyMode = (dark: boolean) => {
+    hemi.intensity = dark ? 0.12 : 0.85;
+    sun.intensity = dark ? 0.04 : 2.0;
+    sign.applyGlow(dark ? 1.1 : 0.22);
+  };
+  applyMode(false);
+  return finishRoot(root, {
+    applyMode,
+    presets: presetsFor({
+      cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
+      tqDir: [0.3, 0.06, 0.95],
+      tqSpan: 0.44,
+      tqDrop: 0.34,
+      streetDir: [0.2, -0.04, 0.98],
+      streetTarget: [0, signCy - 0.3 * s, 0.2],
+      streetSpan: 0.2,
+    }),
+    bg: { bright: '#C8D6DE', dark: '#14100E' },
+    fits,
+    sign,
+  });
+}
+
+function buildGreenery(sign: SignBuild): PresentBuildResult {
+  const meta = presentSceneMeta('greenery');
+  const { s, fits } = roomScale(sign.wM, meta.wallWidthM);
+  if (!fits) return buildPlainWall(sign);
+  const root = new THREE.Group();
+  const room = new THREE.Group();
+  room.scale.setScalar(s);
+  root.add(room);
+  const { hemi, sun } = baseLights(room, 1);
+
+  const floor = plane(room, 11, 8, M(0xffffff, { map: woodTex('#D9B98A', '#B89468'), rough: 0.85 }), 0, 0, 2.5);
+  floor.rotation.x = -Math.PI / 2;
+  box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex('#33513A', true) }), 0, 2.2, -0.2, false);
+  /* The leaf panel, brass-framed like the event walls in the
+   * references. The leaf surface is a Wave 10 art-swap surface:
+   * procedural leaf clusters now, the Code2Image foliage when it
+   * lands at art/greenery.jpg. */
+  const leafMap = artTex('greenery', leafTex());
+  const leafMat = M(0xffffff, { map: leafMap, rough: 1 });
+  leafMat.bumpMap = leafMap as THREE.Texture;
+  leafMat.bumpScale = 0.5;
+  const panel = box(room, 8.4, 4.0, 0.16, leafMat, 0, 2.15, -0.02, false);
+  panel.receiveShadow = true;
+  const brass = M(0xc9a227, { metal: 0.8, rough: 0.35 });
+  box(room, 8.56, 0.07, 0.2, brass, 0, 4.18, -0.02, false);
+  box(room, 8.56, 0.07, 0.2, brass, 0, 0.12, -0.02, false);
+  box(room, 0.07, 4.13, 0.2, brass, -4.28, 2.15, -0.02, false);
+  box(room, 0.07, 4.13, 0.2, brass, 4.28, 2.15, -0.02, false);
+
+  const signBottom = Math.max(1.95 * s, 2.4 * s - sign.hM / 2);
+  sign.mount.position.set(0, signBottom, 0.12 * s);
+  root.add(sign.mount);
+  const signCy = signBottom + sign.hM / 2;
+
+  const applyMode = (dark: boolean) => {
+    hemi.intensity = dark ? 0.16 : 0.9;
+    sun.intensity = dark ? 0.05 : 2.2;
+    leafMat.color.set(dark ? 0x9db09d : 0xffffff);
+    sign.applyGlow(dark ? 1.05 : 0.22);
+  };
+  applyMode(false);
+  return finishRoot(root, {
+    applyMode,
+    presets: presetsFor({
+      cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
+      tqDir: [0.3, 0.08, 0.94],
+      tqSpan: 0.44,
+      tqDrop: 0.36,
+      streetDir: [0.49, -0.06, 0.86],
+      streetTarget: [0, signCy - 0.4 * s, 0.3],
+      streetSpan: 0.19,
+    }),
+    bg: { bright: '#DCE8DC', dark: '#101812' },
+    fits,
+    sign,
+  });
+}
+
 /* ---------------- entry point ---------------- */
 
 /** The build key: everything that changes what the presented sign
@@ -1408,6 +1911,14 @@ function buildPresent(scene: PresentSceneId): PresentBuildResult | null {
       return buildPlayroom(sign, 'playroom');
     case 'office':
       return buildPlayroom(sign, 'office');
+    case 'bedroom':
+      return buildBedroom(sign);
+    case 'studio':
+      return buildStudio(sign);
+    case 'brick':
+      return buildBrick(sign);
+    case 'greenery':
+      return buildGreenery(sign);
   }
 }
 

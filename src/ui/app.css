@@ -886,6 +886,18 @@ input:focus-visible,
 .present-stage {
   flex: 1;
   min-height: 0;
+  position: relative;
+}
+/* Wave 10 grade: warm vignette — soft darkened corners + a whisper
+ * of warm tint, the product-photo look of Mario's references. */
+.present-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background:
+    linear-gradient(rgba(255, 166, 92, 0.05), rgba(255, 166, 92, 0.015)),
+    radial-gradient(125% 95% at 50% 42%, rgba(0, 0, 0, 0) 56%, rgba(31, 17, 9, 0.3) 100%);
 }
 .present-stage .scene-wrap {
   height: 100%;

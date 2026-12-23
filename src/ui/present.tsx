@@ -210,6 +210,12 @@ export function PresentOverlay() {
             label={`Your sign presented in a ${meta.label.toLowerCase()}`}
             night={dark}
           />
+          {/* Wave 10 photographic grade: a warm vignette over the
+           * stage (the references are warm-graded product photos,
+           * not flat CG). Purely cosmetic, pointer-transparent; the
+           * saved photo gets the same grade composited into the
+           * capture itself (Scene3D.captureStagePhoto). */}
+          <div class="present-vignette" aria-hidden="true" />
         </div>
       )}
 

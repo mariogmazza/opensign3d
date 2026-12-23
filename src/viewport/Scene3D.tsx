@@ -571,7 +571,9 @@ function buildPresentRoot(spec: SceneSpec): THREE.Group | null {
   presentTween = null;
   if (renderer) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    // Wave 10 warm grade: a touch more exposure inside Present
+    // only — buildGroup restores NoToneMapping/1.0 for the steps.
+    renderer.toneMappingExposure = 1.1;
   }
   if (scene) {
     scene.background = new THREE.Color(P.dark ? built.bg.dark : built.bg.bright);
@@ -1451,7 +1453,36 @@ export function captureStagePhoto(filename: string): boolean {
     renderer.setPixelRatio(2);
     renderer.setSize(size.x, size.y, false);
     renderer.render(scene, camera);
-    renderer.domElement.toBlob((blob) => {
+    /* Wave 10: when a Present scene is on the stage, the saved
+     * photo carries the grade the screen shows — warm tint +
+     * vignette composited onto a copy (the on-screen vignette is a
+     * CSS overlay, which a raw canvas download would lose). */
+    let source: HTMLCanvasElement = renderer.domElement;
+    if (builtPresent) {
+      const graded = document.createElement('canvas');
+      graded.width = source.width;
+      graded.height = source.height;
+      const g = graded.getContext('2d');
+      if (g) {
+        g.drawImage(source, 0, 0);
+        g.globalCompositeOperation = 'soft-light';
+        g.fillStyle = 'rgba(255,166,92,0.6)';
+        g.fillRect(0, 0, graded.width, graded.height);
+        g.globalCompositeOperation = 'source-over';
+        const cx = graded.width / 2;
+        const cy = graded.height * 0.42;
+        const grad = g.createRadialGradient(
+          cx, cy, Math.min(graded.width, graded.height) * 0.55,
+          cx, cy, Math.max(graded.width, graded.height) * 0.78,
+        );
+        grad.addColorStop(0, 'rgba(31,17,9,0)');
+        grad.addColorStop(1, 'rgba(31,17,9,0.32)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, graded.width, graded.height);
+        source = graded;
+      }
+    }
+    source.toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
