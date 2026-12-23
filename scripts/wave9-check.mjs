@@ -284,7 +284,8 @@ try {
     'living Day: sign over the sofa, warm wood floor — frame wave9app-living-night camera in Day state (same framing, audited Round 4)',
     'living Night: NO lamp promised (copy rewritten Round 4) — sign\u2019s own glow over the sofa; sofa whole in frame — frames wave9app-living-night, wave9app-living-night-tablet, wave9app-small-sign',
     'bar Lights up: bottles, counter and stools read clearly — frame wave9app-bar-night camera in Lights-up state (audited Round 4)',
-    'bar Night: pendants pool light on the counter ✓ / sign runs the room ✓ — frames wave9app-bar-night, wave9app-bar-neon (bottle clusters in BOTH; panelled counter front reads in bar-night; in the tighter neon frame the evidence is the pooled light on the counter top)',
+    'bar Night (front-lit sign): pendants pool light on the counter ✓ / sign runs the room ✓ — frame wave9app-bar-night (bottle clusters + panelled counter front in frame, pooled warmth on the counter)',
+    'bar Night (NEON sign): copy rewritten Round 5 — shelves moody ✓ / bottles fade to silhouettes ✓ / sign runs the room ✓; NO pendant or counter promise in this frame — frame wave9app-bar-neon',
     'playroom Day: desk under the sign ✓ / shelves of books beside it ✓ / chair reads as a chair ✓ — frame wave9app-playroom-day',
     'playroom Night: desk lamp on (lamp stands right of the monitor, whole in set) — no dedicated shot; set-audited Round 4',
     'office Day/Night: desk under the sign ✓ / one lamp at night (desk lamp in set) — no dedicated shot; set-audited Round 4',
@@ -292,6 +293,12 @@ try {
 
   check('zero page errors across both viewports', errors.length === 0, errors.slice(0, 4).join(' | '));
   console.log(failures.length === 0 ? 'WAVE9 CHECK: ALL PASS' : `WAVE9 CHECK: ${failures.length} FAILURES`);
+  /* Restore passed frames BEFORE process.exit: exit() skips the
+   * finally block, and this script re-shoots several passed frames
+   * as part of its run (Round 5 found 6 of them overwritten when
+   * the restore lived only in `finally`). The finally call stays
+   * as a backstop for the error paths. */
+  restorePassedFrames();
   process.exit(failures.length === 0 ? 0 : 1);
 } finally {
   server.kill();
