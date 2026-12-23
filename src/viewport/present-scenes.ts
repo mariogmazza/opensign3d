@@ -116,8 +116,8 @@ const concreteTex = () =>
     g.lineWidth = 3;
     g.strokeRect(1, 1, w - 2, h - 2);
   }, 4, 4);
-const rugTex = () =>
-  canvasTex(256, 256, (g, w, h) => {
+const rugTex = (cw = 256, ch = 256) =>
+  canvasTex(cw, ch, (g, w, h) => {
     g.fillStyle = '#C96F4A';
     g.fillRect(0, 0, w, h);
     g.strokeStyle = '#E8B04B';
@@ -149,14 +149,14 @@ const fabricTex = (base: string, thread: string) =>
     g.fillStyle = 'rgba(0,0,0,0.05)';
     for (let i = 0; i < 500; i++) g.fillRect(rnd() * w, rnd() * h, 2, 1.4);
   }, 3, 3);
-const leafTex = () =>
-  canvasTex(512, 512, (g, w, h) => {
+const leafTex = (size = 512) =>
+  canvasTex(size, size, (g, w, h) => {
     g.fillStyle = '#1C3320';
     g.fillRect(0, 0, w, h);
     const greens = ['#2E5B33', '#3E7A3E', '#57A047', '#274D2A', '#6FA856', '#22401F'];
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 760; i++) {
       const x = rnd() * w, y = rnd() * h;
-      const len = 16 + rnd() * 26, wid = len * (0.36 + rnd() * 0.14);
+      const len = 10 + rnd() * 20, wid = len * (0.36 + rnd() * 0.14);
       const ang = rnd() * Math.PI * 2;
       g.save();
       g.translate(x, y);
@@ -178,9 +178,9 @@ const leafTex = () =>
     // a few lit tips so the wall sparkles like leaves, not felt
     g.fillStyle = 'rgba(214,236,180,0.20)';
     for (let i = 0; i < 130; i++) g.fillRect(rnd() * w, rnd() * h, 2.4, 1.4);
-  }, 3, 1.8);
-const floralTex = () =>
-  canvasTex(512, 512, (g, w, h) => {
+  }, 4, 2.4);
+const floralTex = (size = 512) =>
+  canvasTex(size, size, (g, w, h) => {
     g.fillStyle = '#2B2129';
     g.fillRect(0, 0, w, h);
     const petals = ['#8A5568', '#A9717F', '#C4A0A8', '#7A4A5E'];
@@ -208,8 +208,8 @@ const floralTex = () =>
       g.fill();
     }
   }, 1.6, 1.6);
-const printArtTex = (bg: string, shapes: string[]) =>
-  canvasTex(256, 320, (g, w, h) => {
+const printArtTex = (bg: string, shapes: string[], cw = 256, ch = 320) =>
+  canvasTex(cw, ch, (g, w, h) => {
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
     shapes.forEach((col, i) => {
@@ -224,30 +224,62 @@ const printArtTex = (bg: string, shapes: string[]) =>
     g.fillRect(w * 0.18, h * 0.74, w * 0.44, 5);
   });
 
-/* Wave 10 — Code2Image art swap layer (Mario's addition, 20:00 ET).
- * The scenes' flat artwork — framed prints, the floral panel, the
- * greenery surface, the rug, the bakery window poster — is being
- * produced separately as real image files (native-code drawing,
- * its own reviewer loop). Each art surface registers the public
- * path its finished file will live at; the surface is built with
- * its procedural texture NOW, and if a file exists at the path it
- * is loaded and swapped into the same texture object — the swap
- * needs no code change, just the file dropped into public/art/.
- * A missing file (404) silently keeps the procedural art. */
+/* Wave 10 — Code2Image art layer (Mario's addition, 20:00 ET;
+ * assets LANDED 2026-12-23, independent acceptance 15/15 —
+ * ~/workspace/opensign3d-v2/assets-c2i/README.md). The scenes' flat
+ * artwork is real drawn artwork (native-code SVG→PNG, no image
+ * models): four framed botanical prints, the dark floral wallpaper
+ * (true half-drop tile — plain grid repeat is correct), the
+ * foliage wall, two terracotta rugs (the bordered one is a single
+ * composition — map ONCE, never tile), and the bakery's chalkboard
+ * menu board + window card. Each surface registers its public
+ * path; the surface is built with a procedural texture and the
+ * real file is swapped into the same texture object when it
+ * loads (same tick in practice — the files ship in public/art/
+ * and are precached). A missing file (404) silently keeps the
+ * procedural art, so a scene never renders blank. */
 const ART_PATHS: Record<string, string> = {
-  'print-1': 'art/print-1.jpg',
-  'print-2': 'art/print-2.jpg',
-  'floral': 'art/floral.jpg',
-  'greenery': 'art/greenery.jpg',
-  'rug': 'art/rug.jpg',
-  'window-art': 'art/window-art.jpg',
+  'print-eucalyptus': 'art/print-eucalyptus.png',
+  'print-peony': 'art/print-peony.png',
+  'print-citrus': 'art/print-citrus.png',
+  'print-fern': 'art/print-fern.png',
+  'floral-wallpaper': 'art/wallpaper-floral-dark.png',
+  'greenery': 'art/foliage-greenery.png',
+  'rug-bordered': 'art/rug-terracotta-bordered.png',
+  'rug-tile': 'art/rug-terracotta-tile.png',
+  'menu-board': 'art/bakery-menu-board.png',
+  'window-card': 'art/bakery-window-card.png',
 };
-function artTex(key: string, fallback: THREE.CanvasTexture): THREE.Texture {
+interface ArtOpts {
+  /** Texture repeat for this surface (the artwork's own wrap
+   *  rules: seamless tiles repeat; prints/rug map once). */
+  repeat?: [number, number];
+  /** Clamp instead of repeat-wrapping (single compositions). */
+  clamp?: boolean;
+}
+function artTex(key: string, fallback: THREE.CanvasTexture, opts: ArtOpts = {}): THREE.Texture {
+  if (opts.repeat) fallback.repeat.set(opts.repeat[0], opts.repeat[1]);
+  if (opts.clamp) fallback.wrapS = fallback.wrapT = THREE.ClampToEdgeWrapping;
   const path = ART_PATHS[key];
   if (!path || typeof Image === 'undefined') return fallback;
   const img = new Image();
   img.onload = () => {
-    fallback.image = img;
+    /* Size-matched swap only: if the loaded art's dimensions
+     * differ from the fallback canvas, three.js attempts a
+     * texSubImage2D into the existing allocation, which ANGLE
+     * rejects ("Offset overflows texture dimensions") — the old
+     * texture then silently stays on screen (found the hard way:
+     * swaps logged fine while frames kept the fallback). The art
+     * surfaces below therefore build their fallbacks at the art's
+     * native size; for any surprise mismatch, paint the art into
+     * the existing canvas instead — a same-size full upload that
+     * always lands. */
+    const c = fallback.image as HTMLCanvasElement;
+    if (c && typeof c.getContext === 'function' && (c.width !== img.naturalWidth || c.height !== img.naturalHeight)) {
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    } else {
+      fallback.image = img;
+    }
     fallback.needsUpdate = true;
   };
   img.src = `${import.meta.env.BASE_URL}${path}`;
@@ -557,15 +589,23 @@ function buildSign(): SignBuild | null {
     new THREE.Color(glowColor),
     0,
     Math.max(9, wM * 5),
-    1.08,
+    0.62,
     1,
-    1.1,
+    1.7,
   );
   wash.position.set(0, hM / 2, dM + 1.15);
   wash.target.position.set(0, hM / 2 - 0.1, -1.4);
   mount.add(wash);
   mount.add(wash.target);
-  const washBase = 30 * Math.min(2.6, Math.max(0.7, wM));
+  /* Strength discipline (first Wave 10 frames): the wash must
+   * POOL around the sign — a 30× first cut flooded whole walls
+   * (the brick wall went solid orange, the living room's night
+   * went beige). Narrow cone + fast decay + single-digit base:
+   * neon and halo signs spill the most (that IS their look), a
+   * front-lit sign only breathes on the wall. */
+  const washBase =
+    (p.lightingMode === 'neon' || p.lightingMode === 'halo' ? 9 : 3.5) *
+    Math.min(2.0, Math.max(0.6, wM));
 
   const lit = p.lightingMode !== 'none';
   const applyGlow = (k: number) => {
@@ -845,12 +885,20 @@ function buildStorefront(sign: SignBuild, variant: 'bakery' | 'retail'): Present
     box(room, 0.13, 2.24, 0.26, frame, wx + ww / 2 + 0.065, 1.45, 0.13);
     plane(room, ww, 2.24, winBackMat, wx, 1.45, 0.03); // interior back
     if (kind === 'bakery') {
-      /* Window poster (Wave 10 art swap surface): a framed print
-       * on the shop's back wall, seen through the glass. */
-      plane(room, 0.52, 0.68, M(0xffffff, {
-        map: artTex('window-art', printArtTex('#F7E8C8', ['#B8452F', '#E8B04B', '#3E6B5E'])),
-        rough: 0.9,
-      }), wx + ww * 0.28, 1.62, 0.045);
+      /* The Code2Image bakery pieces (one chalkboard language):
+       * the menu board on the interior wall of the left window,
+       * the "Baked at Sunrise" card on the right window's glass. */
+      if (wx < 0) {
+        plane(room, 0.62, 0.78, M(0xffffff, {
+          map: artTex('menu-board', printArtTex('#2E2A26', ['#E8B04B', '#F3E9DC', '#B8452F'], 1024, 1280), { clamp: true, repeat: [1, 1] }),
+          rough: 0.9,
+        }), wx + ww * 0.27, 1.58, 0.045);
+      } else {
+        plane(room, 0.46, 0.29, M(0xffffff, {
+          map: artTex('window-card', printArtTex('#2E2A26', ['#F3E9DC', '#E8B04B', '#B8452F'], 1024, 640), { clamp: true, repeat: [1, 1] }),
+          rough: 0.9,
+        }), wx + ww * 0.24, 1.02, 0.05);
+      }
       // shelves with jars + bread silhouettes, counter, lamp balls
       for (const sy of [1.15, 1.85]) {
         box(room, ww * 0.82, 0.05, 0.1, silhouette, wx, sy, 0.1, false);
@@ -1118,7 +1166,10 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
    * and back cushions carry the read on their own.) */
   // rug + coffee table — a low bowl and a stack of books on top
   // (rectangles read "books"; a lone sphere read "bowling ball")
-  const rug = plane(room, 3.4, 2.6, M(0xffffff, { map: artTex('rug', rugTex()), rough: 1 }), 0, 0.012, 2.6);
+  const rug = plane(room, 3.4, 2.6, M(0xffffff, {
+    map: artTex('rug-bordered', rugTex(1024, 768), { clamp: true, repeat: [1, 1] }),
+    rough: 1,
+  }), 0, 0.012, 2.6);
   rug.rotation.x = -Math.PI / 2;
   box(room, 1.3, 0.09, 0.85, M(0x6b4a2f), 0, 0.42, 2.4);
   box(room, 0.09, 0.4, 0.7, M(0x6b4a2f), -0.55, 0.2, 2.4);
@@ -1139,15 +1190,16 @@ function buildLiving(sign: SignBuild): PresentBuildResult {
   const lampLight = new THREE.PointLight(0xffc978, 3, 6 * s, 1.8);
   lampLight.position.set(-2.3 * s, 1.8 * s, 0.9 * s);
   root.add(lampLight);
-  // frames flanking the sign — real art surfaces (Wave 10 art swap:
-  // procedural abstract now, Code2Image prints when they land)
-  for (const [fx, fw, col, key] of [
-    [-3.3, 0.85, '#C96F4A', 'print-1'],
-    [3.35, 0.7, '#7A9B76', 'print-2'],
+  // frames flanking the sign — the Code2Image botanical print set
+  // (portrait 3:4, frames sized to match; the peony is the set's
+  // hero, so it gets the larger frame)
+  for (const [fx, fw, key, fb] of [
+    [-3.3, 0.7, 'print-eucalyptus', printArtTex('#EFF2E4', ['#7A9B76', '#C9D6B8', '#57754A'], 768, 1024)],
+    [3.35, 0.85, 'print-peony', printArtTex('#F7E3D3', ['#C96F4A', '#E8B04B', '#8A5568'], 768, 1024)],
   ] as const) {
-    box(room, fw + 0.08, fw * 1.25 + 0.08, 0.05, M(0x6b4a2f), fx, 2.5, 0.03);
-    box(room, fw, fw * 1.25, 0.03, M(0xffffff, {
-      map: artTex(key, printArtTex('#F3E9DC', [col, '#E8B04B', '#33475B'])),
+    box(room, fw + 0.08, fw * (4 / 3) + 0.08, 0.05, M(0x6b4a2f), fx, 2.5, 0.03);
+    box(room, fw, fw * (4 / 3), 0.03, M(0xffffff, {
+      map: artTex(key, fb, { clamp: true, repeat: [1, 1] }),
       rough: 0.9,
     }), fx, 2.5, 0.05, false);
   }
@@ -1579,7 +1631,7 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
   box(room, 1.66, 0.3, 2.2, bedWhite, 0, 0.3, 1.3); // frame
   const mattressMat = M(0xffffff, { map: fabricTex('#FBF7F2', '#E7DFD4'), rough: 0.95 });
   box(room, 1.6, 0.24, 2.08, mattressMat, 0, 0.57, 1.3);
-  const duvetMat = M(0xffffff, { map: fabricTex('#F7D9DE', '#E9BCC6'), rough: 1 });
+  const duvetMat = M(0xffffff, { map: fabricTex('#F9E3E6', '#EFD0D8'), rough: 1 });
   duvetMat.bumpMap = duvetMat.map as THREE.Texture;
   duvetMat.bumpScale = 0.3;
   box(room, 1.64, 0.17, 1.5, duvetMat, 0, 0.72, 1.68);
@@ -1605,11 +1657,18 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
     cyl(room, 0.02, 0.02, 0.24, M(0xefe6da, { rough: 0.5 }), nx, 0.68, 0.5, 8);
     const sh = cyl(room, 0.13, 0.17, 0.2, shadeMat, nx, 0.86, 0.5);
     sh.castShadow = false;
-    const ll = new THREE.PointLight(0xffc978, 2, 5 * s, 1.8);
+    const ll = new THREE.PointLight(0xffc978, 2, 4 * s, 1.8);
     ll.position.set(nx * s, 0.9 * s, 0.75 * s);
     root.add(ll);
     lampLights.push(ll);
   }
+  /* A whisper of bounce from the camera side at night, so the
+   * bed reads as bedding and not a dark slab (the lamps rake from
+   * behind the headboard; without a fill the foot of the bed goes
+   * muddy under the warm light). Day: off, the sun does it. */
+  const fill = new THREE.PointLight(0xffe8d0, 0, 10 * s, 1.9);
+  fill.position.set(0, 2.3 * s, 4.6 * s);
+  root.add(fill);
 
   /* Floating shelves with a plush and books (the references' right
    * wall) — a plush is a body, a head and two ears; at presentation
@@ -1628,17 +1687,23 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
   }
   ball(room, 0.09, M(0xf2e3da, { rough: 1 }), 2.78, 2.26, 0.16); // second plush, plain round (a cushion ball)
 
-  /* Framed pictures left of the sign: one abstract print, one
-   * floral (both Wave 10 art-swap surfaces). */
+  /* Framed pictures left of the sign — the fern and citrus
+   * plates from the Code2Image print set (portrait 3:4). */
   for (const [fx, fw, key, fb] of [
-    [-2.62, 0.62, 'print-1', printArtTex('#F6E7DA', ['#C96F4A', '#E8B04B', '#7A9B76'])],
-    [-1.82, 0.5, 'floral', floralTex()],
+    [-2.62, 0.62, 'print-fern', printArtTex('#EDF0E2', ['#4A6B45', '#7A9B76', '#2E4A2C'], 768, 1024)],
+    [-1.82, 0.5, 'print-citrus', printArtTex('#FBF3DF', ['#E8B04B', '#C96F4A', '#7A9B76'], 768, 1024)],
   ] as const) {
-    box(room, fw + 0.07, fw * 1.24 + 0.07, 0.05, M(0xe9e2d8), fx, 2.42, 0.03);
-    box(room, fw, fw * 1.24, 0.03, M(0xffffff, { map: artTex(key, fb), rough: 0.9 }), fx, 2.42, 0.05, false);
+    box(room, fw + 0.07, fw * (4 / 3) + 0.07, 0.05, M(0xe9e2d8), fx, 2.42, 0.03);
+    box(room, fw, fw * (4 / 3), 0.03, M(0xffffff, {
+      map: artTex(key, fb, { clamp: true, repeat: [1, 1] }),
+      rough: 0.9,
+    }), fx, 2.42, 0.05, false);
   }
 
-  const rug = plane(room, 3.4, 2.4, M(0xffffff, { map: artTex('rug', rugTex()), rough: 1 }), 0, 0.012, 2.9);
+  const rug = plane(room, 3.4, 2.4, M(0xffffff, {
+    map: artTex('rug-tile', rugTex(1024, 1024), { repeat: [2, 1.4] }),
+    rough: 1,
+  }), 0, 0.012, 2.9);
   rug.rotation.x = -Math.PI / 2;
 
   /* Over the bed, over the headboard — the Sophia composition. */
@@ -1648,24 +1713,37 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
   const signCy = signBottom + sign.hM / 2;
 
   const applyMode = (dark: boolean) => {
-    hemi.intensity = dark ? 0.14 : 0.9;
+    hemi.intensity = dark ? 0.08 : 0.9;
     sun.intensity = dark ? 0.05 : 2.2;
     shadeMat.emissiveIntensity = dark ? 1.15 : 0.25;
-    for (const ll of lampLights) ll.intensity = dark ? 9 : 2;
+    for (const ll of lampLights) ll.intensity = dark ? 3.2 : 2;
+    fill.intensity = dark ? 1.9 : 0;
     sign.applyGlow(dark ? 1.05 : 0.2);
   };
   applyMode(false);
+  /* Composition camera (first Wave 10 frames): fit-to-sign parks
+   * the camera INSIDE the bed — at a name sign's ~2 m fit distance
+   * the whole point of the scene (the bed) is behind the lens. The
+   * bedroom's subject is the composition the references sell: sign
+   * over a made bed. So the wide presets stand at the foot of the
+   * bed with the target dropped to mid-bed; only Close-up keeps
+   * the fit-to-sign framing. */
+  const D = Math.max(4.4 * s, sign.wM * 2.4);
+  const cu = presetsFor({ cx: 0, cy: signCy, w: sign.wM, h: sign.hM }).closeup;
   return finishRoot(root, {
     applyMode,
-    presets: presetsFor({
-      cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
-      tqDir: [0.3, 0.15, 0.94],
-      tqSpan: 0.42,
-      tqDrop: 0.52,
-      streetDir: [0.49, -0.06, 0.86], // "From the door"
-      streetTarget: [0, signCy - 0.55 * s, 0.3],
-      streetSpan: 0.18,
-    }),
+    presets: {
+      front: { target: [0, signCy - 0.62 * s, 0.2], pos: [0, signCy - 0.3 * s, D] },
+      'three-quarter': {
+        target: [0, signCy - 0.68 * s, 0.25],
+        pos: [D * 0.34, signCy - 0.1 * s, D * 0.9],
+      },
+      street: { // "From the door"
+        target: [0, signCy - 0.7 * s, 0.3],
+        pos: [D * 0.42, signCy - 0.5 * s, D * 0.95],
+      },
+      closeup: cu,
+    },
     bg: { bright: '#F0E2D6', dark: '#20131E' },
     fits,
     sign,
@@ -1698,7 +1776,7 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
     fix.rotation.x = 0.5;
     const sp = new THREE.SpotLight(0xffd9a8, 30, 12, 0.62, 1, 1.2);
     sp.position.set(sx, 3.6, 0.85);
-    sp.target.position.set(sx * 0.7, 1.7, 0);
+    sp.target.position.set(sx * 0.7, 1.35, 0);
     room.add(sp);
     room.add(sp.target);
     spotLights.push(sp);
@@ -1715,8 +1793,12 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
   box(room, 0.3, 0.04, 0.22, M(0x9b2226, { rough: 0.8 }), 0.68, 1.05, 0.95, false); // desk book
   box(room, 0.26, 0.035, 0.19, M(0x33475b, { rough: 0.8 }), 0.68, 1.09, 0.95, false);
 
-  /* Two woven lounge chairs + a round side table (the MATISEN
-   * waiting corner), angled in toward the room. */
+  /* Two woven lounge chairs flanking the desk's front corners +
+   * a round side table (the MATISEN waiting corner). Two earlier
+   * placements (against the wall, then in the foreground corners)
+   * both landed outside the three-quarter frame — at this stage's
+   * field of view only mid-room positions at the frame edges
+   * actually read. */
   const chairMat = M(0xd9c6a5, { rough: 1, map: fabricTex('#F4EDE0', '#DCCDB4') });
   for (const side of [-1, 1]) {
     const chair = new THREE.Group();
@@ -1727,19 +1809,21 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
     for (const [lx, lz] of [[-0.26, -0.22], [0.26, -0.22], [-0.26, 0.22], [0.26, 0.22]] as const) {
       cyl(chair, 0.022, 0.022, 0.4, M(0xa67c52, { rough: 0.6 }), lx, 0.2, lz, 8);
     }
-    chair.position.set(side * 2.15, 0, 2.1);
-    chair.rotation.y = -side * 0.38;
+    chair.position.set(side * 1.65, 0, 1.6);
+    chair.rotation.y = -side * 0.42;
     room.add(chair);
   }
-  cyl(room, 0.3, 0.3, 0.04, M(0xf5efe4, { rough: 0.4 }), 2.95, 0.58, 2.15, 22); // side table top
-  cyl(room, 0.03, 0.03, 0.56, M(0xa67c52, { rough: 0.6 }), 2.95, 0.29, 2.15, 10);
-  cyl(room, 0.045, 0.06, 0.13, M(0xc96f4a, { rough: 0.8 }), 2.9, 0.67, 2.1); // table vase
+  cyl(room, 0.3, 0.3, 0.04, M(0xf5efe4, { rough: 0.4 }), 2.35, 0.58, 1.55, 22); // side table top
+  cyl(room, 0.03, 0.03, 0.56, M(0xa67c52, { rough: 0.6 }), 2.35, 0.29, 1.55, 10);
+  cyl(room, 0.045, 0.06, 0.13, M(0xc96f4a, { rough: 0.8 }), 2.3, 0.67, 1.5); // table vase
 
-  /* Plant, left — every beauty reference has one. */
-  cyl(room, 0.19, 0.14, 0.34, M(0xb08968, { rough: 0.9 }), -3.0, 0.17, 1.15);
-  ball(room, 0.3, M(0x5c7a45, { rough: 1 }), -3.0, 0.62, 1.15, 1.25);
-  ball(room, 0.22, M(0x6e8c52, { rough: 1 }), -2.78, 0.5, 1.28, 1.1);
-  ball(room, 0.2, M(0x55703f, { rough: 1 }), -3.22, 0.52, 1.05, 1.1);
+  /* Plant, left of the desk — every beauty reference has one.
+   * (At x −3 it stood outside every camera's frame; a prop the
+   * frame never shows is a caption lie waiting to happen.) */
+  cyl(room, 0.19, 0.14, 0.34, M(0xb08968, { rough: 0.9 }), -1.95, 0.17, 0.6);
+  ball(room, 0.3, M(0x5c7a45, { rough: 1 }), -1.95, 0.62, 0.6, 1.25);
+  ball(room, 0.22, M(0x6e8c52, { rough: 1 }), -1.73, 0.5, 0.73, 1.1);
+  ball(room, 0.2, M(0x55703f, { rough: 1 }), -2.17, 0.52, 0.5, 1.1);
 
   const signBottom = Math.max(2.28 * s, 2.62 * s - sign.hM / 2);
   sign.mount.position.set(0, signBottom, 0.05 * s);
@@ -1749,21 +1833,30 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
   const applyMode = (dark: boolean) => {
     hemi.intensity = dark ? 0.3 : 0.9;
     sun.intensity = dark ? 0.12 : 2.2;
-    for (const sp of spotLights) sp.intensity = dark ? 55 : 26;
+    for (const sp of spotLights) sp.intensity = dark ? 34 : 14;
     sign.applyGlow(dark ? 1 : 0.22);
   };
   applyMode(false);
+  /* Composition camera, same lesson as the bedroom: fit-to-sign
+   * stood inside the reception desk. The studio's subject is the
+   * desk wall with its waiting corner — stand back, drop the
+   * target to desk height; Close-up keeps fit-to-sign. */
+  const D = Math.max(3.6 * s, sign.wM * 2.2);
+  const cu = presetsFor({ cx: 0, cy: signCy, w: sign.wM, h: sign.hM }).closeup;
   return finishRoot(root, {
     applyMode,
-    presets: presetsFor({
-      cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
-      tqDir: [0.32, 0.08, 0.94],
-      tqSpan: 0.42,
-      tqDrop: 0.58,
-      streetDir: [0.49, -0.06, 0.86],
-      streetTarget: [0, signCy - 0.5 * s, 0.3],
-      streetSpan: 0.18,
-    }),
+    presets: {
+      front: { target: [0, signCy - 0.6 * s, 0.2], pos: [0, signCy - 0.5 * s, D] },
+      'three-quarter': {
+        target: [0, signCy - 0.72 * s, 0.25],
+        pos: [D * 0.34, signCy - 0.5 * s, D * 0.9],
+      },
+      street: { // "From the door"
+        target: [0, signCy - 0.68 * s, 0.3],
+        pos: [D * 0.42, signCy - 0.48 * s, D * 0.95],
+      },
+      closeup: cu,
+    },
     bg: { bright: '#EFE7DA', dark: '#241C16' },
     fits,
     sign,
@@ -1783,8 +1876,12 @@ function buildBrick(sign: SignBuild): PresentBuildResult {
   const { hemi, sun } = baseLights(room, 1);
 
   /* The Lucky composition: exposed brick with real relief, a dark
-   * floor, nothing else — the sign is everything. */
-  const brickMap = brickTex('#9E4F30', '#6E4234');
+   * floor, nothing else — the sign is everything. The texture is
+   * re-tiled to REAL brick scale for this wall (215 mm bricks,
+   * 75 mm courses — the canvas holds 6.24 bricks × 8.5 courses):
+   * at the storefront's tiling the bricks read a metre wide. */
+  const brickMap = brickTex('#8A4630', '#5E3A30');
+  brickMap.repeat.set(11, 8.8);
   const brick = M(0xffffff, { map: brickMap, rough: 0.98 });
   brick.bumpMap = brickMap;
   brick.bumpScale = 0.9;
@@ -1834,12 +1931,16 @@ function buildGreenery(sign: SignBuild): PresentBuildResult {
 
   const floor = plane(room, 11, 8, M(0xffffff, { map: woodTex('#D9B98A', '#B89468'), rough: 0.85 }), 0, 0, 2.5);
   floor.rotation.x = -Math.PI / 2;
-  box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex('#33513A', true) }), 0, 2.2, -0.2, false);
+  /* The wall around the panel wears the Code2Image dark floral
+   * wallpaper (true half-drop tile, plain grid repeat) — the
+   * other half of the Good Vibes reference pairing. */
+  box(room, 11, 4.4, 0.25, M(0xffffff, {
+    map: artTex('floral-wallpaper', floralTex(1024), { repeat: [4, 1.6] }),
+    rough: 0.95,
+  }), 0, 2.2, -0.2, false);
   /* The leaf panel, brass-framed like the event walls in the
-   * references. The leaf surface is a Wave 10 art-swap surface:
-   * procedural leaf clusters now, the Code2Image foliage when it
-   * lands at art/greenery.jpg. */
-  const leafMap = artTex('greenery', leafTex());
+   * references, surfaced with the Code2Image foliage tile. */
+  const leafMap = artTex('greenery', leafTex(1024), { repeat: [6, 3.8] });
   const leafMat = M(0xffffff, { map: leafMap, rough: 1 });
   leafMat.bumpMap = leafMap as THREE.Texture;
   leafMat.bumpScale = 0.5;
@@ -1856,10 +1957,18 @@ function buildGreenery(sign: SignBuild): PresentBuildResult {
   root.add(sign.mount);
   const signCy = signBottom + sign.hM / 2;
 
+  /* Night lift: the foliage artwork is deep-toned, and warm-only
+   * light turns deep green to brown-black. A dim cool wash from
+   * the room side (moonlight through leaves) keeps the wall
+   * GREEN at night while the sign's pink stays the local hero. */
+  const lift = new THREE.PointLight(0xcfe0cc, 0, 13 * s, 1.6);
+  lift.position.set(0, 2.6 * s, 3.8 * s);
+  root.add(lift);
+
   const applyMode = (dark: boolean) => {
-    hemi.intensity = dark ? 0.16 : 0.9;
-    sun.intensity = dark ? 0.05 : 2.2;
-    leafMat.color.set(dark ? 0x9db09d : 0xffffff);
+    hemi.intensity = dark ? 0.5 : 0.9;
+    sun.intensity = dark ? 0.18 : 2.2;
+    lift.intensity = dark ? 2.6 : 0;
     sign.applyGlow(dark ? 1.05 : 0.22);
   };
   applyMode(false);

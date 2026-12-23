@@ -140,7 +140,7 @@ export const PRESENT_SCENES: PresentSceneMeta[] = [
       bright:
         'A beauty studio wall over the reception desk — two chairs, a plant, spotlights washing the wall, your name over the desk.',
       dark:
-        'Evening appointments. The spots warm the wall, the desk lamps down, and the sign carries the room.',
+        'Evening appointments. The ceiling spots warm the wall, the room settles low, and the sign carries the room.',
     },
   },
   {
@@ -251,7 +251,13 @@ export function suggestScene(
   if (hit(t, HOME)) return 'living';
   if (hit(t, PLAY)) return 'playroom';
   if (hit(t, OFFICE)) return 'office';
-  if (environment === 'indoor' && letterHeightMm <= 250 && isNameLike(t)) return 'bedroom';
+  /* Name rule: no size cap — an indoor name sign is a bedroom
+   * sign at any size the app builds (over-bed name signs run to
+   * a metre wide; the 250 mm cap in the first cut sent a 400 mm
+   * 'Sophia' to the brick wall, which is a storefront reading of
+   * an indoor piece). Outdoors, a name is a shop sign and the
+   * rows below decide. */
+  if (environment === 'indoor' && isNameLike(t)) return 'bedroom';
   if (lightingMode === 'neon') {
     return environment !== 'indoor' || letterHeightMm >= 200 ? 'brick' : 'greenery';
   }

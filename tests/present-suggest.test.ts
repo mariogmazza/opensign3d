@@ -62,11 +62,13 @@ describe('suggestScene — context table rows', () => {
     expect(suggestScene('Sophia', 150, 'indoor')).toBe('bedroom');
     expect(suggestScene('Olivia', 250, 'indoor')).toBe('bedroom');
     expect(suggestScene('Emma', 100, 'indoor', 'neon')).toBe('bedroom');
+    // No size cap: a 400 mm name sign indoors is still a bedroom
+    // piece (over-bed signs run to a metre wide).
+    expect(suggestScene('Sophia', 400, 'indoor', 'neon')).toBe('bedroom');
     // All-caps signage words are not names — the Wave 9 defaults hold.
     expect(suggestScene('MAZZA', 150, 'indoor')).toBe('living');
-    // A name outdoors or oversized is not a bedroom sign.
+    // A name outdoors is a shop sign, not a bedroom sign.
     expect(suggestScene('Sophia', 150, 'exposed')).not.toBe('bedroom');
-    expect(suggestScene('Sophia', 300, 'indoor')).not.toBe('bedroom');
     // Two-word names keep the older reading.
     expect(suggestScene('THE MAZZAS', 120, 'indoor')).toBe('living');
   });

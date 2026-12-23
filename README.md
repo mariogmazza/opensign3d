@@ -860,3 +860,103 @@ Mario's gate — nothing from this wave has been shown to him.
   bakery-dusk-tablet, playroom-day, bar-neon}.png` +
   `wave8fix-step2-wall250-phone.png`) — awaiting design
   review Round 5.
+
+## Wave 10 — The aesthetic pass (2026-12-22)
+
+Built against Mario's reference benchmark
+(`../../references/aesthetic/BENCHMARK.md` — 9 product-photography
+frames he supplied: script neon names over beds, gold dimensional
+letters in beauty studios, neon on brick and greenery walls, warm
+photographic grading throughout). Local commits on
+`opensign3d-v2` only; not pushed, not deployed. **Screenshots are
+AWAITING DESIGN REVIEW** — the critic judges them against the
+reference images, not internal standards; nothing from this wave
+has been shown to Mario.
+
+- **Script fonts** (the references' dominant sign style; the app
+  shipped with 3 bold sans fonts): Great Vibes ("Wedding Script")
+  and Sacramento ("Skinny Script"), SIL OFL 1.1, TTFs from the
+  Google Fonts GitHub, bundled like the existing fonts
+  (`public/fonts/` + `licenses/`, credits in `FONTS.md`), as full
+  FontDefs — layout, kernel build, font cards/minis, gallery.
+  Pipeline-proven (`tests/script-fonts.test.ts`): Sacramento +
+  neon-6x12 at 250 mm builds, passes all checks and earns an
+  export permit — the hero combination. Great Vibes + neon is
+  honestly BLOCKED by check EL-02: its hairline strokes measure
+  under the 8.8 mm minimum at every app size (physics — real
+  hairline-script neon is surface-mounted tube, not a groove;
+  documented in BENCHMARK.md).
+- **Four new Present scenes** (same Scene3D/Present architecture,
+  fit-to-sign cameras, honest captions, copy-versus-frame audit):
+  **Bedroom** (bed with duvet/pillows, headboard, two nightstands
+  with warm lamps, shelf, framed prints — the Sophia composition;
+  at night the sign's colour pools on the wall and spills across
+  the room), **Beauty studio** (reception desk, two lounge chairs,
+  side table, plant, ceiling spots washing a warm wall — the
+  MATISEN/LUMI composition), **Brick** (exposed-brick wall at true
+  215 mm brick / 75 mm course scale, dark floor, sign is
+  everything — the Lucky composition), **Greenery** (leaf-wall
+  panel + dark floral surround — the Good Vibes composition).
+  `suggestScene` wiring: a beauty keyword row (beauty / salon /
+  aesthetics / lash / nails / spa / brows / makeup / glam /
+  studio → studio; salon moved out of retail, studio out of
+  office; 'spa' matches exact-only so it can't fire on 'space');
+  a single title-case name-like word indoors → bedroom at any
+  size; neon mode boosts brick/greenery. All six Wave 9 scenes
+  unchanged and still passed.
+- **Photographic grade pass** (Present only — step-stage
+  rendering untouched, passed frames byte-identical): a
+  sign-colour wall-wash SpotLight in `buildSign` driven by the
+  real face colour (disciplined like the halo wash — zero in
+  day, strongest at dusk/night); neon tube colour follows the
+  user's face colour when saturated (HSL s > 0.45), else the
+  signature coral; Present exposure 1.05 → 1.1; a CSS vignette
+  overlay in the Present UI (pointer-events none); richer
+  procedural textures (brick bump at real scale, wood bump,
+  fabric weaves). **Save-a-photo captures the grade**:
+  `captureStagePhoto` composites the same warm tint + vignette
+  onto Present captures only (pixel-verified: pink wash r−b =
+  93.3 on the wall sample; vignette corners 38.5 vs centre
+  170.0 luminance).
+- **Code2Image artwork integrated** (Mario's order; assets
+  produced with the Code2Image Master skill, independently
+  accepted 15/15, mapping in `../../assets-c2i/README.md`): all
+  10 PNGs in `public/art/` — framed prints (eucalyptus + peony
+  in living, fern + citrus in bedroom, frames at the art's 3:4),
+  dark floral wallpaper (greenery surround, true half-drop —
+  plain grid repeat is correct), foliage (greenery panel),
+  rugs (bordered rug mapped ONCE in living; tile rug in
+  bedroom), bakery menu board (left window interior) + window
+  card (right window glass). Procedural textures remain only as
+  load fallbacks. Two hard-won mechanics, recorded so they are
+  not re-learned: (1) texture swaps must paint into the existing
+  canvas via drawImage when the loaded art's size differs from
+  the fallback's — three.js r170/ANGLE silently rejects the
+  mismatched texSubImage2D and the old texture stays on screen
+  while onload reports success; (2) 'png' added to the Workbox
+  precache globs so the art works offline (precache 42 entries).
+- Verification: vitest **185/185** (177 baseline + script-font
+  and suggest tests); typecheck clean; `wave10-check` ALL PASS
+  (all 10 art files serve 200; 'Sophia' Sacramento 400 mm neon
+  opens Present on the bedroom; draw calls 18–54 per scene,
+  budget 250; saved-photo pixel checks pass; building flag never
+  flips during Present); `wave9-check` ALL PASS; touch audit
+  clean; offline OK; zero page errors at 390×844 and 820×1180.
+  Initial bundle: index JS 124,097 B gzip ≈ 121 KiB (≤125 cap;
+  Wave 10 code rides lazy chunks, art/fonts are public assets).
+  Passed frames restored + md5-verified after every run (13/13).
+  One flake on record: a wave10-check run under a doubled
+  invocation died on a fonts-loaded timeout; the clean re-run
+  passed end-to-end — no code change resulted.
+- Screenshots (`../shots/wave10-*.png`): bedroom-day,
+  bedroom-night (phone + tablet), studio-day, studio-evening,
+  brick-night, greenery-night, living-night-grade,
+  bakery-dusk-art.
+- Honest residuals for the critic (also in BENCHMARK.md):
+  bedroom night is warmer/brighter than ref-03's deep dim mood
+  (lamps still read as room light, not accents); greenery night
+  is moody-dark by design with a cool lift light keeping the
+  leaves green; the brick neon reads pale at distance (glow
+  sprites, no bloom — the standing budget call). The Wave 8C
+  §6.2 follow-up flag still stands: the on-screen Step 6 buy
+  list and the kit ZIP's buy list are not yet unified.
