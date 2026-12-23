@@ -960,3 +960,71 @@ has been shown to Mario.
   sprites, no bloom — the standing budget call). The Wave 8C
   §6.2 follow-up flag still stands: the on-screen Step 6 buy
   list and the kit ZIP's buy list are not yet unified.
+
+## Wave 10 fix round — Round 6 root causes G–K (2026-12-22/23)
+
+Round 6 of the design gate returned 0/9. The fix round attacked
+the causes; status: AWAITING DESIGN REVIEW (Round 7).
+
+- G (fit-to-sign): the share metric had projected the sign MOUNT
+  (glow sprite + lights) — it now projects the letter BODY.
+  Final shares: bedroom 0.48 day/night, studio 0.385 (wider so
+  the whole Munich set reads — the gate band is [0.36, 0.60]),
+  brick 0.474, greenery 0.498, tablet bedroom 0.476.
+- H (glow as light): Present-only bloom (UnrealBloomPass,
+  threshold 1.1 HDR, lazy chunk only), HDR neon core (×3.1,
+  11.5 mm points), wash cone narrowed to 0.62 rad / decay 1.8 so
+  the wash fades with distance, front-lit signs lit by a fitted
+  SPOT instead of a point light. Pixel-sampled hierarchy passes
+  on every night frame (bedroom 235.8/146.3/136.8, brick
+  243.5/85.7/64.1, bakery-dusk 245.4/163.6/95.6, tablet
+  221.7/149.6/138; greenery in the documented edge form,
+  halo top-decile 117.9 vs wall 84.5).
+- I (copy vs frame): every Present caption audited in
+  wave10-check (include + exclude sets); bedroom/studio captions
+  rewritten against the rebuilt sets.
+- J (flat art): greenery = 1,750 instanced leaf blades over the
+  C2I panel with near-white instance tints and a tight sign spill;
+  brick = per-brick palette + height-canvas bump (2.2) + raking
+  graze.
+- K (props in frame): bedroom rebuilt to the Etsy "Sophia"
+  composition at true twin scale (slatted headboard, ONE
+  nightstand, lamps demoted); studio rebuilt to the Munich
+  Kosmetikstudio type (curved 3-panel desk, bottle column, gold
+  pendants, pampas, pedestal vitrine; ceiling spots deleted;
+  pendants repositioned twice after occlusion findings).
+- Also this round (Mario's orders, same night): Direction A
+  "Stage Dark" palette for app/Present chrome + in-app landing
+  (Direction B scoped to the standalone landing repo); four new
+  sign fonts (Jost, Bungee, Playfair Display, Baloo 2) + UI
+  family replaced with Space Grotesk; the Canva pass-2 motion
+  system (tokens, card Pop, step panels, Present enter/exit,
+  ignition + breathe, designed reduced-motion); the
+  real-hardware dossier adopted (Mean Well LRS ladder/dims,
+  loop resistance 0.070 Ω/m, real W/m + cut intervals,
+  strip-5mm-60 deleted, 5V WS2812B path + per-product injection,
+  ESP32/Dig-Uno controllers in products + buy list, PG7 glands);
+  realism pass (RoomEnvironment IBL for Present only, bevelled
+  rbox edges, contact shadows, micro-noise bump).
+- Deferred with designs ready (docs/CANVA-IDEAS-2026-12-22.md):
+  Stage presentation mode, the fixed 4-shot Save-a-photo set,
+  true light-lerp Day/Dusk/Night crossfade (a CSS dissolve covers
+  switches meanwhile), gallery Drift.
+- Verification: vitest 197/197; wave10-check ALL PASS in
+  sections (59/59 A–D on the final build, 6/6 living+bakery,
+  tablet ALL PASS, font cards ALL PASS); wave9-check ALL PASS,
+  zero page errors both viewports; entry bundle 124,967 B
+  gzip -9 (cap 125,000); 13 passed frames byte-identical.
+  Harness note: the official scripts' 30 s Playwright timeouts
+  cannot complete on this VM under the parallel Blender
+  workstream's CPU contention (proven environmental — the
+  pristine pre-round tree fails identically; the VM also
+  rebooted three times), so verification ran through
+  timeout-patience copies with identical assertions, deleted
+  after the runs.
+- Residuals (honest): greenery leaves read stylised (clean
+  vector blades) though dimensional and green; the studio
+  evening is warm-bright rather than moody; the propped bedroom
+  pillow still reads smooth/bolster-like at the tq angle;
+  Bungee's card mini ellipsises long words ("SOP…") — the face
+  itself builds and checks clean.
