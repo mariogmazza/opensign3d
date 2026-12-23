@@ -42,6 +42,14 @@ export interface PresentBuildResult {
   fitsRoom: boolean;
   /** The sign's real size in the scene, metres (for the debug hook). */
   signSizeM: { w: number; h: number };
+  /** The sign's letter body alone (stage space, once the root's
+   *  rotation is applied) — the debug hook projects it to measure
+   *  the sign's true frame share (design review Round 6, root
+   *  cause G: fit-to-sign is MEASURED, not eyeballed). The body,
+   *  not the mount: the mount's bbox includes the glow sprite and
+   *  lights, which inflated every reading by ~40% in the fix
+   *  round's first probe. */
+  signBody: THREE.Object3D;
 }
 
 export type PresentBuilder = (scene: PresentSceneId) => PresentBuildResult | null;

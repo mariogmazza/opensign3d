@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { currentDisplay, currentLayout, currentLed } from '../state/derived';
 import { project } from '../state/project';
 import { meshObject } from './Viewport3D';
@@ -208,6 +209,60 @@ const floralTex = (size = 512) =>
       g.fill();
     }
   }, 1.6, 1.6);
+/* Round 6 root cause J — brick as MATERIAL, not print: every brick
+ * gets its own hue from a fired-clay palette plus a value jitter, a
+ * top-light gradient and pits, over LIGHT warm mortar (the first
+ * cut was one flat red over dark red — vector wallpaper). A
+ * dedicated height canvas (mortar near-black/recessed, brick faces
+ * light with per-brick offsets) drives the bump so a grazing light
+ * rakes relief into every joint. The storefront keeps brickTex —
+ * its frames are passed and must not move. */
+function brickWallCanvases(): { map: THREE.CanvasTexture; height: THREE.CanvasTexture } {
+  const W = 1024, H = 512, bh = 64, bw = 128;
+  const mc = document.createElement('canvas');
+  mc.width = W; mc.height = H;
+  const hc = document.createElement('canvas');
+  hc.width = W; hc.height = H;
+  const g = mc.getContext('2d')!;
+  const hg = hc.getContext('2d')!;
+  g.fillStyle = '#B3A08A'; // warm light mortar
+  g.fillRect(0, 0, W, H);
+  hg.fillStyle = '#141414'; // recessed joints
+  hg.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(70,50,35,0.16)';
+  for (let i = 0; i < 1500; i++) g.fillRect(rnd() * W, rnd() * H, 2.4, 1.6);
+  const palette = ['#9A4A30', '#8A3E2A', '#A5573A', '#7E3B28', '#96502F', '#87452E', '#A05238'];
+  for (let y = 0, row = 0; y < H; y += bh, row++) {
+    const off = (row % 2) * (bw / 2);
+    for (let x = -bw; x < W + bw; x += bw) {
+      const bx = x + off;
+      g.fillStyle = palette[Math.floor(rnd() * palette.length)]!;
+      g.fillRect(bx + 4, y + 4, bw - 8, bh - 8);
+      const jitter = (rnd() - 0.5) * 0.24;
+      g.fillStyle = jitter > 0 ? `rgba(255,236,212,${jitter})` : `rgba(24,10,5,${-jitter})`;
+      g.fillRect(bx + 4, y + 4, bw - 8, bh - 8);
+      const grad = g.createLinearGradient(0, y + 4, 0, y + bh - 4);
+      grad.addColorStop(0, 'rgba(255,240,220,0.10)');
+      grad.addColorStop(1, 'rgba(30,10,5,0.14)');
+      g.fillStyle = grad;
+      g.fillRect(bx + 4, y + 4, bw - 8, bh - 8);
+      g.fillStyle = 'rgba(30,12,6,0.20)';
+      for (let k = 0; k < 9; k++) g.fillRect(bx + 5 + rnd() * (bw - 12), y + 5 + rnd() * (bh - 10), 2.6, 1.8);
+      const hv = 160 + Math.floor(rnd() * 75);
+      hg.fillStyle = `rgb(${hv},${hv},${hv})`;
+      hg.fillRect(bx + 4, y + 4, bw - 8, bh - 8);
+    }
+  }
+  const mk = (c: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(11, 8.8);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = 4;
+    return t;
+  };
+  return { map: mk(mc, true), height: mk(hc, false) };
+}
 const printArtTex = (bg: string, shapes: string[], cw = 256, ch = 320) =>
   canvasTex(cw, ch, (g, w, h) => {
     g.fillStyle = bg;
@@ -388,12 +443,275 @@ function plane(
   return m;
 }
 
+/* ---------------- Realism pass (Mario, 2026-12-22 23:55) ----------
+ * "Make the rendering more real life like" — real techniques, spent
+ * on light and materials before props:
+ * - BEVELLED edges: nothing real is razor-sharp; rbox() is box()
+ *   with a small radius so edges catch a highlight line.
+ * - CONTACT SHADOWS: a soft radial AO pool under furniture grounds
+ *   it — PCFSoft sun shadows alone leave big pieces floating.
+ * - MICRO-NOISE: a fine grayscale noise used as a bump map on the
+ *   big lacquered/painted surfaces so no large area is perfectly
+ *   flat CG. (IBL itself lives in Scene3D — RoomEnvironment.) */
+function rbox(
+  parent: THREE.Object3D, w: number, h: number, d: number, r: number, mat: THREE.Material,
+  x = 0, y = 0, z = 0, shadow = true,
+): THREE.Mesh {
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat);
+  m.position.set(x, y, z);
+  if (shadow) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+  }
+  parent.add(m);
+  return m;
+}
+let shadowBlobTex: THREE.CanvasTexture | null = null;
+function contactShadow(
+  parent: THREE.Object3D, w: number, d: number, x: number, z: number, opacity = 0.3, y = 0.006,
+): void {
+  if (!shadowBlobTex) {
+    shadowBlobTex = canvasTex(128, 128, (g) => {
+      const grad = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+      grad.addColorStop(0, 'rgba(0,0,0,0.85)');
+      grad.addColorStop(0.7, 'rgba(0,0,0,0.4)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 128);
+    });
+    shadowBlobTex.colorSpace = THREE.NoColorSpace;
+  }
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d),
+    new THREE.MeshBasicMaterial({ map: shadowBlobTex, transparent: true, opacity, depthWrite: false }),
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, y, z);
+  m.renderOrder = 1;
+  parent.add(m);
+}
+let microNoise: THREE.CanvasTexture | null = null;
+function microNoiseTex(): THREE.CanvasTexture {
+  if (microNoise) return microNoise;
+  microNoise = canvasTex(256, 256, (g, w, h) => {
+    const img = g.createImageData(w, h);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = 118 + Math.floor(rnd() * 26);
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }, 3, 3);
+  microNoise.colorSpace = THREE.NoColorSpace;
+  return microNoise;
+}
+
+/* ---------------- Round 6: foliage geometry + soft pillows --------
+ * Root cause J: flat art was asked to be material. The greenery
+ * wall and the studio plants are now real GEOMETRY — one alpha-cut
+ * leaf blade, bent along its length, instanced hundreds of times
+ * (one draw call per cluster) over the artwork base, so light —
+ * including the sign's own colour — rakes across leaves at
+ * different depths instead of printing on a flat panel. Root cause
+ * K's bedding half: pillows are bulged boxes with a piped seam —
+ * ellipsoids read as stones, boxes as boxes; a face that puffs
+ * between pinched edges reads as a pillow. */
+const leafBladeTex = () =>
+  canvasTex(128, 160, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const grad = g.createLinearGradient(0, h, 0, 0);
+    grad.addColorStop(0, '#2C5A30');
+    grad.addColorStop(0.55, '#3F7D3C');
+    grad.addColorStop(1, '#5DA24C');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.moveTo(w / 2, 2);
+    g.quadraticCurveTo(w * 0.98, h * 0.38, w * 0.72, h * 0.78);
+    g.quadraticCurveTo(w * 0.6, h * 0.97, w / 2, h - 2);
+    g.quadraticCurveTo(w * 0.4, h * 0.97, w * 0.28, h * 0.78);
+    g.quadraticCurveTo(w * 0.02, h * 0.38, w / 2, 2);
+    g.fill();
+    g.strokeStyle = 'rgba(220,245,190,0.5)';
+    g.lineWidth = 2.4;
+    g.beginPath();
+    g.moveTo(w / 2, 6);
+    g.lineTo(w / 2, h - 6);
+    g.stroke();
+    g.lineWidth = 1.2;
+    g.strokeStyle = 'rgba(220,245,190,0.28)';
+    for (let i = 1; i <= 4; i++) {
+      const y = (h / 5) * i;
+      g.beginPath();
+      g.moveTo(w / 2, y);
+      g.lineTo(w / 2 + w * 0.3, y - h * 0.07);
+      g.moveTo(w / 2, y);
+      g.lineTo(w / 2 - w * 0.3, y - h * 0.07);
+      g.stroke();
+    }
+  });
+function leafGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(0.13, 0.19, 1, 3);
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const t = (pos.getY(i) + 0.095) / 0.19; // 0 base → 1 tip
+    pos.setZ(i, Math.sin(t * Math.PI * 0.6) * 0.04);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+/* Instance colours MULTIPLY the blade texture (which already
+ * carries the green gradient), so these are near-white TINTS, not
+ * greens — the first cut multiplied green × green and every leaf
+ * rendered near-black (Round 6 fix round, greenery frame). */
+const LEAF_GREENS = ['#FFFFFF', '#EAF6DA', '#D2ECB4', '#FFF6D2', '#E2F2C6', '#F4FBE2', '#DCEFD0', '#FFF1C4'];
+const _lm = new THREE.Matrix4();
+const _lq = new THREE.Quaternion();
+const _le = new THREE.Euler();
+const _lv = new THREE.Vector3();
+const _ls = new THREE.Vector3();
+function setLeaf(inst: THREE.InstancedMesh, i: number, x: number, y: number, z: number,
+  rx: number, ry: number, rz: number, s: number): void {
+  _le.set(rx, ry, rz);
+  _lq.setFromEuler(_le);
+  _lv.set(x, y, z);
+  _ls.set(s, s, s);
+  _lm.compose(_lv, _lq, _ls);
+  inst.setMatrixAt(i, _lm);
+  inst.setColorAt(i, new THREE.Color(LEAF_GREENS[Math.floor(rnd() * LEAF_GREENS.length)]!));
+}
+function leafInstanced(count: number): THREE.InstancedMesh {
+  const mat = new THREE.MeshStandardMaterial({
+    map: leafBladeTex(), alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.85,
+  });
+  const m = new THREE.InstancedMesh(leafGeometry(), mat, count);
+  m.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  return m;
+}
+/** A foliage cluster: instanced leaves over a dark core sphere —
+ *  the gaps read as shadow depth, never as holes. */
+function foliageBall(parent: THREE.Object3D, cx: number, cy: number, cz: number,
+  r: number, count: number, leafScale = 1): void {
+  /* The core is a SHADOW filler only (0.62r): at 0.84r it WAS the
+   * silhouette — a dark ball wearing a leaf garnish (fix-round
+   * studio frames). The leaves at 0.7–1.08r form the outline now. */
+  ball(parent, r * 0.62, M(0x22331f, { rough: 1 }), cx, cy, cz, 1);
+  const inst = leafInstanced(count);
+  for (let i = 0; i < count; i++) {
+    // random point in a flattened shell volume
+    const th = rnd() * Math.PI * 2, ph = Math.acos(2 * rnd() - 1);
+    const rr = r * (0.7 + rnd() * 0.38);
+    const x = cx + rr * Math.sin(ph) * Math.cos(th);
+    const y = cy + rr * Math.cos(ph) * 0.88;
+    const z = cz + rr * Math.sin(ph) * Math.sin(th);
+    setLeaf(inst, i, x, y, z, (rnd() - 0.5) * 1.6, rnd() * Math.PI * 2, (rnd() - 0.5) * 1.6,
+      leafScale * (0.75 + rnd() * 0.6));
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  parent.add(inst);
+}
+/** A wall of leaves: instanced blades standing proud of the panel
+ *  at varied depths/angles over the foliage artwork base. The
+ *  optional clear rect keeps the sign's own rectangle free of
+ *  blades — real leaf walls are trimmed around the sign, and a
+ *  blade across a letter is a readability defect, not depth
+ *  (Round 6 fix round: leaves occluded "Good Vibes"). Tilts are
+ *  biased toward the room so most blades present a lit face. */
+function foliageWall(parent: THREE.Object3D, w: number, h: number, cy: number,
+  zBase: number, count: number,
+  clear?: { x0: number; x1: number; y0: number; y1: number }): void {
+  const inst = leafInstanced(count);
+  for (let i = 0; i < count; i++) {
+    let x = (rnd() - 0.5) * w;
+    let y = cy + (rnd() - 0.5) * h;
+    if (clear && x > clear.x0 && x < clear.x1 && y > clear.y0 && y < clear.y1) {
+      // nudge to the nearer horizontal edge of the clear zone
+      x = (x - clear.x0 < clear.x1 - x) ? clear.x0 - 0.03 : clear.x1 + 0.03;
+    }
+    const z = zBase + rnd() * 0.24;
+    setLeaf(inst, i, x, y, z, (rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.9, (rnd() - 0.5) * 0.9,
+      0.7 + rnd() * 0.65);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  parent.add(inst);
+}
+
+function pillowGeo(w: number, h: number, d: number): THREE.BufferGeometry {
+  const geo = new THREE.BoxGeometry(w, h, d, 8, 6, 7);
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const nx = (x / w) * 2, ny = (y / h) * 2, nz = (z / d) * 2;
+    const puff = Math.max(0, (1 - nx * nx) * (1 - nz * nz));
+    /* Rounder read (fix-round frames): the first cut's puff was
+     * too shy and the box's end face presented as a flat slab —
+     * a stronger crown (±0.5 h) plus edges that round over in
+     * x/z near the top and bottom faces. */
+    pos.setY(i, y + Math.sign(y) * h * 0.5 * puff);
+    const round = 1 - 0.16 * Math.pow(Math.abs(ny), 3);
+    const pinch = 1 - 0.07 * (1 - Math.abs(ny)) * (1 - nz * nz);
+    pos.setX(i, x * pinch * round);
+    pos.setZ(i, z * round);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+/** A duvet with a billowed top and a softened head edge — a plain
+ *  box under shadowless night light reads as a pink SLAB (fix-round
+ *  bedroom-night frame); the undulation gives the sign's light a
+ *  surface to model. */
+function duvetGeo(w: number, h: number, d: number): THREE.BufferGeometry {
+  const geo = new THREE.BoxGeometry(w, h, d, 6, 2, 10);
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const nx = (x / w) * 2;
+    const nz = (z / d) * 2; // -1 head → +1 foot
+    if (y > 0) {
+      pos.setY(i, y
+        + 0.02 * Math.sin(nx * 2.4 + 1) * Math.cos(nz * 2.0)
+        + 0.013 * Math.sin(nz * 5.0 + nx * 1.5));
+      // the head edge rolls down toward the pillows
+      const head = Math.max(0, (-nz - 0.55) / 0.45);
+      pos.setY(i, pos.getY(i) - head * head * h * 0.5);
+    }
+    // side edges soften down a touch
+    const edge = Math.max(0, (Math.abs(nx) - 0.82) / 0.18);
+    pos.setY(i, pos.getY(i) - edge * edge * h * 0.22);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function pillow(parent: THREE.Object3D, w: number, h: number, d: number,
+  mat: THREE.Material, x: number, y: number, z: number): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(pillowGeo(w, h, d), mat);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.03, 6, 40), mat);
+  seam.rotation.x = Math.PI / 2;
+  seam.scale.set(w * 0.97, d * 0.97, h * 0.55);
+  seam.castShadow = true;
+  g.add(seam);
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+}
+
 /* ---------------- the user's real sign ---------------- */
 
 export interface SignBuild {
   /** Metre-space mount: origin at sign centre-x, sign bottom, back
    *  plane z=0. Position it, then it stands at true scale. */
   mount: THREE.Group;
+  /** The letter group alone (no glow sprite, no lights) — the
+   *  honest bbox for fit-to-sign measurement (Round 6 fix round:
+   *  the mount bbox includes the 1.4× glow sprite and inflated
+   *  every share reading by ~40%). */
+  body: THREE.Object3D;
   wM: number;
   hM: number;
   dM: number;
@@ -448,7 +766,10 @@ function buildSign(): SignBuild | null {
        * still — at trail density the bloom needs a near-black body
        * to read against, or the whole letter fills with light and
        * the "tube" becomes a front-lit face again. */
-      if (p.lightingMode === 'neon') fm.color.multiplyScalar(0.18);
+      if (p.lightingMode === 'neon') {
+        fm.userData.baseColor = fm.color.clone();
+        fm.color.multiplyScalar(0.18);
+      }
       faceMats.push(fm);
       face.position.set(glyph.minX, glyph.minY, 0);
       /* The letters throw a real contact shadow on the wall behind
@@ -473,6 +794,18 @@ function buildSign(): SignBuild | null {
   new THREE.Color(colors.face).getHSL(faceHsl);
   const neonCore = faceHsl.s > 0.45 ? colors.face : '#FF4A2E';
   const neonGlowCol = faceHsl.s > 0.45 ? colors.face : '#FF5A3C';
+  /* Round 6 root cause H: the tube rendered DARKER than its own
+   * halo — a ≤1.0 colour can never outshine the lit wall behind it
+   * after ACES. A real tube is the brightest object in the room
+   * because it IS a light source: the core colour is pushed HDR
+   * (whitened toward the hot centre a real tube shows, then scaled
+   * ×2.3) so it crosses the Present bloom threshold (1.1) and the
+   * bloom — real light behaviour, not a drawn disc — becomes the
+   * halo. The halo POINTS below stay ≤1.0 and faint: a whisper of
+   * local scatter under the bloom, never a shape of their own. */
+  const neonCoreHDR = new THREE.Color(neonCore)
+    .lerp(new THREE.Color(0xffffff), 0.38)
+    .multiplyScalar(3.1);
 
   let neonPoints: THREE.Points | null = null;
   let neonMat: THREE.PointsMaterial | null = null;
@@ -505,16 +838,25 @@ function buildSign(): SignBuild | null {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
       neonMat = new THREE.PointsMaterial({
-        color: new THREE.Color(neonCore),
+        color: neonCoreHDR,
         // PointsMaterial size is a world-unit uniform — it is NOT
         // scaled by the parent group (positions are, via the model
         // matrix). The group is scaled 0.001 into metres, so the
-        // tube width is set in metres here: ~8mm of glowing core.
+        // tube width is set in metres here: ~9mm of glowing core.
         // Round 4: NARROWER and more saturated than the earlier
         // 11mm pale-salmon core — a tube is a thin bright line on a
         // dark body; a wide pale band fills the stroke and reads as
         // a front-lit face. Neighbours 1–3mm apart still merge.
-        size: 0.008,
+        // Round 6: the colour is HDR now (see neonCoreHDR) — the
+        // brightness comes from the value, not the width.
+        // Fix round, second pass: 9 → 10.5 mm and the core ×2.3 →
+        // ×2.8 — at tablet resolution the bloom dilutes over more
+        // pixels and the sampled tube peak fell to 149 (phone:
+        // 217); a slightly wider, hotter core holds the peak at
+        // every stage size without changing the tube's character.
+        // Third pass: ×3.1 / 11.5 mm — the tablet peak recovered
+        // to 207.8 but the core-vs-halo margin missed by 1.1.
+        size: 0.0115,
         sizeAttenuation: true,
         map: dotTexture(),
         transparent: true,
@@ -564,7 +906,11 @@ function buildSign(): SignBuild | null {
     p.lightingMode === 'halo' ? '#FFC53D' : p.lightingMode === 'neon' ? neonGlowCol : plan.faceColor;
   const sprite = glowSprite(glowColor);
   const halo = p.lightingMode === 'halo';
-  sprite.scale.set(wM * (halo ? 1.8 : 1.65), Math.max(hM * 2.7, 0.45), 1);
+  /* Round 6: the sprite shrinks and fades — with real bloom in the
+   * Present pipeline it is only a soft local tint behind the
+   * letters now, never the glow itself (a 1.65×/0.46 sprite WAS
+   * the visible "pink moon" disc behind the bedroom sign). */
+  sprite.scale.set(wM * (halo ? 1.55 : 1.4), Math.max(hM * 2.2, 0.4), 1);
   sprite.position.set(0, hM / 2, halo ? -0.1 : -dM * 0.4);
   mount.add(sprite);
   const lightBase = 2.4 * Math.min(3, Math.max(0.6, wM));
@@ -576,6 +922,29 @@ function buildSign(): SignBuild | null {
   );
   light.position.set(0, hM / 2, halo ? -0.42 : dM + 1.2);
   mount.add(light);
+  /* FRONT-LIT signs get a SPOT, not the point light: a real
+   * front-lit sign is lit by a tight fixture aimed at the
+   * letters. The point light sat 1.2 m out and lit the letters
+   * and the wall ring almost equally (studio-evening surround
+   * measured 202 vs 195 — no separation). The spot's cone is
+   * fitted to the sign (+25%), so the ring outside the letters
+   * gets no direct light from it and the letters win. */
+  const frontSpot = p.lightingMode === 'front'
+    ? new THREE.SpotLight(
+        new THREE.Color(glowColor),
+        0,
+        Math.max(7, wM * 4),
+        Math.atan((Math.max(wM, hM) / 2 * 1.25) / (dM + 1.2)),
+        0.6,
+        1.6,
+      )
+    : null;
+  if (frontSpot) {
+    frontSpot.position.set(0, hM / 2, dM + 1.2);
+    frontSpot.target.position.set(0, hM / 2, 0);
+    mount.add(frontSpot);
+    mount.add(frontSpot.target);
+  }
 
   /* Wave 10 — the colour wash (BENCHMARK T4, the references' whole
    * point): a wide soft spot in the sign's REAL colour, aimed back
@@ -584,27 +953,38 @@ function buildSign(): SignBuild | null {
    * and spills onto whatever stands under the sign — bedding,
    * counter, floor. This is what makes a pink name sign turn a
    * bedroom pink. Gated by the same halo discipline as the sprite:
-   * ZERO in day states — a lit sign at noon is a physics error. */
+   * ZERO in day states — a lit sign at noon is a physics error.
+   *
+   * Round 6 redesign (root cause H): the first cut's cone (0.62 rad
+   * from 1.15 m out) painted a POOL the size of the sign — a disc
+   * with a visible edge, the "pink moon" behind the bedroom sign
+   * and the amber blob in the living room. Light has no edge: the
+   * spot stands 2.1 m out so its pool is several times wider than
+   * any frame and only its soft centre gradient is ever visible.
+   * Realism pass (2026-12-22 23:55): the cone narrows 1.05 → 0.62
+   * rad and decay rises 1.5 → 1.8 — the 1.05 cone lit the whole
+   * wall so evenly that the halo ring and the wall beside it
+   * measured the same luminance (bedroom-night: 149 vs 148.6);
+   * real wash FADES with distance from the tube. The pool edge
+   * stays metres outside every frame — gradient, never a disc. */
   const wash = new THREE.SpotLight(
     new THREE.Color(glowColor),
     0,
-    Math.max(9, wM * 5),
+    Math.max(10, wM * 6),
     0.62,
     1,
-    1.7,
+    1.8,
   );
-  wash.position.set(0, hM / 2, dM + 1.15);
+  wash.position.set(0, hM / 2, dM + 2.1);
   wash.target.position.set(0, hM / 2 - 0.1, -1.4);
   mount.add(wash);
   mount.add(wash.target);
-  /* Strength discipline (first Wave 10 frames): the wash must
-   * POOL around the sign — a 30× first cut flooded whole walls
-   * (the brick wall went solid orange, the living room's night
-   * went beige). Narrow cone + fast decay + single-digit base:
-   * neon and halo signs spill the most (that IS their look), a
-   * front-lit sign only breathes on the wall. */
+  /* Strength discipline: neon and halo signs spill the most (that
+   * IS their look); a front-lit sign only breathes on the wall —
+   * at 2.0 its wash is a tint you feel, not a blob you can point
+   * at (Round 6, living-night-grade). */
   const washBase =
-    (p.lightingMode === 'neon' || p.lightingMode === 'halo' ? 9 : 3.5) *
+    (p.lightingMode === 'neon' || p.lightingMode === 'halo' ? 6 : 0.8) *
     Math.min(2.0, Math.max(0.6, wM));
 
   const lit = p.lightingMode !== 'none';
@@ -614,8 +994,16 @@ function buildSign(): SignBuild | null {
     // Faces read as coloured plastic in day (~10% emissive), light
     // sources only as k → 1.
     const emissiveCurve = 0.05 + 0.95 * k1 * k1;
+    /* Front-lit letters ARE light sources (LEDs behind the face):
+     * at night their faces must out-emit the wall they light, or
+     * the surround measures as bright as the sign (studio-evening
+     * measured 199.5 vs 195.6 with the generic 1.05 cap). Front
+     * mode gets a hotter cap + boost; neon faces are dimmed below
+     * regardless, halo is unchanged. */
+    const faceCap = p.lightingMode === 'front' ? 1.6 : 1.05;
+    const faceBoost = p.lightingMode === 'front' ? 1.45 : 1;
     for (const m of faceMats) {
-      m.emissiveIntensity = Math.min(1.05, plan.faceEmissive * emissiveCurve);
+      m.emissiveIntensity = Math.min(faceCap, plan.faceEmissive * emissiveCurve * faceBoost);
       /* Neon: the TUBE is the light, not the letter body — dim the
        * faces right down so the point trail reads against them
        * (design review Round 3 gate: the trail must be SEEN). */
@@ -623,6 +1011,19 @@ function buildSign(): SignBuild | null {
     }
     for (const m of shellMats) {
       m.emissiveIntensity = Math.min(0.85, plan.shellEmissive * emissiveCurve);
+    }
+    /* Neon letter bodies in DAYLIGHT are coloured plastic, not
+     * near-black glass: the 0.18 night factor (tube contrast)
+     * lightens toward 0.6 as k → 0 so an unlit script on a bright
+     * wall reads as a pink tube sign, not a dark decal (Round 6
+     * fix round, bedroom-day). Floored at 0.18 so the passed
+     * night states (k ≥ 1) are bit-identical. */
+    if (p.lightingMode === 'neon') {
+      const f = Math.max(0.18, 0.6 - 0.42 * k1);
+      for (const m of faceMats) {
+        const base = m.userData.baseColor as THREE.Color | undefined;
+        if (base) m.color.copy(base).multiplyScalar(f);
+      }
     }
     if (neonMat) {
       neonMat.opacity = lit ? 0.25 + 0.75 * k1 : 0;
@@ -632,29 +1033,35 @@ function buildSign(): SignBuild | null {
        * sprites overlap each stretch of path, so the per-point
        * alpha must be small or the accumulation blows the stroke
        * interior to white and the tube reads as a filled face
-       * (Round 4 neon fix). 0.10 per point ≈ a soft even bloom at
-       * real path density. */
-      neonHaloMat.opacity = lit ? 0.06 * k1 : 0;
+       * (Round 4 neon fix). Round 6: the composer's real bloom
+       * carries the halo now, so the points drop to a whisper
+       * (0.04) — local scatter only, never a shape. */
+      neonHaloMat.opacity = lit ? 0.04 * k1 : 0;
     }
     if (neonPoints) neonPoints.visible = lit;
     sprite.visible = lit;
     // Halo fades IN only past k=0.25: day states get none at all.
     const haloT = Math.min(1, Math.max(0, (kk - 0.25) / 0.75));
     (sprite.material as THREE.SpriteMaterial).opacity = lit
-      ? Math.min(0.62, 0.46 * haloT * (halo ? 1.3 : 1))
+      ? Math.min(0.4, 0.3 * haloT * (halo ? 1.3 : 1))
       : 0;
     /* Neon: the sign's own front light is a room wash, not a
      * face light — at full strength it front-lights the letter
-     * bodies and the tube disappears into them (Round 4). */
-    light.intensity = lit
-      ? lightBase * Math.min(1, Math.max(0, (kk - 0.2) / 0.8)) * 0.95 * (neonPoints ? 0.3 : 1)
+     * bodies and the tube disappears into them (Round 4). Round 6:
+     * with the tube HDR-bright the wash can come back up (0.3 →
+     * 0.55) — the spill onto bedding/floor is the references'
+     * whole point, and the tube now outshines it by construction. */
+    const lightCurve = Math.min(1, Math.max(0, (kk - 0.2) / 0.8)) * 0.95;
+    light.intensity = lit && !frontSpot
+      ? lightBase * lightCurve * (neonPoints ? 0.55 : 1)
       : 0;
+    if (frontSpot) frontSpot.intensity = lit ? lightBase * lightCurve * 1.15 : 0;
     /* The wall wash follows the halo gate exactly (haloT is 0
      * until k passes 0.25): nothing in day, full pool at night. */
     wash.intensity = lit ? washBase * haloT : 0;
   };
   applyGlow(0.2);
-  return { mount, wM, hM, dM, applyGlow, glowColor };
+  return { mount, body: scaled, wM, hM, dM, applyGlow, glowColor };
 }
 
 /* ---------------- scene scaffolding ---------------- */
@@ -794,6 +1201,7 @@ function finishRoot(
     bg: parts.bg,
     fitsRoom: parts.fits,
     signSizeM: { w: parts.sign.wM, h: parts.sign.hM },
+    signBody: parts.sign.body,
   };
 }
 
@@ -1604,7 +2012,19 @@ function buildPlayroom(sign: SignBuild, variant: 'playroom' | 'office'): Present
   });
 }
 
-/* ---------------- Wave 10: bedroom (the Sophia composition) -------- */
+/* ---------------- Wave 10: bedroom (the Sophia composition) --------
+ * Round 6 restage (root causes G + K): the first cut built a double
+ * bed in a wide room and framed the SET — a 0.79 m name sign sat at
+ * 18% of frame width over a 1.8 m bed, its promised shelf amputated
+ * at the edge. The reference room (ref-03) is a KID'S TWIN room: a
+ * single bed the sign can dominate, nightstands hugging it, prints
+ * and a shelf within the fit-to-sign window. The set is rebuilt at
+ * that scale and the cameras are fit-derived (presetsFor spans with
+ * a composition centre dropped toward the bed), so the sign holds
+ * ~50% of the frame with the whole dressed bed under it. Night is
+ * PINK FROM THE SIGN (root cause H): lamps demoted to warm edge
+ * accents, the fill and hemisphere tinted by the sign's own colour,
+ * and the HDR tube + bloom + spill do the lighting. */
 
 function buildBedroom(sign: SignBuild): PresentBuildResult {
   const meta = presentSceneMeta('bedroom');
@@ -1621,126 +2041,180 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
   floor.rotation.x = -Math.PI / 2;
   const backWall = box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex('#F2E3DA') }), 0, 2.2, -0.12, false);
   backWall.receiveShadow = true;
+  /* Realism: micro-noise bump so the big plaster field is never
+   * perfectly flat CG (Mario, 2026-12-22 23:55). */
+  (backWall.material as THREE.MeshStandardMaterial).bumpMap = microNoiseTex();
+  (backWall.material as THREE.MeshStandardMaterial).bumpScale = 0.25;
 
-  /* The bed — the references' centre of gravity. Volume comes from
-   * layers: frame, mattress, a duvet with a fold ridge and a throw,
-   * and three plump pillows (flattened ellipsoids read as pillows;
-   * boxes read as boxes). */
-  const bedWhite = M(0xf7f3ec, { rough: 0.8 });
-  box(room, 1.8, 1.15, 0.09, bedWhite, 0, 0.98, 0.1); // headboard
-  box(room, 1.66, 0.3, 2.2, bedWhite, 0, 0.3, 1.3); // frame
+  /* The twin bed, rebuilt from the REAL place (docs/REAL-PLACES.md
+   * §8 — the primary Etsy "Sophia" composition, which is also
+   * ref-03): a true twin ~1.0 m wide, a SLATTED WOOD headboard
+   * ~1.0 m high, layered bedding with two pillow sizes. The first
+   * restage's bed was a small double (1.21 m) with a white panel
+   * headboard — a different, wider room than the reference's. */
+  const slatWood = M(0xffffff, { map: woodTex('#B98D5F', '#8F6A42'), rough: 0.7 });
+  box(room, 1.06, 1.0, 0.04, M(0xa87f52, { rough: 0.75 }), 0, 0.55, 0.08); // headboard back board
+  for (let i = 0; i < 7; i++) {
+    box(room, 0.095, 1.0, 0.03, slatWood, -0.45 + i * 0.15, 0.55, 0.115, false); // slats
+  }
+  box(room, 1.06, 0.3, 2.05, M(0xd9c3a3, { rough: 0.7 }), 0, 0.3, 1.22); // frame
   const mattressMat = M(0xffffff, { map: fabricTex('#FBF7F2', '#E7DFD4'), rough: 0.95 });
-  box(room, 1.6, 0.24, 2.08, mattressMat, 0, 0.57, 1.3);
-  const duvetMat = M(0xffffff, { map: fabricTex('#F9E3E6', '#EFD0D8'), rough: 1 });
+  box(room, 1.0, 0.24, 2.0, mattressMat, 0, 0.57, 1.2);
+  const duvetMat = M(0xffffff, { map: fabricTex('#EDB7C8', '#D89CAF'), rough: 1 });
   duvetMat.bumpMap = duvetMat.map as THREE.Texture;
   duvetMat.bumpScale = 0.3;
-  box(room, 1.64, 0.17, 1.5, duvetMat, 0, 0.72, 1.68);
-  const fold = cyl(room, 0.085, 0.085, 1.64, duvetMat, 0, 0.76, 0.98, 14);
+  const duvet = new THREE.Mesh(duvetGeo(1.04, 0.17, 1.3), duvetMat);
+  duvet.position.set(0, 0.72, 1.65);
+  duvet.castShadow = true;
+  duvet.receiveShadow = true;
+  room.add(duvet);
+  const fold = cyl(room, 0.085, 0.085, 1.04, duvetMat, 0, 0.76, 1.02, 14);
   fold.rotation.z = Math.PI / 2;
-  box(room, 1.64, 0.05, 0.42, M(0xffffff, { map: fabricTex('#FBF3E4', '#EBDCC2'), rough: 1 }), 0, 0.79, 2.28); // throw
-  const pillowMat = M(0xffffff, { map: fabricTex('#FCFAF6', '#E9E2D8'), rough: 1 });
-  for (const [px, rot] of [[-0.52, 0.1], [0.02, -0.05], [0.55, 0.14]] as const) {
-    const p = ball(room, 0.36, pillowMat, px, 0.88, 0.52);
-    p.scale.set(1.15, 0.42, 0.66);
-    p.rotation.y = rot;
-    p.rotation.x = -0.35;
+  for (const rz of [1.32, 1.64, 1.96]) {
+    const ridge = cyl(room, 0.05, 0.05, 1.04, duvetMat, 0, 0.79, rz, 12);
+    ridge.rotation.z = Math.PI / 2;
+    ridge.scale.x = 0.5; // squashed in world Y — a fold, not a pipe
   }
+  /* The turned-down top sheet: a cream band across the duvet's
+   * head third — the made-bed read that separates duvet from
+   * pillows when the light is flat (fix-round bedroom frames). */
+  box(room, 1.04, 0.025, 0.36, M(0xffffff, { map: fabricTex('#FBF3E4', '#EBDCC2'), rough: 1 }), 0, 0.815, 1.3, false);
+  /* The throw is a folded blanket, not a slab: the puffed pillow
+   * geometry at blanket proportions (a hard-edged box read as a
+   * second mattress in both fix-round frames). */
+  const throwMesh = new THREE.Mesh(pillowGeo(1.04, 0.055, 0.4), M(0xffffff, { map: fabricTex('#FBF3E4', '#EBDCC2'), rough: 1 }));
+  throwMesh.position.set(0, 0.845, 2.08);
+  throwMesh.castShadow = true;
+  throwMesh.receiveShadow = true;
+  room.add(throwMesh);
+  /* Two pillow SIZES (real-places checklist): a big propped one
+   * against the slats, a smaller flat one in front of it. */
+  const pillowMat = M(0xffffff, { map: fabricTex('#FCFAF6', '#E9E2D8'), rough: 1 });
+  const propped = pillow(room, 0.58, 0.13, 0.4, pillowMat, -0.02, 0.93, 0.48);
+  propped.rotation.x = -0.35;
+  propped.rotation.y = 0.05;
+  const flat = pillow(room, 0.52, 0.13, 0.38, pillowMat, -0.02, 0.86, 1.08);
+  flat.rotation.x = 0.05;
+  flat.rotation.y = -0.12;
 
-  /* Nightstands + warm lamps, both sides — the lamps balance the
-   * sign's glow at the frame edges in the reference frames. */
-  const shadeMat = M(0xffe3b3, { emissive: 0xffc978, ei: 0.25, rough: 0.9 });
+  /* ONE nightstand with a pleated-shade lamp (real-places §8:
+   * the reference room has exactly one — the first restage's
+   * symmetric pair was invented-room dressing, and its near lamp
+   * fell out of the hero frame anyway). The stand sits on the
+   * FAR side (+x); the three-quarter camera now comes from −x,
+   * so the stand and lamp read whole across the bed. At night
+   * the lamp is demoted to an accent (root cause H): the sign
+   * owns the room's light. */
+  const shadeMat = M(0xffffff, {
+    map: stripesTex('#FFE9C0', '#F3CD8B'),
+    emissive: 0xffc978, ei: 0.25, rough: 0.9,
+  });
   const lampLights: THREE.PointLight[] = [];
-  for (const nx of [-1.45, 1.45]) {
-    box(room, 0.58, 0.52, 0.42, M(0xd9c3a3, { rough: 0.7 }), nx, 0.26, 0.5);
-    box(room, 0.5, 0.02, 0.36, M(0xb99b72, { rough: 0.7 }), nx, 0.4, 0.52, false); // drawer line
+  for (const nx of [0.68]) {
+    rbox(room, 0.46, 0.52, 0.42, 0.015, M(0xd9c3a3, { rough: 0.7 }), nx, 0.26, 0.5);
+    box(room, 0.38, 0.02, 0.36, M(0xb99b72, { rough: 0.7 }), nx, 0.4, 0.52, false); // drawer line
     cyl(room, 0.09, 0.12, 0.04, M(0xefe6da, { rough: 0.5 }), nx, 0.55, 0.5);
     cyl(room, 0.02, 0.02, 0.24, M(0xefe6da, { rough: 0.5 }), nx, 0.68, 0.5, 8);
-    const sh = cyl(room, 0.13, 0.17, 0.2, shadeMat, nx, 0.86, 0.5);
+    const sh = cyl(room, 0.13, 0.17, 0.2, shadeMat, nx, 0.88, 0.5, 18);
     sh.castShadow = false;
     const ll = new THREE.PointLight(0xffc978, 2, 4 * s, 1.8);
-    ll.position.set(nx * s, 0.9 * s, 0.75 * s);
+    ll.position.set(nx * s, 0.92 * s, 0.75 * s);
     root.add(ll);
     lampLights.push(ll);
   }
-  /* A whisper of bounce from the camera side at night, so the
-   * bed reads as bedding and not a dark slab (the lamps rake from
-   * behind the headboard; without a fill the foot of the bed goes
-   * muddy under the warm light). Day: off, the sun does it. */
-  const fill = new THREE.PointLight(0xffe8d0, 0, 10 * s, 1.9);
-  fill.position.set(0, 2.3 * s, 4.6 * s);
+  /* Night fill from the camera side, tinted by the SIGN's colour —
+   * this is what lands the pink on the bedding (ref-03's bedding
+   * is pink because the sign lights it, not because the fabric
+   * is). Day: off, the sun does it. */
+  const fillCol = new THREE.Color(sign.glowColor).lerp(new THREE.Color(0xfff2e2), 0.3);
+  const fill = new THREE.PointLight(fillCol, 0, 11 * s, 2.1);
+  fill.position.set(0, 2.4 * s, 4.4 * s);
   root.add(fill);
 
-  /* Floating shelves with a plush and books (the references' right
-   * wall) — a plush is a body, a head and two ears; at presentation
-   * distance that is exactly what a plush reads as. */
-  for (const sy of [1.62, 2.14]) {
-    box(room, 1.15, 0.05, 0.26, bedWhite, 2.5, sy, 0.16);
-  }
-  const plushMat = M(0xe8b7c2, { rough: 1 });
-  ball(room, 0.105, plushMat, 2.28, 1.76, 0.16);
-  ball(room, 0.08, plushMat, 2.28, 1.9, 0.16);
-  ball(room, 0.032, plushMat, 2.22, 1.99, 0.16);
-  ball(room, 0.032, plushMat, 2.34, 1.99, 0.16);
-  const bookCols = [0xc96f4a, 0x7a9b76, 0xe8b04b, 0x9b5de5, 0x577590];
-  for (let i = 0; i < 5; i++) {
-    box(room, 0.11, 0.24 + (i % 2) * 0.05, 0.17, M(bookCols[i]!, { rough: 0.85 }), 2.32 + i * 0.15, 2.29, 0.16, false);
-  }
-  ball(room, 0.09, M(0xf2e3da, { rough: 1 }), 2.78, 2.26, 0.16); // second plush, plain round (a cushion ball)
-
-  /* Framed pictures left of the sign — the fern and citrus
-   * plates from the Code2Image print set (portrait 3:4). */
-  for (const [fx, fw, key, fb] of [
-    [-2.62, 0.62, 'print-fern', printArtTex('#EDF0E2', ['#4A6B45', '#7A9B76', '#2E4A2C'], 768, 1024)],
-    [-1.82, 0.5, 'print-citrus', printArtTex('#FBF3DF', ['#E8B04B', '#C96F4A', '#7A9B76'], 768, 1024)],
-  ] as const) {
-    box(room, fw + 0.07, fw * (4 / 3) + 0.07, 0.05, M(0xe9e2d8), fx, 2.42, 0.03);
-    box(room, fw, fw * (4 / 3), 0.03, M(0xffffff, {
-      map: artTex(key, fb, { clamp: true, repeat: [1, 1] }),
-      rough: 0.9,
-    }), fx, 2.42, 0.05, false);
-  }
+  /* The wall stays BARE apart from the sign (real-places §8: the
+   * reference room's minimal set is bed + one stand + lamp; the
+   * print/shelf/plush dressing from the first restages was
+   * invented-room clutter competing with the sign — removed). */
 
   const rug = plane(room, 3.4, 2.4, M(0xffffff, {
     map: artTex('rug-tile', rugTex(1024, 1024), { repeat: [2, 1.4] }),
     rough: 1,
   }), 0, 0.012, 2.9);
   rug.rotation.x = -Math.PI / 2;
+  /* Contact shadows ground the furniture (realism pass): the bed
+   * pools its AO onto the rug, the nightstand onto the floor. */
+  contactShadow(room, 1.7, 2.7, 0, 1.3, 0.32, 0.02);
+  contactShadow(room, 0.75, 0.7, 0.68, 0.5, 0.3);
 
-  /* Over the bed, over the headboard — the Sophia composition. */
-  const signBottom = Math.max(1.92 * s, 2.35 * s - sign.hM / 2);
+  /* Over the bed, over the headboard — the Sophia composition.
+   * Real-places §8: the sign's baseline sits ~0.5 m above the
+   * headboard top (1.05 m) → sign bottom ≈ 1.55 m, centre ≈ 1.75
+   * for the 0.4 m Sophia. (The checklist's "sign = 115–125% of
+   * headboard width" governs which sign a buyer picks for a bed;
+   * the app never rescales the user's real sign — at true twin
+   * scale the 0.79 m Sophia is ~75% of the 1.06 m headboard.) */
+  const signBottom = 1.55 * s;
   sign.mount.position.set(0, signBottom, 0.05 * s);
   root.add(sign.mount);
   const signCy = signBottom + sign.hM / 2;
 
+  /* The sun's shadow camera tightens to the set (±3.4 m, 2048):
+   * at the shared ±9 m / 1024 the letters' contact shadow smeared
+   * into a grey ghost of the word on the wall (fix-round frame). */
+  sun.shadow.camera.left = -3.4 * s;
+  sun.shadow.camera.right = 3.4 * s;
+  sun.shadow.camera.top = 3.4 * s;
+  sun.shadow.camera.bottom = -3.4 * s;
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.mapSize.set(2048, 2048);
+
   const applyMode = (dark: boolean) => {
-    hemi.intensity = dark ? 0.08 : 0.9;
-    sun.intensity = dark ? 0.05 : 2.2;
-    shadeMat.emissiveIntensity = dark ? 1.15 : 0.25;
-    for (const ll of lampLights) ll.intensity = dark ? 3.2 : 2;
-    fill.intensity = dark ? 1.9 : 0;
+    /* Night discipline (fix-round frame, second pass): the first
+     * pass's lamp + fill FLOODED the room — wall mean luminance
+     * 141, the lamp a blown white blob outshining the sign (root
+     * cause H, again). The lamp is an accent (0.5, shade 0.42),
+     * the sign-tinted fill drops to 0.65 with a faster falloff,
+     * and the hemi lifts a touch so pillow shadow-sides go plum,
+     * not black. */
+    hemi.intensity = dark ? 0.15 : 0.72;
+    hemi.color.set(dark ? 0xa87e8c : 0xffffff);
+    hemi.groundColor.set(dark ? 0x4a3438 : 0x8a7a68);
+    sun.intensity = dark ? 0.05 : 1.75;
+    shadeMat.emissiveIntensity = dark ? 0.42 : 0.25;
+    for (const ll of lampLights) ll.intensity = dark ? 0.5 : 0.25;
+    fill.intensity = dark ? 0.45 : 0;
     sign.applyGlow(dark ? 1.05 : 0.2);
   };
   applyMode(false);
-  /* Composition camera (first Wave 10 frames): fit-to-sign parks
-   * the camera INSIDE the bed — at a name sign's ~2 m fit distance
-   * the whole point of the scene (the bed) is behind the lens. The
-   * bedroom's subject is the composition the references sell: sign
-   * over a made bed. So the wide presets stand at the foot of the
-   * bed with the target dropped to mid-bed; only Close-up keeps
-   * the fit-to-sign framing. */
-  const D = Math.max(4.4 * s, sign.wM * 2.4);
+  /* Composition cameras, hand-authored from the sign's real size
+   * (Round 6, root cause G — second pass). The geometry that rules
+   * this room: sign centre ~1.75 m, duvet top ~0.8 m — a vertical
+   * span that must share a 68° portrait frame with the sign at
+   * ~50% width. A LEVEL camera at fit distance puts the whole bed
+   * below the frame's bottom ray, so the hero cameras PITCH DOWN
+   * from just above sign height: the sign holds the top of the
+   * frame whole, the pillows and duvet spread below it, and the
+   * bed is cropped by the frame's bottom edge — the decisive crop
+   * ref-03 itself uses. The three-quarter now comes from −x
+   * (real-places rebuild): the room's one nightstand stands at
+   * +0.68, far side, and reads whole across the bed. D is
+   * fit-derived (w × 2.05 ≈ 50% share at phone aspect). */
+  const D = Math.max(1.5 * s, sign.wM * 2.05);
   const cu = presetsFor({ cx: 0, cy: signCy, w: sign.wM, h: sign.hM }).closeup;
   return finishRoot(root, {
     applyMode,
     presets: {
-      front: { target: [0, signCy - 0.62 * s, 0.2], pos: [0, signCy - 0.3 * s, D] },
-      'three-quarter': {
-        target: [0, signCy - 0.68 * s, 0.25],
-        pos: [D * 0.34, signCy - 0.1 * s, D * 0.9],
+      front: {
+        pos: [0, signCy - 0.02 * s, D],
+        target: [0, signCy - 0.4 * s, 0.3],
       },
-      street: { // "From the door"
-        target: [0, signCy - 0.7 * s, 0.3],
-        pos: [D * 0.42, signCy - 0.5 * s, D * 0.95],
+      'three-quarter': {
+        pos: [-D * 0.3, signCy + 0.02 * s, D * 0.92],
+        target: [0, signCy - 0.4 * s, 0.3],
+      },
+      street: {
+        pos: [D * 0.45, signCy - 0.25 * s, D * 1.5],
+        target: [0, signCy - 0.5 * s, 0.35],
       },
       closeup: cu,
     },
@@ -1750,7 +2224,17 @@ function buildBedroom(sign: SignBuild): PresentBuildResult {
   });
 }
 
-/* ---------------- Wave 10: beauty studio (MATISEN / LUMI) ----------- */
+/* ---------------- Wave 10: beauty studio (LUMI) -------------------
+ * Rebuilt from a REAL place (docs/REAL-PLACES.md §2): the Munich
+ * Kosmetikstudio reception — curved desk, bottle-shelf column,
+ * gold pendants, pampas, pedestal vitrine, sign centred behind
+ * the desk at desk width. Earlier cuts failed three ways (Round
+ * 6, root causes G/H/K): a wide empty wall with the sign at 28%,
+ * spotlight pools blowing out into white scallops that drowned
+ * the gold, and a promised chair outside every camera. The set
+ * now dresses only what the fit-to-sign frame holds, the ceiling
+ * spots are gone entirely, and the copy promises exactly this
+ * set (see present-suggest.ts). */
 
 function buildStudio(sign: SignBuild): PresentBuildResult {
   const meta = presentSceneMeta('studio');
@@ -1768,95 +2252,168 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
   const backWall = box(room, 11, 4.4, 0.25, M(0xffffff, { map: plasterTex('#EFE6D8') }), 0, 2.2, -0.12, false);
   backWall.receiveShadow = true;
 
-  /* Ceiling spots washing the wall — the beauty references are lit
-   * by warm downlights grazing the sign wall. */
-  const spotLights: THREE.SpotLight[] = [];
-  for (const sx of [-1.5, 0, 1.5]) {
-    const fix = cyl(room, 0.05, 0.07, 0.16, M(0x2b2b2e, { metal: 0.4, rough: 0.4 }), sx, 3.62, 0.85, 12);
-    fix.rotation.x = 0.5;
-    const sp = new THREE.SpotLight(0xffd9a8, 30, 12, 0.62, 1, 1.2);
-    sp.position.set(sx, 3.6, 0.85);
-    sp.target.position.set(sx * 0.7, 1.35, 0);
-    room.add(sp);
-    room.add(sp.target);
-    spotLights.push(sp);
+  /* REAL PLACE (docs/REAL-PLACES.md §2): the Munich
+   * Kosmetikstudio reception — ONE type, not blended with the
+   * Drybar bar layout: a curved ~1.7 m desk ~1.1 m high, the
+   * sign centred behind it at desk width, a white bottle-shelf
+   * column, gold teardrop pendants, pampas in a tall vase. The
+   * ceiling spots are GONE (two rounds of wall scallops, root
+   * cause H) and so is the lounge chair (the Munich reception
+   * has none in frame — the chair was Drybar thinking). */
+
+  /* Two gold teardrop pendants (Ø ≈ 0.23 m) hanging at the
+   * desk's back corners, flanking the sign. Placement went wrong
+   * TWICE (fix-round frames): at z 0.95 they occluded the letters;
+   * at z 1.3 / ±0.58 the three-quarter camera (fit-to-sign puts it
+   * ~1.6 m out at 68°) sat centimetres from the left shade, which
+   * filled the frame's corner. At this camera distance ANYTHING
+   * over the desk's front looms — so the pendants go high, small
+   * and wide: bottoms ≈ 2.17 m at ±0.72, beside the sign's band,
+   * reading as the flanking fixtures the Munich photos show.
+   * Warm practicals at evening, off in the day. */
+  const pendantLights: THREE.PointLight[] = [];
+  const bulbMat = M(0xffd9a8, { emissive: 0xffc978, ei: 0.4, rough: 0.6 });
+  for (const px of [-0.68, 0.68]) {
+    cyl(room, 0.006, 0.006, 1.1, M(0x2b2b2e, { rough: 0.5 }), px, 2.86, 0.95, 6).castShadow = false;
+    const shade = ball(room, 0.115, M(0xc9a227, { metal: 0.85, rough: 0.3 }), px, 2.28, 0.95);
+    shade.scale.y = 1.3;
+    shade.castShadow = false;
+    const bulb = ball(room, 0.035, bulbMat, px, 2.16, 0.95);
+    bulb.castShadow = false;
+    const pl = new THREE.PointLight(0xffd9a8, 0, 3.5 * s, 1.8);
+    pl.position.set(px * s, 2.08 * s, 1.15 * s);
+    root.add(pl);
+    pendantLights.push(pl);
   }
 
-  /* Reception desk under the sign. */
-  const deskWood = M(0xffffff, { map: woodTex('#C8A075', '#A67C52'), rough: 0.55 });
-  box(room, 2.5, 0.09, 0.75, deskWood, 0, 0.98, 0.95);
-  box(room, 2.5, 0.92, 0.07, M(0xf5efe4, { rough: 0.6 }), 0, 0.49, 1.28);
-  box(room, 0.07, 0.92, 0.6, M(0xe9e0cf, { rough: 0.6 }), -1.18, 0.49, 0.95);
-  box(room, 0.07, 0.92, 0.6, M(0xe9e0cf, { rough: 0.6 }), 1.18, 0.49, 0.95);
-  cyl(room, 0.05, 0.07, 0.16, M(0x7a9b76, { rough: 0.8 }), -0.72, 1.1, 0.9); // desk vase
-  ball(room, 0.09, M(0x5c7a45, { rough: 1 }), -0.72, 1.24, 0.9, 1.2);
-  box(room, 0.3, 0.04, 0.22, M(0x9b2226, { rough: 0.8 }), 0.68, 1.05, 0.95, false); // desk book
-  box(room, 0.26, 0.035, 0.19, M(0x33475b, { rough: 0.8 }), 0.68, 1.09, 0.95, false);
-
-  /* Two woven lounge chairs flanking the desk's front corners +
-   * a round side table (the MATISEN waiting corner). Two earlier
-   * placements (against the wall, then in the foreground corners)
-   * both landed outside the three-quarter frame — at this stage's
-   * field of view only mid-room positions at the frame edges
-   * actually read. */
-  const chairMat = M(0xd9c6a5, { rough: 1, map: fabricTex('#F4EDE0', '#DCCDB4') });
+  /* The curved desk as a 3-panel faceted arc (centre + two wings
+   * angled back ~18°): 1.74 m across, 1.06 m high, warm white
+   * with a gold trim line under the top. */
+  const deskMat = M(0xf5efe4, { rough: 0.55 });
+  /* Realism: micro-noise bump on the lacquer — a 2 m desk front in
+   * perfectly flat CG white is what the eye rejects first. */
+  deskMat.bumpMap = microNoiseTex();
+  deskMat.bumpScale = 0.2;
+  const goldTrim = M(0xc9a227, { metal: 0.85, rough: 0.35 });
+  box(room, 0.92, 1.0, 0.07, deskMat, 0, 0.53, 1.3);
+  rbox(room, 0.98, 0.08, 0.78, 0.012, deskMat, 0, 1.05, 0.98);
+  box(room, 0.94, 0.03, 0.05, goldTrim, 0, 0.99, 1.345, false);
   for (const side of [-1, 1]) {
-    const chair = new THREE.Group();
-    box(chair, 0.64, 0.15, 0.58, chairMat, 0, 0.46, 0);
-    box(chair, 0.64, 0.66, 0.15, chairMat, 0, 0.86, -0.26).rotation.x = -0.14;
-    box(chair, 0.13, 0.3, 0.5, chairMat, -0.32, 0.68, 0);
-    box(chair, 0.13, 0.3, 0.5, chairMat, 0.32, 0.68, 0);
-    for (const [lx, lz] of [[-0.26, -0.22], [0.26, -0.22], [-0.26, 0.22], [0.26, 0.22]] as const) {
-      cyl(chair, 0.022, 0.022, 0.4, M(0xa67c52, { rough: 0.6 }), lx, 0.2, lz, 8);
-    }
-    chair.position.set(side * 1.65, 0, 1.6);
-    chair.rotation.y = -side * 0.42;
-    room.add(chair);
+    const wing = new THREE.Group();
+    box(wing, 0.64, 1.0, 0.07, deskMat, 0, 0.53, 0);
+    rbox(wing, 0.68, 0.08, 0.72, 0.012, deskMat, 0, 1.05, -0.32);
+    box(wing, 0.66, 0.03, 0.05, goldTrim, 0, 0.99, 0.045, false);
+    wing.position.set(side * 0.74, 0, 1.24);
+    wing.rotation.y = -side * 0.31;
+    room.add(wing);
   }
-  cyl(room, 0.3, 0.3, 0.04, M(0xf5efe4, { rough: 0.4 }), 2.35, 0.58, 1.55, 22); // side table top
-  cyl(room, 0.03, 0.03, 0.56, M(0xa67c52, { rough: 0.6 }), 2.35, 0.29, 1.55, 10);
-  cyl(room, 0.045, 0.06, 0.13, M(0xc96f4a, { rough: 0.8 }), 2.3, 0.67, 1.5); // table vase
+  /* Desk props (Munich checklist: a monitor + something living):
+   * a slim monitor angled at the centre panel's right end, and
+   * the small potted plant at the left. */
+  const monMat = M(0x1c1c1f, { rough: 0.35, metal: 0.3 });
+  const mon = box(room, 0.52, 0.33, 0.02, monMat, 0.52, 1.28, 0.88);
+  mon.rotation.y = -0.28;
+  box(room, 0.05, 0.14, 0.05, monMat, 0.52, 1.16, 0.9, false);
+  /* The plant sits mid-desk, not at the camera end: at (−0.52,
+   * 0.9) it stood 0.85 m from the three-quarter camera and loomed
+   * half a metre wide (fix-round frames). */
+  cyl(room, 0.05, 0.065, 0.13, M(0xb08968, { rough: 0.8 }), -0.3, 1.15, 0.95);
+  foliageBall(room, -0.3, 1.28, 0.95, 0.085, 85, 0.5);
 
-  /* Plant, left of the desk — every beauty reference has one.
-   * (At x −3 it stood outside every camera's frame; a prop the
-   * frame never shows is a caption lie waiting to happen.) */
-  cyl(room, 0.19, 0.14, 0.34, M(0xb08968, { rough: 0.9 }), -1.95, 0.17, 0.6);
-  ball(room, 0.3, M(0x5c7a45, { rough: 1 }), -1.95, 0.62, 0.6, 1.25);
-  ball(room, 0.22, M(0x6e8c52, { rough: 1 }), -1.73, 0.5, 0.73, 1.1);
-  ball(room, 0.2, M(0x55703f, { rough: 1 }), -2.17, 0.52, 0.5, 1.1);
+  /* The white shelving column beside the desk (repetition rule:
+   * rows of IDENTICAL white bottles — the Munich wall of product).
+   * 0.55 m wide, 2.2 m high, four open shelves. */
+  const shelfMat = M(0xf7f4ee, { rough: 0.6 });
+  shelfMat.bumpMap = microNoiseTex();
+  shelfMat.bumpScale = 0.2;
+  box(room, 0.04, 2.2, 0.3, shelfMat, -1.34, 1.1, 0.35);
+  box(room, 0.04, 2.2, 0.3, shelfMat, -0.82, 1.1, 0.35);
+  box(room, 0.56, 2.2, 0.03, M(0xefe9df, { rough: 0.7 }), -1.08, 1.1, 0.21, false);
+  const bottleMat = M(0xf3efe6, { rough: 0.35 });
+  const capMat = M(0xd8cfbc, { rough: 0.5 });
+  for (const sy of [0.35, 0.85, 1.35, 1.85]) {
+    box(room, 0.56, 0.04, 0.3, shelfMat, -1.08, sy, 0.35, false);
+    for (let i = 0; i < 5; i++) {
+      const bx = -1.28 + i * 0.1;
+      cyl(room, 0.027, 0.027, 0.11, bottleMat, bx, sy + 0.075, 0.35, 10).castShadow = false;
+      cyl(room, 0.011, 0.011, 0.03, capMat, bx, sy + 0.145, 0.35, 8).castShadow = false;
+    }
+  }
 
-  const signBottom = Math.max(2.28 * s, 2.62 * s - sign.hM / 2);
+  /* Pampas grass in a tall floor vase, right of the desk — the
+   * Munich set's soft counterweight to the gold. */
+  cyl(room, 0.13, 0.16, 0.55, M(0xe6dcc8, { rough: 0.8 }), 0.92, 0.28, 0.5);
+  const pampasMat = M(0xead9b8, { rough: 1 });
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const tilt = 0.14 + (i % 3) * 0.05;
+    const plume = cyl(room, 0.016, 0.03, 0.78, pampasMat, 0.92 + Math.cos(a) * 0.05, 0.9, 0.5 + Math.sin(a) * 0.05, 6);
+    plume.rotation.set(Math.sin(a) * tilt, 0, Math.cos(a) * tilt);
+    plume.castShadow = false;
+  }
+
+  /* A white pedestal with a glass vitrine + candle, flanking the
+   * desk's right — the checklist's second furniture piece. */
+  rbox(room, 0.34, 0.95, 0.34, 0.015, shelfMat, 1.4, 0.48, 0.75);
+  /* Contact shadows (realism pass): desk, column, pedestal and
+   * the pampas vase all pool AO on the floor. */
+  contactShadow(room, 2.4, 1.4, 0, 1.05, 0.3);
+  contactShadow(room, 0.85, 0.6, -1.08, 0.35, 0.28);
+  contactShadow(room, 0.6, 0.6, 1.4, 0.75, 0.28);
+  contactShadow(room, 0.55, 0.55, 0.92, 0.5, 0.25);
+  const glassMat = M(0xdfe8ea, { rough: 0.08, metal: 0.1 });
+  glassMat.transparent = true;
+  glassMat.opacity = 0.22;
+  box(room, 0.3, 0.34, 0.3, glassMat, 1.4, 1.13, 0.75, false);
+  cyl(room, 0.035, 0.035, 0.09, M(0xf3efe6, { rough: 0.6 }), 1.4, 1.0, 0.75, 10).castShadow = false;
+
+  /* Sign centred behind the desk at desk width (real-places §2):
+   * bottom ≈ 1.95–2.15 m so the letters clear the pendants' line
+   * and own the wall band over the desk. */
+  const signBottom = Math.max(1.95 * s, 2.3 * s - sign.hM / 2);
   sign.mount.position.set(0, signBottom, 0.05 * s);
   root.add(sign.mount);
   const signCy = signBottom + sign.hM / 2;
 
+  /* The sun's shadow camera tightens like the bedroom's — at the
+   * shared ±9 m the gold letters threw grey smudge-shadows that
+   * read as dirt on the wall (fix-round day frame). */
+  sun.shadow.camera.left = -4 * s;
+  sun.shadow.camera.right = 4 * s;
+  sun.shadow.camera.top = 4 * s;
+  sun.shadow.camera.bottom = -4 * s;
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.mapSize.set(2048, 2048);
+
   const applyMode = (dark: boolean) => {
-    hemi.intensity = dark ? 0.3 : 0.9;
+    hemi.intensity = dark ? 0.15 : 0.9;
     sun.intensity = dark ? 0.12 : 2.2;
-    for (const sp of spotLights) sp.intensity = dark ? 34 : 14;
+    for (const pl of pendantLights) pl.intensity = dark ? 1.0 : 0;
+    bulbMat.emissiveIntensity = dark ? 1.1 : 0.4;
     sign.applyGlow(dark ? 1 : 0.22);
   };
   applyMode(false);
-  /* Composition camera, same lesson as the bedroom: fit-to-sign
-   * stood inside the reception desk. The studio's subject is the
-   * desk wall with its waiting corner — stand back, drop the
-   * target to desk height; Close-up keeps fit-to-sign. */
-  const D = Math.max(3.6 * s, sign.wM * 2.2);
+  /* Fit-derived composition cameras (Round 6, root cause G): sign
+   * ~42–46% of frame, composition centre dropped to the desk so
+   * the curved desk, the bottle shelves and the pampas share the
+   * frame under it. The three-quarter comes from the shelves'
+   * side (negative x) — the repetition wall is the set's second
+   * subject. Close-up keeps the true centre. */
+  const compCy = signCy - 0.62 * s;
+  const composed = presetsFor({
+    cx: 0, cy: compCy, w: sign.wM, h: sign.hM,
+    tqDir: [-0.3, 0.06, 0.95],
+    tqSpan: 0.4,
+    frontSpan: 0.42,
+    tqDrop: 0.08,
+    streetDir: [0.42, -0.05, 0.9],
+    streetTarget: [0, signCy - 0.8 * s, 0.3],
+    streetSpan: 0.26,
+  });
   const cu = presetsFor({ cx: 0, cy: signCy, w: sign.wM, h: sign.hM }).closeup;
   return finishRoot(root, {
     applyMode,
-    presets: {
-      front: { target: [0, signCy - 0.6 * s, 0.2], pos: [0, signCy - 0.5 * s, D] },
-      'three-quarter': {
-        target: [0, signCy - 0.72 * s, 0.25],
-        pos: [D * 0.34, signCy - 0.5 * s, D * 0.9],
-      },
-      street: { // "From the door"
-        target: [0, signCy - 0.68 * s, 0.3],
-        pos: [D * 0.42, signCy - 0.48 * s, D * 0.95],
-      },
-      closeup: cu,
-    },
+    presets: { ...composed, closeup: cu },
     bg: { bright: '#EFE7DA', dark: '#241C16' },
     fits,
     sign,
@@ -1877,28 +2434,45 @@ function buildBrick(sign: SignBuild): PresentBuildResult {
 
   /* The Lucky composition: exposed brick with real relief, a dark
    * floor, nothing else — the sign is everything. The texture is
-   * re-tiled to REAL brick scale for this wall (215 mm bricks,
-   * 75 mm courses — the canvas holds 6.24 bricks × 8.5 courses):
-   * at the storefront's tiling the bricks read a metre wide. */
-  const brickMap = brickTex('#8A4630', '#5E3A30');
-  brickMap.repeat.set(11, 8.8);
-  const brick = M(0xffffff, { map: brickMap, rough: 0.98 });
-  brick.bumpMap = brickMap;
-  brick.bumpScale = 0.9;
+   * re-tiled to REAL brick scale for this wall (the canvas holds
+   * 8 bricks × 8 courses; at repeat 11 × 8.8 over the 15 × 5.6 m
+   * wall a brick lands at ~170 × 80 mm). Round 6: the wall is the
+   * varied, light-mortared brickWallCanvases material now, and a
+   * dim warm GRAZE light rakes across it at night so the relief
+   * the height canvas carries is visible in the frame, not just
+   * in the texture file. */
+  const brickC = brickWallCanvases();
+  const brick = M(0xffffff, { map: brickC.map, rough: 0.98 });
+  brick.bumpMap = brickC.height;
+  brick.bumpScale = 2.2;
   const wallMesh = box(room, 15, 5.6, 0.3, brick, 0, 2.8, -0.15, false);
   wallMesh.receiveShadow = true;
   const floor = plane(room, 15, 7, M(0xffffff, { map: woodTex('#4A3423', '#33241A'), rough: 0.9 }), 0, 0, 3.2);
   floor.rotation.x = -Math.PI / 2;
   box(room, 15, 0.14, 0.06, M(0x2e2019, { rough: 0.9 }), 0, 0.07, 0.03, false); // skirting
+  const graze = new THREE.DirectionalLight(0xffd9b0, 0);
+  graze.position.set(-6.5 * s, 2.2 * s, 1.4 * s);
+  graze.target.position.set(0.6 * s, 1.3 * s, 0);
+  root.add(graze);
+  root.add(graze.target);
 
-  const signBottom = Math.max(2.3 * s, 2.75 * s - sign.hM / 2);
+  /* Hung lower than the first cut (centre ~1.7 m, the height in
+   * the Lucky photo) — at 2.75 m the hero frame was half dead wall
+   * below the sign. */
+  const signBottom = Math.max(1.5 * s, 1.72 * s - sign.hM / 2);
   sign.mount.position.set(0, signBottom, 0.05 * s);
   root.add(sign.mount);
   const signCy = signBottom + sign.hM / 2;
 
   const applyMode = (dark: boolean) => {
-    hemi.intensity = dark ? 0.12 : 0.85;
+    /* Night: the caption says the wall FALLS DARK around the
+     * sign — the first cut's hemi 0.12 + frontal graze kept the
+     * whole frame evenly red (fix-round frame). Hemi drops to
+     * 0.05 and the graze rakes from low-left, so the centre holds
+     * the sign's wash and the edges fall away. */
+    hemi.intensity = dark ? 0.05 : 0.85;
     sun.intensity = dark ? 0.04 : 2.0;
+    graze.intensity = dark ? 0.5 : 0;
     sign.applyGlow(dark ? 1.1 : 0.22);
   };
   applyMode(false);
@@ -1907,10 +2481,10 @@ function buildBrick(sign: SignBuild): PresentBuildResult {
     presets: presetsFor({
       cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
       tqDir: [0.3, 0.06, 0.95],
-      tqSpan: 0.44,
-      tqDrop: 0.34,
+      tqSpan: 0.52,
+      tqDrop: 0.3,
       streetDir: [0.2, -0.04, 0.98],
-      streetTarget: [0, signCy - 0.3 * s, 0.2],
+      streetTarget: [0, 1.15 * s, 0.2],
       streetSpan: 0.2,
     }),
     bg: { bright: '#C8D6DE', dark: '#14100E' },
@@ -1939,11 +2513,18 @@ function buildGreenery(sign: SignBuild): PresentBuildResult {
     rough: 0.95,
   }), 0, 2.2, -0.2, false);
   /* The leaf panel, brass-framed like the event walls in the
-   * references, surfaced with the Code2Image foliage tile. */
+   * references, surfaced with the Code2Image foliage tile — and,
+   * since Round 6 (root cause J), a field of ~1,500 instanced leaf
+   * blades standing proud of it at varied depths and angles. The
+   * artwork is the base layer (pictures are its budget); the
+   * GEOMETRY is the foliage — light, including the sign's pink,
+   * rakes across real leaves and the wall reads as leaves, not
+   * wallpaper. */
   const leafMap = artTex('greenery', leafTex(1024), { repeat: [6, 3.8] });
   const leafMat = M(0xffffff, { map: leafMap, rough: 1 });
   leafMat.bumpMap = leafMap as THREE.Texture;
   leafMat.bumpScale = 0.5;
+  leafMat.emissiveMap = leafMap as THREE.Texture;
   const panel = box(room, 8.4, 4.0, 0.16, leafMat, 0, 2.15, -0.02, false);
   panel.receiveShadow = true;
   const brass = M(0xc9a227, { metal: 0.8, rough: 0.35 });
@@ -1956,6 +2537,16 @@ function buildGreenery(sign: SignBuild): PresentBuildResult {
   sign.mount.position.set(0, signBottom, 0.12 * s);
   root.add(sign.mount);
   const signCy = signBottom + sign.hM / 2;
+  /* ~1,750 blades (was 700, at double-dark instance colours): a
+   * carpet, not a scattering — with a trimmed clear zone around
+   * the sign so the words stay readable (root cause J). The
+   * clear margin shrank (0.16/0.13 → 0.09/0.07): real leaf walls
+   * crowd the script (ref-07), and the rim leaves are the glow's
+   * RECEIVERS — the surface the sign's spill lands on. */
+  foliageWall(room, 8.2, 3.8, 2.15, 0.07, 1750, {
+    x0: -sign.wM / 2 - 0.09, x1: sign.wM / 2 + 0.09,
+    y0: signBottom - 0.07, y1: signBottom + sign.hM + 0.07,
+  });
 
   /* Night lift: the foliage artwork is deep-toned, and warm-only
    * light turns deep green to brown-black. A dim cool wash from
@@ -1964,11 +2555,33 @@ function buildGreenery(sign: SignBuild): PresentBuildResult {
   const lift = new THREE.PointLight(0xcfe0cc, 0, 13 * s, 1.6);
   lift.position.set(0, 2.6 * s, 3.8 * s);
   root.add(lift);
+  /* The sign's own spill, scene-local: the shared wash spotlight
+   * barely registers on the panel's deep-green art (fix-round
+   * sample: halo 45.6 vs wall band 45.1 — the glow wasn't
+   * tinting its surround). A point light in the sign's colour
+   * just off the panel rakes the leaf geometry around the words
+   * — "the glow catches their edges", as the caption says. */
+  const spill = new THREE.PointLight(sign.glowColor, 0, 2.6 * s, 2.0);
+  spill.position.set(0, signCy * s, 1.0 * s);
+  root.add(spill);
 
   const applyMode = (dark: boolean) => {
     hemi.intensity = dark ? 0.5 : 0.9;
     sun.intensity = dark ? 0.18 : 2.2;
-    lift.intensity = dark ? 2.6 : 0;
+    /* Tight and hot, not broad: at 1.5/5 m the spill lifted the
+     * whole leaf field evenly (halo 64 vs band 75 — the band won);
+     * at 2.6/3.2 m it reached −1.2. At 3.4 with a 2.6 m cutoff
+     * the light is LOCAL to the words, like a real tube's. */
+    spill.intensity = dark ? 4.2 : 0;
+    /* Night exposure (Round 6): the first cut's wall went
+     * brown-black — warm-only light on deep-green art. The lift
+     * comes up (2.6 → 4.2) and the panel itself carries a low
+     * green emissive through its own artwork, so the wall reads
+     * GREEN before it reads dark; the sign's pink owns the centre
+     * via its own lights, the leaves stay green at the edges. */
+    lift.intensity = dark ? 4.2 : 0;
+    leafMat.emissive.set(dark ? 0x1d3a16 : 0x000000);
+    leafMat.emissiveIntensity = dark ? 0.6 : 0;
     sign.applyGlow(dark ? 1.05 : 0.22);
   };
   applyMode(false);
@@ -1977,7 +2590,7 @@ function buildGreenery(sign: SignBuild): PresentBuildResult {
     presets: presetsFor({
       cx: 0, cy: signCy, w: sign.wM, h: sign.hM,
       tqDir: [0.3, 0.08, 0.94],
-      tqSpan: 0.44,
+      tqSpan: 0.5,
       tqDrop: 0.36,
       streetDir: [0.49, -0.06, 0.86],
       streetTarget: [0, signCy - 0.4 * s, 0.3],

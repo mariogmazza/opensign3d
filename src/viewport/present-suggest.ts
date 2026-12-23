@@ -69,7 +69,7 @@ export const PRESENT_SCENES: PresentSceneMeta[] = [
       bright:
         'A small sign over the sofa, at the size it will really be — warm wood, soft wall, daylight from the side.',
       dark:
-        'Night in. Everything else drops away, and the sign\u2019s own glow takes over the wall over the sofa \u2014 a nightlight for the room.',
+        'Night in. The room drops away, and the sign\u2019s lit face holds the wall over the sofa.',
     },
   },
   {
@@ -124,9 +124,9 @@ export const PRESENT_SCENES: PresentSceneMeta[] = [
     wallWidthM: 11,
     caption: {
       bright:
-        'Over the bed where it will live — pillows, lamps, pictures on the wall, daylight over the duvet.',
+        'Over the bed where it will live — a slatted headboard, two pillow sizes, a throw, one lamp, daylight over the duvet.',
       dark:
-        'Lights out. The lamps go warm and low, and the sign\u2019s own colour washes the wall and the bedding — the whole room glows its colour.',
+        'Lights out. The lamp drops to a warm glow at the edge, and the sign takes over — its colour washes the wall and spills over the bedding.',
     },
   },
   {
@@ -138,9 +138,9 @@ export const PRESENT_SCENES: PresentSceneMeta[] = [
     wallWidthM: 11,
     caption: {
       bright:
-        'A beauty studio wall over the reception desk — two chairs, a plant, spotlights washing the wall, your name over the desk.',
+        'A beauty studio wall over the curved reception desk — a column of white bottles, gold pendants, pampas grass, your name centred over it all.',
       dark:
-        'Evening appointments. The ceiling spots warm the wall, the room settles low, and the sign carries the room.',
+        'Evening appointments. The pendants warm up, the room settles, and your name holds the light over the curved desk.',
     },
   },
   {
@@ -152,9 +152,9 @@ export const PRESENT_SCENES: PresentSceneMeta[] = [
     wallWidthM: 15,
     caption: {
       bright:
-        'Nothing but brick, floor and your sign — the exposed-brick wall bars and cafés put their neon on.',
+        'Nothing but brick and your sign — the exposed-brick wall bars and cafés put their neon on.',
       dark:
-        'Night on brick. The wall goes dark, the floor catches a little light, and the sign is the whole show.',
+        'Night on brick. The wall falls dark around it, and the sign is the whole show.',
     },
   },
   {
@@ -168,7 +168,7 @@ export const PRESENT_SCENES: PresentSceneMeta[] = [
       bright:
         'A living wall of leaves with your sign mounted on it — the event-wall look, in daylight.',
       dark:
-        'Night on the leaf wall. The leaves go deep green, and the sign\u2019s glow reflects off them.',
+        'Night on the leaf wall. The leaves stay green in the dim, and the sign\u2019s glow catches their edges.',
     },
   },
 ];

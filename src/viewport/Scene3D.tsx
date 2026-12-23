@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'preact/hooks';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { currentDisplay } from '../state/derived';
 import { project } from '../state/project';
 import { reducedMotion, stageContext, stageFocus, stageView } from '../state/preview';
@@ -194,6 +199,120 @@ let presentTween: {
 } | null = null;
 let builtFor: { id: number; key: string } | null = null;
 let builtGroup: THREE.Group | null = null;
+/* Wave 10 fix round (design review Round 6, root cause H — "glow
+ * drawn as shapes, not light"): PRESENT ONLY renders through an
+ * EffectComposer with UnrealBloomPass, so a genuinely bright source
+ * (the neon tube's HDR core, lit faces, bulbs) blooms the way a
+ * camera sees it, instead of sprite discs and spotlight pools
+ * faking it. The step stages never touch the composer — their
+ * passed frames render exactly as before. Mario authorised the
+ * heavier pipeline 2026-12-22 21:24 ET; it lives in this lazy chunk,
+ * so the initial bundle is untouched. Threshold 1.1 (linear HDR):
+ * only true light sources cross it — faces at ≤1.05 emissive and
+ * lit plaster stay under, the tube core (2.3×) blooms hard. */
+let composer: EffectComposer | null = null;
+let bloomPass: UnrealBloomPass | null = null;
+let composerW = 0;
+let composerH = 0;
+let composerPR = 0;
+/* Realism (Mario, 2026-12-22 23:55 — "make the rendering more
+ * real life like"): IMAGE-BASED LIGHTING for Present only. A
+ * PMREM RoomEnvironment gives every material a real reflection
+ * environment — metals (the studio's gold pendants, the greenery
+ * brass) stop rendering as flat dark blobs, and ambient light
+ * gains the directionality a hemisphere light can't fake. Step
+ * stages never get an environment: their passed frames render
+ * exactly as before. Intensity is mode-disciplined (0.32 day /
+ * 0.12 night) so the IBL lifts materials without washing the
+ * night mood the luminance gate measures. */
+let envTex: THREE.Texture | null = null;
+function ensureEnv(): THREE.Texture | null {
+  if (envTex) return envTex;
+  if (!renderer) return null;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    return envTex;
+  } catch {
+    return null;
+  }
+}
+
+/* Motion (Canva pass 2, §2.3): NEON IGNITION + BREATHE, run on the
+ * bloom pass. Ignition fires once per Present ENTRY (a build that
+ * follows a non-Present stage): the Canva Neon/Flicker pattern —
+ * on 60 ms, off 90, on 120, off 60, then steady, ~530 ms total,
+ * never looping. Breathe is the idle state after it: bloom ±3% on
+ * a 4 s loop, the sign alive while everything else is still.
+ * Reduced motion: ignition becomes a plain 200 ms fade-up and
+ * Breathe is off (the doc's designed reduced state). */
+let ignitionStart = 0;
+const BLOOM_BASE = 0.5;
+function ignitionFactor(t: number): number {
+  if (reducedMotion) return Math.min(1, t / 200);
+  if (t < 60) return 1;
+  if (t < 150) return 0.08;
+  if (t < 270) return 1;
+  if (t < 330) return 0.3;
+  return 1;
+}
+
+function ensureComposer(): boolean {
+  if (composer) return true;
+  if (!renderer || !scene || !camera) return false;
+  try {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(512, 512), BLOOM_BASE, 0.55, 1.1);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+    renderer.info.autoReset = false;
+    composerW = 0; // force a size sync on first use
+    return true;
+  } catch {
+    composer = null;
+    return false;
+  }
+}
+
+function syncComposerSize(): void {
+  if (!composer || !renderer) return;
+  const size = new THREE.Vector2();
+  renderer.getSize(size);
+  const pr = renderer.getPixelRatio();
+  if (size.x !== composerW || size.y !== composerH || pr !== composerPR) {
+    composer.setPixelRatio(pr);
+    composer.setSize(size.x, size.y);
+    composerW = size.x;
+    composerH = size.y;
+    composerPR = pr;
+  }
+}
+
+/** Render the stage once — through the bloom composer while a
+ *  Present scene is on stage, directly otherwise. */
+function renderStage(): void {
+  if (!renderer || !scene || !camera) return;
+  if (builtPresent && ensureComposer() && composer) {
+    syncComposerSize();
+    if (bloomPass) {
+      const now = performance.now();
+      const t = now - ignitionStart;
+      if (ignitionStart > 0 && t < 600) {
+        bloomPass.strength = BLOOM_BASE * ignitionFactor(t);
+      } else if (!reducedMotion) {
+        bloomPass.strength = BLOOM_BASE * (1 + 0.03 * Math.sin((now / 4000) * Math.PI * 2));
+      } else {
+        bloomPass.strength = BLOOM_BASE;
+      }
+    }
+    renderer.info.reset();
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+}
 /* Parts-stage in-place state (§0.2): when the incoming spec's parts
  * buildKey matches what is on stage, focus/timeline/night changes are
  * material + visibility writes on these meshes — no geometry rebuild. */
@@ -300,7 +419,7 @@ function ensureStage(): boolean {
         !!builtPresent && presentSpinWanted && !presentUserTouched && !presentTween;
       controls.autoRotateSpeed = 0.7;
       controls.update();
-      renderer.render(scene, camera);
+      renderStage();
     }
   };
   loop();
@@ -525,6 +644,7 @@ function applyPresentUpdate(spec: SceneSpec): void {
     builtPresent.applyMode(P.dark);
     if (scene) {
       scene.background = new THREE.Color(P.dark ? builtPresent.bg.dark : builtPresent.bg.bright);
+      scene.environmentIntensity = P.dark ? 0.12 : 0.32;
     }
     if (builtPresent.presetsBright) {
       // The mode change is also a framing change in this scene —
@@ -558,8 +678,13 @@ function applyPresentUpdate(spec: SceneSpec): void {
 function buildPresentRoot(spec: SceneSpec): THREE.Group | null {
   const P = spec.present!;
   const builder = getPresentBuilder();
+  const wasPresent = builtPresent !== null;
   const built = builder ? builder(P.scene) : null;
   if (!built) return null;
+  /* Ignition only on ENTRY (from a step stage), not on scene
+   * switches inside Present — one hero motion per view (P2);
+   * the switch already has its dissolve. */
+  if (!wasPresent) ignitionStart = performance.now();
   builtPresent = built;
   builtPresentKey = P.buildKey;
   builtPresentScene = P.scene;
@@ -577,6 +702,8 @@ function buildPresentRoot(spec: SceneSpec): THREE.Group | null {
   }
   if (scene) {
     scene.background = new THREE.Color(P.dark ? built.bg.dark : built.bg.bright);
+    scene.environment = ensureEnv();
+    scene.environmentIntensity = P.dark ? 0.12 : 0.32;
   }
   built.applyMode(P.dark);
   if (hemi) hemi.intensity = 0;
@@ -602,8 +729,12 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
   if (renderer) {
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.toneMappingExposure = 1;
+    renderer.info.autoReset = true; // the composer path re-disables it
   }
-  if (scene) scene.background = null;
+  if (scene) {
+    scene.background = null;
+    scene.environment = null; // IBL is Present-only (see ensureEnv)
+  }
   if (controls) {
     controls.autoRotate = false;
     controls.minDistance = 40;
@@ -1313,6 +1444,37 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
   return root;
 }
 
+/** Project the presented sign's world bbox into the camera: its
+ *  width share of the frame and its NDC rect. Round 6 root cause G
+ *  made fit-to-sign a measured quantity — the wave checks assert on
+ *  these numbers instead of trusting the authored spans. */
+function presentSignFrame(): {
+  signShare: number | null;
+  signRect: { x0: number; y0: number; x1: number; y1: number } | null;
+} {
+  if (!builtPresent || !camera) return { signShare: null, signRect: null };
+  const bb = new THREE.Box3().setFromObject(builtPresent.signBody);
+  if (bb.isEmpty()) return { signShare: null, signRect: null };
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const v = new THREE.Vector3();
+  for (const cx of [bb.min.x, bb.max.x]) {
+    for (const cy of [bb.min.y, bb.max.y]) {
+      for (const cz of [bb.min.z, bb.max.z]) {
+        v.set(cx, cy, cz).project(camera);
+        if (v.z > 1) continue;
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x);
+        y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+      }
+    }
+  }
+  if (!isFinite(x0)) return { signShare: null, signRect: null };
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  return {
+    signShare: r3((x1 - x0) / 2),
+    signRect: { x0: r3(x0), y0: r3(y0), x1: r3(x1), y1: r3(y1) },
+  };
+}
+
 function snapshotStage(): void {
   // Dev/diagnostic hook (same precedent as __os3dViewport).
   (window as unknown as { __os3dStage?: unknown }).__os3dStage = {
@@ -1351,6 +1513,11 @@ function snapshotStage(): void {
           drawCalls: renderer?.info.render.calls ?? 0,
           spinWanted: presentSpinWanted,
           userTouched: presentUserTouched,
+          camPos: camera ? camera.position.toArray().map((v) => Math.round(v * 100) / 100) : null,
+          camTg: controls ? controls.target.toArray().map((v) => Math.round(v * 100) / 100) : null,
+          fov: camera ? Math.round(camera.fov * 10) / 10 : null,
+          aspect: camera ? Math.round(camera.aspect * 1000) / 1000 : null,
+          ...presentSignFrame(),
         }
       : null,
   };
@@ -1452,7 +1619,8 @@ export function captureStagePhoto(filename: string): boolean {
   try {
     renderer.setPixelRatio(2);
     renderer.setSize(size.x, size.y, false);
-    renderer.render(scene, camera);
+    composerW = 0; // the composer must re-sync to the capture ratio
+    renderStage();
     /* Wave 10: when a Present scene is on the stage, the saved
      * photo carries the grade the screen shows — warm tint +
      * vignette composited onto a copy (the on-screen vignette is a
@@ -1495,7 +1663,8 @@ export function captureStagePhoto(filename: string): boolean {
   } finally {
     renderer.setPixelRatio(prevRatio);
     renderer.setSize(size.x, size.y, false);
-    renderer.render(scene, camera);
+    composerW = 0;
+    renderStage();
   }
 }
 
