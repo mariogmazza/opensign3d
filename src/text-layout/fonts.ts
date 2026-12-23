@@ -3,8 +3,11 @@ import { parseFont } from './layout';
 
 /**
  * The curated launch font set (TECH-PLAN §1.1: a small curated bundle ships
- * in the precache; the long-tail catalog is a later phase). All three are
- * SIL OFL 1.1 — see public/fonts/FONTS.md for credits.
+ * in the precache; the long-tail catalog is a later phase). All five are
+ * SIL OFL 1.1 — see public/fonts/FONTS.md for credits. Wave 10 added the
+ * two scripts: the aesthetic references Mario supplied are dominated by
+ * script signage (neon name signs, beauty-brand logos), and a sign app
+ * without a script font cannot make the most-wanted sign in its market.
  */
 export interface FontDef {
   id: string;
@@ -38,6 +41,20 @@ export const FONTS: FontDef[] = [
     cssFamily: 'Poppins',
     blurb: 'Round and friendly — easy to read up close',
     file: 'fonts/Poppins-Bold.ttf',
+  },
+  {
+    id: 'great-vibes',
+    cardName: 'Wedding Script',
+    cssFamily: 'Great Vibes',
+    blurb: 'Flowing handwriting — names, weddings, beauty brands',
+    file: 'fonts/GreatVibes-Regular.ttf',
+  },
+  {
+    id: 'sacramento',
+    cardName: 'Skinny Script',
+    cssFamily: 'Sacramento',
+    blurb: 'Thin monoline script — the classic neon name look',
+    file: 'fonts/Sacramento-Regular.ttf',
   },
 ];
 

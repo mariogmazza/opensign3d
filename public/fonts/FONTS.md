@@ -9,3 +9,9 @@ OpenSign3D v1 font bundle (same OFL assets) on 2026-12-22.
 | Anton-Regular.ttf | Anton | Vernon Adams / Google Fonts | licenses/anton-OFL.txt |
 | ArchivoBlack-Regular.ttf | Archivo Black | Omnibus-Type / Google Fonts | licenses/archivoblack-OFL.txt |
 | Poppins-Bold.ttf | Poppins | Indian Type Foundry / Google Fonts | licenses/poppins-OFL.txt |
+| GreatVibes-Regular.ttf | Great Vibes | TypeSETit (Robert E. Leuschke) / Google Fonts | licenses/greatvibes-OFL.txt |
+| Sacramento-Regular.ttf | Sacramento | Astigmatic (Brian J. Bonislawsky) / Google Fonts | licenses/sacramento-OFL.txt |
+
+Wave 10 (2026-12-22): the two script fonts were downloaded from the
+Google Fonts GitHub repository (google/fonts, OFL folders) and their
+SIL OFL 1.1 licence texts copied from the same folders.
