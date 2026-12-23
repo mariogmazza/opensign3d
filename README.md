@@ -811,3 +811,52 @@ Mario's gate — nothing from this wave has been shown to him.
   living-night-tablet,playroom-day,long-sign,small-sign,
   bar-neon}.png` + `wave8fix-step2-wall250-phone.png`) are
   awaiting design review Round 4.
+- Round 5 fix round (design review
+  `docs/DESIGN-REVIEW-ROUND4-2026-12-22.md`: 6 of 8 passed,
+  bar-night re-verified; 4 REDOs + the carried chip note):
+  PROCESS FIX FIRST — every critic-passed frame now lives in
+  `../shots/passed/` with an md5 manifest, and every screenshot
+  script restores + md5-verifies them at the end of a run
+  (`scripts/passed-guard.mjs`); a check run can no longer
+  overwrite a passed frame (the Round 4 incident is now
+  structurally impossible — and the guard immediately caught
+  one more near-miss: wave9-check's `process.exit` skipped its
+  own `finally`, so the restore now also runs before exit).
+  Bakery dusk (phone + tablet) is re-shot at the ROUND 2 PASSED
+  framing, recovered from git history: the non-wide dark
+  three-quarter returns to span 0.29 / drop 0.32 / dir
+  (0.322, −0.237, 0.916) — bdc3faf's explicit camera (target
+  0.55 m under the sign centre, ~2.95 m out at eye height) —
+  so the windows are back in frame as the second light source
+  and the string bulbs hang whole under the awning; the bright
+  presets and the wide-sign dark framing are untouched.
+  Playroom sign legibility: the walls were built shadow-off, so
+  the letters' contact shadow had nowhere to land — walls now
+  receive shadows, and the day grade goes directional (hemi
+  0.78, sun 2.6) so the shadow and the blue shell edge read the
+  way they do in bakery-day. Bar neon copy: a `darkNeon`
+  caption ("shelves go moody, bottles fade to silhouettes, the
+  sign runs the room") replaces the pendant/counter line for
+  neon signs only — the pooled-light caveat was rejected, the
+  passed bar set is not re-staged, and the front-lit bar-night
+  keeps its (true) pendant line. Step 2 wall, third round: the
+  wall value drops a full step (#EDE3D0 → #D9C49E), the Round 4
+  frontal fill eases 2.2 → 1.5 (it was washing the face past
+  its real colour), contact shadow 0.22 → 0.32 — verified by
+  pixel sampling: letter-face luminance 240.6 in the wall view
+  vs 240.4 in "Just the sign" (same materials, no wash), wall
+  surface 196. Chip rows: labels are `nowrap` and the scrolling
+  Present scene/preset rows carry an edge-fade mask — a chip
+  sliding out fades instead of being sliced mid-word
+  ("Shop st…"), in Present and everywhere chips scroll.
+- Verification (Round 5): vitest 177/177; wave9-check ALL
+  PASS including the copy-versus-frame audit (bar Night now
+  audited separately for front-lit vs neon); wave7/wave8a/
+  wave8b/wave8c checks re-run clean; touch audit clean;
+  offline OK; zero page errors at 390×844 and 820×1180.
+  Initial bundle 120.5 KB gzip JS (≤125). Passed frames
+  restored + md5-verified after every run. Only the 5 fixed
+  frames were re-shot (`wave9app-{bakery-dusk,
+  bakery-dusk-tablet, playroom-day, bar-neon}.png` +
+  `wave8fix-step2-wall250-phone.png`) — awaiting design
+  review Round 5.
