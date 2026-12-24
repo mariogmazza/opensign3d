@@ -33,7 +33,9 @@ export default defineConfig({
       workbox: {
         // Precache everything the app needs offline, WASM kernel and fonts
         // included (TECH-PLAN §1.4). OCCT/STEP is never precached.
-        globPatterns: ['**/*.{js,css,html,wasm,ttf,svg,md}'],
+        // png added in Wave 10: the Code2Image scene artwork in
+        // public/art/ must be available offline like everything else.
+        globPatterns: ['**/*.{js,css,html,wasm,ttf,svg,md,png}'],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         cleanupOutdatedCaches: true,
       },

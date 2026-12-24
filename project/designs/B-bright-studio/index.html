@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenSign3D v2 — Bright Studio (Design B)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800;900&family=Pacifico&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#FFF9F1; --surface:#FFFFFF; --ink:#21303E; --muted:#71808E;
+    --blue:#2E7CF6; --blue-dark:#1B5FD9; --blue-soft:#E7F1FF;
+    --coral:#FF6B57; --coral-soft:#FFE9E4; --sun:#FFC53D; --mint:#2FBF9B; --mint-soft:#E2F7F0;
+    --line:#F0E7DB; --radius:24px;
+    --shadow:0 10px 30px rgba(33,48,62,.08), 0 2px 6px rgba(33,48,62,.05);
+    --shadow-lg:0 24px 60px rgba(33,48,62,.16), 0 4px 14px rgba(33,48,62,.08);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    font-family:'Nunito',system-ui,sans-serif;color:var(--ink);min-height:100vh;
+    background:
+      radial-gradient(700px 420px at 12% -5%, #FFE3D9 0%, transparent 60%),
+      radial-gradient(800px 500px at 95% 0%, #DCEBFF 0%, transparent 55%),
+      radial-gradient(600px 500px at 50% 110%, #FFF0C9 0%, transparent 55%),
+      #FBF3E7;
+    display:flex;flex-direction:column;align-items:center;padding:26px 14px 48px;
+  }
+  /* ---------- page chrome ---------- */
+  .page-head{text-align:center;max-width:640px;margin-bottom:20px}
+  .kicker{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1.5px solid var(--line);
+    color:var(--coral);font-weight:900;font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+    padding:7px 14px;border-radius:999px;box-shadow:var(--shadow)}
+  .kicker i{width:8px;height:8px;border-radius:50%;background:var(--coral);display:inline-block}
+  .page-head h1{font-family:'Fredoka',sans-serif;font-weight:700;font-size:clamp(30px,5vw,44px);line-height:1.08;margin:14px 0 8px}
+  .page-head h1 em{font-style:normal;color:var(--blue)}
+  .page-head p{color:var(--muted);font-size:16px;font-weight:600;line-height:1.5}
+  .frame-toggle{display:flex;gap:6px;background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:5px;box-shadow:var(--shadow);margin-bottom:22px}
+  .frame-toggle button{border:0;background:transparent;font-family:inherit;font-weight:800;font-size:14px;color:var(--muted);
+    padding:10px 22px;border-radius:999px;cursor:pointer;min-height:44px;transition:.2s}
+  .frame-toggle button.on{background:var(--ink);color:#fff}
+  /* ---------- device frame ---------- */
+  .device{background:#10161D;border-radius:52px;padding:12px;box-shadow:var(--shadow-lg);transition:width .45s cubic-bezier(.6,0,.2,1),height .45s cubic-bezier(.6,0,.2,1)}
+  .device.phone{width:414px;height:868px;max-width:94vw}
+  .device.tablet{width:844px;height:1204px;max-width:96vw}
+  .screen{background:var(--bg);border-radius:42px;overflow:hidden;height:100%;display:flex;flex-direction:column;position:relative}
+  .notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:24px;background:#10161D;border-radius:999px;z-index:30}
+  .device.tablet .notch{display:none}
+  .viewport{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;position:relative}
+  .viewport::-webkit-scrollbar{display:none}
+  /* ---------- screens ---------- */
+  .view{display:none;padding:52px 22px 26px;animation:rise .35s ease}
+  .device.tablet .view{padding:40px 44px 30px}
+  .view.on{display:block}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  /* ---------- shared bits ---------- */
+  .logo-row{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+  .logo-badge{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,var(--blue),#6AA8FF);
+    display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Fredoka';font-weight:700;font-size:20px;box-shadow:0 8px 18px rgba(46,124,246,.35)}
+  .logo-row b{font-family:'Fredoka';font-weight:600;font-size:19px}
+  .logo-row span{color:var(--muted);font-weight:700;font-size:13px;display:block;line-height:1.1}
+  .step-head{margin:6px 0 18px}
+  .step-head .of{color:var(--coral);font-weight:900;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+  .step-head h2{font-family:'Fredoka';font-weight:600;font-size:30px;line-height:1.12;margin:5px 0 6px}
+  .device.tablet .step-head h2{font-size:36px}
+  .step-head p{color:var(--muted);font-weight:600;font-size:15px;line-height:1.5}
+  .dots{display:flex;gap:6px;margin:14px 0 4px}
+  .dots i{height:8px;flex:1;border-radius:99px;background:#EFE6D8}
+  .dots i.done{background:var(--blue)}
+  .dots i.now{background:var(--coral)}
+  .card{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;cursor:pointer;
+    font-family:'Fredoka';font-weight:600;font-size:19px;border-radius:999px;min-height:60px;padding:14px 24px;transition:.15s}
+  .btn:active{transform:scale(.98)}
+  .btn-blue{background:var(--blue);color:#fff;box-shadow:0 12px 24px rgba(46,124,246,.35)}
+  .btn-coral{background:var(--coral);color:#fff;box-shadow:0 12px 24px rgba(255,107,87,.35)}
+  .btn-ghost{background:#fff;color:var(--ink);border:2px solid var(--line);box-shadow:none;font-size:16px;min-height:52px}
+  .hint{display:flex;gap:10px;align-items:flex-start;background:var(--mint-soft);border-radius:18px;padding:13px 15px;
+    font-size:14px;font-weight:700;color:#0E6B52;line-height:1.45}
+  .hint .ic{font-size:17px;line-height:1.2}
+  /* bottom step bar */
+  .stepbar{flex-shrink:0;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-top:1.5px solid var(--line);
+    padding:12px 18px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center}
+  .stepbar .back{flex:0 0 104px}
+  .stepbar .next{flex:1}
+  .stepbar .lbl{font-size:12px;font-weight:900;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;text-align:center;flex:0 0 auto}
+  /* ---------- landing ---------- */
+  .hero-sign{background:linear-gradient(160deg,#2B3A4A,#1B2634);border-radius:28px;padding:30px 16px 24px;text-align:center;
+    box-shadow:var(--shadow-lg);position:relative;overflow:hidden}
+  .hero-sign::after{content:"";position:absolute;inset:0;background:radial-gradient(420px 200px at 50% 0%,rgba(255,197,61,.25),transparent 70%)}
+  .hero-word{font-family:'Fredoka';font-weight:700;font-size:64px;letter-spacing:.04em;color:#FFF6E8;position:relative;z-index:1;
+    text-shadow:0 0 6px #FFD98A,0 0 18px #FFB84D,0 0 42px #FF9A3D,0 0 80px rgba(255,150,50,.8);word-break:break-word;line-height:1.05}
+  .device.tablet .hero-word{font-size:96px}
+  .hero-sub{position:relative;z-index:1;color:#BFD2E8;font-weight:700;font-size:13.5px;margin-top:12px}
+  .hero-sub b{color:#FFD98A}
+  .try-row{margin-top:18px}
+  .try-row label{font-weight:900;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:9px}
+  .word-input{width:100%;border:2.5px solid var(--line);background:#fff;border-radius:20px;min-height:62px;
+    font-family:'Fredoka';font-weight:600;font-size:24px;color:var(--ink);padding:12px 18px;outline:none;transition:.2s;text-align:center}
+  .word-input:focus{border-color:var(--blue);box-shadow:0 0 0 5px var(--blue-soft)}
+  .trust-row{display:flex;gap:8px;margin-top:16px}
+  .trust-row div{flex:1;background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:12px 8px;text-align:center}
+  .trust-row .n{font-family:'Fredoka';font-weight:700;font-size:19px;color:var(--blue)}
+  .trust-row .t{font-size:11.5px;font-weight:800;color:var(--muted);line-height:1.25;margin-top:2px}
+  .landing-cta{margin-top:18px}
+  .tiny-note{text-align:center;color:var(--muted);font-size:13px;font-weight:700;margin-top:11px}
+  /* ---------- step 1 : words ---------- */
+  .font-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+  .device.tablet .font-grid{grid-template-columns:1fr 1fr 1fr}
+  .font-card{background:#fff;border:2.5px solid var(--line);border-radius:22px;min-height:104px;padding:14px 10px 12px;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;transition:.15s;text-align:center;width:100%;font-family:inherit}
+  .font-card:active{transform:scale(.97)}
+  .font-card.sel{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 4px rgba(46,124,246,.15)}
+  .font-card .sample{font-size:27px;line-height:1.1;color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .font-card .fname{font-size:12.5px;font-weight:900;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+  .font-card.sel .fname{color:var(--blue)}
+  .f-fredoka{font-family:'Fredoka';font-weight:700}
+  .f-pacifico{font-family:'Pacifico',cursive;font-weight:400}
+  .f-grotesk{font-family:'Space Grotesk';font-weight:700;letter-spacing:.06em}
+  .f-round{font-family:'Nunito';font-weight:900}
+  .f-serif{font-family:Georgia,serif;font-weight:700}
+  .f-mono{font-family:'Courier New',monospace;font-weight:700}
+  /* ---------- step 2 : size ---------- */
+  .bed-wrap{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-bottom:16px}
+  .bed{position:relative;border-radius:16px;background:
+      repeating-linear-gradient(0deg,#EDF3FA 0 1.5px,transparent 1.5px 26px),
+      repeating-linear-gradient(90deg,#EDF3FA 0 1.5px,transparent 1.5px 26px),#F7FAFE;
+    border:2px solid #DCE8F7;height:190px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .device.tablet .bed{height:250px}
+  .bed .sign-on-bed{font-family:'Fredoka';font-weight:700;color:var(--blue);font-size:44px;letter-spacing:.03em;
+    background:#fff;border:2.5px dashed #9CC2F8;border-radius:14px;padding:8px 20px;box-shadow:var(--shadow);transition:.3s;white-space:nowrap}
+  .bed.over .sign-on-bed{font-size:56px;border-color:var(--coral);color:var(--coral)}
+  .bed-tag{position:absolute;left:12px;bottom:10px;background:var(--ink);color:#fff;font-size:12px;font-weight:800;
+    padding:6px 11px;border-radius:999px}
+  .bed-dims{position:absolute;right:12px;top:10px;background:#fff;border:1.5px solid var(--line);color:var(--muted);
+    font-size:12px;font-weight:800;padding:6px 11px;border-radius:999px}
+  .size-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin-bottom:16px}
+  .size-card{background:#fff;border:2.5px solid var(--line);border-radius:22px;padding:15px 8px 13px;cursor:pointer;text-align:center;
+    font-family:inherit;min-height:104px;transition:.15s}
+  .size-card:active{transform:scale(.97)}
+  .size-card.sel{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 4px rgba(46,124,246,.15)}
+  .size-card .sz{font-family:'Fredoka';font-weight:700;font-size:21px}
+  .size-card .ds{font-size:12px;font-weight:800;color:var(--muted);margin-top:3px;line-height:1.3}
+  .size-card .ic{font-size:21px;display:block;margin-bottom:5px}
+  .split-card{display:none;background:linear-gradient(150deg,#FFF3EC,#FFE9E4);border:2px solid #FFD2C7;border-radius:var(--radius);padding:19px;margin-bottom:16px}
+  .split-card.show{display:block;animation:rise .35s ease}
+  .split-card h3{font-family:'Fredoka';font-weight:600;font-size:20px;display:flex;gap:9px;align-items:center}
+  .split-card p{font-weight:700;font-size:14px;color:#7A463C;line-height:1.5;margin:7px 0 14px}
+  .pieces{display:flex;gap:7px;margin-bottom:13px}
+  .piece{flex:1;background:#fff;border-radius:13px;border:2px solid #FFC9BC;min-height:56px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;font-family:'Fredoka';font-weight:700;color:var(--coral);font-size:19px;position:relative;overflow:hidden}
+  .piece small{font-family:'Nunito';font-size:9.5px;font-weight:900;color:var(--muted);letter-spacing:.04em}
+  .piece::after{content:"";position:absolute;right:-7px;top:50%;width:12px;height:12px;background:#FFE9E4;border:2px solid #FFC9BC;border-radius:50%;transform:translateY(-50%)}
+  .piece:last-child::after{display:none}
+  .split-meta{display:flex;gap:8px}
+  .split-meta span{flex:1;background:rgba(255,255,255,.75);border-radius:12px;text-align:center;padding:8px 4px;font-size:12px;font-weight:900;color:#7A463C}
+  /* ---------- step 3 : light ---------- */
+  .light-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+  .light-card{background:#fff;border:2.5px solid var(--line);border-radius:22px;padding:13px;cursor:pointer;font-family:inherit;text-align:left;transition:.15s;min-height:118px}
+  .light-card:active{transform:scale(.97)}
+  .light-card.sel{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 4px rgba(46,124,246,.15)}
+  .light-card .thumb{height:52px;border-radius:13px;margin-bottom:9px;display:flex;align-items:center;justify-content:center;
+    font-family:'Fredoka';font-weight:700;font-size:19px;letter-spacing:.14em}
+  .th-glow{background:#26313F;color:#FFE9B8;text-shadow:0 0 8px #FFC53D,0 0 20px #FF9A3D}
+  .th-halo{background:#EAF1FA;color:#5B7186;box-shadow:inset 0 0 0 3px #fff;text-shadow:2px 3px 0 rgba(46,124,246,.35)}
+  .th-neon{background:#26313F;color:#FFD7F2;text-shadow:0 0 8px #FF6BD5,0 0 20px #FF3EC8}
+  .th-plain{background:#F2EDE3;color:#8A7B5F}
+  .light-card b{font-size:15.5px;display:block}
+  .light-card span{font-size:12.5px;font-weight:700;color:var(--muted);line-height:1.35;display:block;margin-top:2px}
+  .cut-card{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);padding:19px}
+  .cut-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+  .cut-top b{font-family:'Fredoka';font-weight:600;font-size:18px}
+  .dn-toggle{display:flex;background:#EFF3F7;border-radius:999px;padding:4px;flex-shrink:0}
+  .dn-toggle button{border:0;background:transparent;font-family:inherit;font-weight:900;font-size:13px;padding:9px 15px;border-radius:999px;cursor:pointer;color:var(--muted);min-height:40px}
+  .dn-toggle button.on{background:#fff;color:var(--ink);box-shadow:0 3px 8px rgba(33,48,62,.14)}
+  .cut-stage{border-radius:18px;padding:14px 8px 8px;transition:.4s;background:linear-gradient(170deg,#F4F8FD,#E8F0F9)}
+  .cut-stage.night{background:linear-gradient(170deg,#232F3E,#141C27)}
+  .cut-note{font-size:13.5px;font-weight:700;color:var(--muted);line-height:1.5;margin-top:11px}
+  .cut-stage.night + .cut-note{color:var(--muted)}
+  /* ---------- simple steps 4/5 ---------- */
+  .choice-stack{display:flex;flex-direction:column;gap:12px}
+  .choice{display:flex;gap:14px;align-items:center;background:#fff;border:2.5px solid var(--line);border-radius:22px;padding:17px;cursor:pointer;font-family:inherit;text-align:left;width:100%;transition:.15s;min-height:76px}
+  .choice.sel{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 4px rgba(46,124,246,.15)}
+  .choice .ic{font-size:27px;width:52px;height:52px;flex-shrink:0;background:var(--bg);border-radius:16px;display:flex;align-items:center;justify-content:center}
+  .choice b{font-size:17px;display:block}
+  .choice span{font-size:13.5px;font-weight:700;color:var(--muted);line-height:1.4;display:block;margin-top:2px}
+  .check-line{display:flex;gap:12px;align-items:flex-start;padding:13px 2px;border-bottom:1.5px dashed var(--line)}
+  .check-line:last-child{border-bottom:0}
+  .tick{width:30px;height:30px;border-radius:50%;background:var(--mint-soft);color:#0E8A68;display:flex;align-items:center;justify-content:center;font-weight:900;flex-shrink:0;font-size:15px}
+  .tick.warn{background:#FFF3D6;color:#9A6B00}
+  .check-line b{font-size:15.5px;display:block}
+  .check-line span{font-size:13.5px;font-weight:700;color:var(--muted);line-height:1.45;display:block;margin-top:1px}
+  /* ---------- step 6 ---------- */
+  .dl-card{background:linear-gradient(150deg,var(--blue),#5E9BFF);border-radius:28px;padding:24px 20px;color:#fff;text-align:center;box-shadow:0 18px 36px rgba(46,124,246,.35);margin-bottom:18px}
+  .dl-card .big{font-family:'Fredoka';font-weight:700;font-size:25px;line-height:1.2}
+  .dl-card p{font-weight:700;font-size:14px;opacity:.92;line-height:1.5;margin:8px 0 17px}
+  .dl-card .btn{background:#fff;color:var(--blue-dark);box-shadow:0 10px 22px rgba(0,0,0,.18)}
+  .dl-meta{display:flex;gap:8px;margin-top:15px}
+  .dl-meta span{flex:1;background:rgba(255,255,255,.18);border-radius:12px;padding:8px 4px;font-size:12px;font-weight:900}
+  .build-title{font-family:'Fredoka';font-weight:600;font-size:21px;margin:4px 0 13px}
+  .build-card{display:flex;gap:13px;background:#fff;border-radius:22px;box-shadow:var(--shadow);padding:16px;margin-bottom:11px;align-items:flex-start;cursor:pointer}
+  .build-num{width:38px;height:38px;border-radius:13px;background:var(--coral-soft);color:var(--coral);font-family:'Fredoka';font-weight:700;
+    display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+  .build-card b{font-size:16.5px;display:block}
+  .build-card span{font-size:13.5px;font-weight:700;color:var(--muted);line-height:1.45;display:block;margin-top:2px}
+  .build-check{margin-left:auto;flex-shrink:0}
+  .build-check input{display:none}
+  .build-check .box{width:34px;height:34px;border-radius:11px;border:2.5px solid var(--line);display:flex;align-items:center;justify-content:center;
+    color:#fff;font-weight:900;font-size:17px;transition:.15s;background:#fff}
+  .build-check input:checked + .box{background:var(--mint);border-color:var(--mint)}
+  .build-card.done{opacity:.62}
+  .build-card.done b{text-decoration:line-through}
+  .foot-note{text-align:center;color:var(--muted);font-weight:700;font-size:12.5px;margin-top:8px}
+</style>
+</head>
+<body>
+
+<header class="page-head">
+  <span class="kicker"><i></i>Design B · Bright Studio</span>
+  <h1>OpenSign3D v2, the <em>friendly</em> way</h1>
+  <p>One decision per screen. Big sunny cards, plain words, and a sign that lights up while you type. Tap through the phone below.</p>
+</header>
+
+<div class="frame-toggle" role="tablist" aria-label="Device frame">
+  <button class="on" id="tgPhone" onclick="setFrame('phone')">📱 Phone</button>
+  <button id="tgTablet" onclick="setFrame('tablet')">▦ Tablet</button>
+</div>
+
+<div class="device phone" id="device">
+  <div class="screen">
+    <div class="notch"></div>
+    <div class="viewport" id="viewport">
+
+      <!-- ============ LANDING ============ -->
+      <section class="view on" id="v-landing">
+        <div class="logo-row">
+          <div class="logo-badge">S</div>
+          <div><b>OpenSign3D</b><span>Make a light-up sign</span></div>
+        </div>
+        <div class="hero-sign">
+          <div class="hero-word" id="heroWord">OPEN</div>
+          <div class="hero-sub">Your words, glowing — printed at home, lit with <b>real LEDs</b></div>
+        </div>
+        <div class="try-row">
+          <label for="wordInput">Try it — type your words</label>
+          <input class="word-input" id="wordInput" value="OPEN" maxlength="12" autocomplete="off"
+                 oninput="setWord(this.value)" aria-label="Your words">
+        </div>
+        <div class="trust-row">
+          <div><div class="n">6 steps</div><div class="t">That's all. Really.</div></div>
+          <div><div class="n">No skills</div><div class="t">We check every fit</div></div>
+          <div><div class="n">Any printer</div><div class="t">Big sign? We split it</div></div>
+        </div>
+        <div class="landing-cta">
+          <button class="btn btn-coral" onclick="go('step1')">Start my sign →</button>
+          <div class="tiny-note">Free to design · No account · Works on your phone</div>
+        </div>
+        <div style="height:20px"></div>
+        <div class="card" style="padding:18px 20px">
+          <div style="font-family:'Fredoka';font-weight:600;font-size:18px;margin-bottom:12px">How it works</div>
+          <div class="check-line"><div class="tick" style="background:var(--blue-soft);color:var(--blue)">1</div><div><b>Type it &amp; pick a glow</b><span>Your words, your size, your light — we preview everything live.</span></div></div>
+          <div class="check-line"><div class="tick" style="background:var(--blue-soft);color:var(--blue)">2</div><div><b>We sweat the fit</b><span>Printer size, LED spacing, power — checked and fixed before you download.</span></div></div>
+          <div class="check-line"><div class="tick" style="background:var(--coral-soft);color:var(--coral)">3</div><div><b>Print, click, glow</b><span>Numbered pieces, a picture map, and build cards in the right order.</span></div></div>
+        </div>
+      </section>
+
+      <!-- ============ STEP 1 · WORDS ============ -->
+      <section class="view" id="v-step1">
+        <div class="step-head">
+          <div class="of">Step 1 of 6</div>
+          <h2>What should it say?</h2>
+          <p>Type your words, then pick the lettering you like. Every style below is showing <b>your</b> word.</p>
+          <div class="dots"><i class="now"></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <input class="word-input" style="text-align:left" value="OPEN" maxlength="12" autocomplete="off"
+               oninput="setWord(this.value)" aria-label="Your words, step 1">
+        <div class="font-grid" id="fontGrid">
+          <button class="font-card sel" onclick="pickFont(this)"><span class="sample f-fredoka" data-word>OPEN</span><span class="fname">Friendly Bold</span></button>
+          <button class="font-card" onclick="pickFont(this)"><span class="sample f-pacifico" data-word>OPEN</span><span class="fname">Diner Script</span></button>
+          <button class="font-card" onclick="pickFont(this)"><span class="sample f-grotesk" data-word>OPEN</span><span class="fname">Modern Block</span></button>
+          <button class="font-card" onclick="pickFont(this)"><span class="sample f-round" data-word>OPEN</span><span class="fname">Round &amp; Soft</span></button>
+          <button class="font-card" onclick="pickFont(this)"><span class="sample f-serif" data-word>OPEN</span><span class="fname">Classic Serif</span></button>
+          <button class="font-card" onclick="pickFont(this)"><span class="sample f-mono" data-word>OPEN</span><span class="fname">Workshop Mono</span></button>
+        </div>
+        <div style="height:16px"></div>
+        <div class="hint"><span class="ic">💡</span><span>Chunky letters light up best — they leave room inside for the LED strip. Thin styles get a friendly warning later, never a surprise.</span></div>
+      </section>
+
+      <!-- ============ STEP 2 · SIZE & PRINTER ============ -->
+      <section class="view" id="v-step2">
+        <div class="step-head">
+          <div class="of">Step 2 of 6</div>
+          <h2>How big?</h2>
+          <p>Pick a size. Your sign sits on <b>your</b> printer's bed, so you can see it fit — or watch us split it.</p>
+          <div class="dots"><i class="done"></i><i class="now"></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="bed-wrap">
+          <div class="bed" id="bed">
+            <span class="bed-dims" id="bedDims">250 × 250 mm bed</span>
+            <div class="sign-on-bed" id="bedSign">OPEN</div>
+            <span class="bed-tag">🖨 My printer · Bambu A1</span>
+          </div>
+        </div>
+        <div class="size-grid">
+          <button class="size-card" onclick="pickSize(this,'desk')"><span class="ic">🪴</span><div class="sz">Desk</div><div class="ds">Letters 80 mm tall</div></button>
+          <button class="size-card sel" onclick="pickSize(this,'wall')"><span class="ic">🖼️</span><div class="sz">Wall</div><div class="ds">Letters 150 mm tall</div></button>
+          <button class="size-card" onclick="pickSize(this,'shop')"><span class="ic">🏪</span><div class="sz">Shopfront</div><div class="ds">Letters 250 mm tall</div></button>
+        </div>
+        <div class="split-card" id="splitCard">
+          <h3>✂️ Too big for one print? No problem.</h3>
+          <p>We'll split it for you into <b>4 numbered pieces</b> that click back together with printed connectors. Same sign — it just prints in parts, like a puzzle.</p>
+          <div class="pieces">
+            <div class="piece">1<small>PIECE</small></div>
+            <div class="piece">2<small>PIECE</small></div>
+            <div class="piece">3<small>PIECE</small></div>
+            <div class="piece">4<small>PIECE</small></div>
+          </div>
+          <div class="split-meta"><span>🧩 Assembly map included</span><span>🔩 No tools to join</span><span>📐 Seams hidden</span></div>
+        </div>
+        <div class="hint" id="fitHint"><span class="ic">✅</span><span>Fits your printer in one piece per letter. Nothing to split, nothing to join.</span></div>
+      </section>
+
+      <!-- ============ STEP 3 · LIGHT ============ -->
+      <section class="view" id="v-step3">
+        <div class="step-head">
+          <div class="of">Step 3 of 6</div>
+          <h2>Pick the glow</h2>
+          <p>Choose how it lights up. Below, peek inside a letter — that's the actual LED strip we'll plan for you.</p>
+          <div class="dots"><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="light-grid">
+          <button class="light-card sel" onclick="pickLight(this)"><div class="thumb th-glow">OPEN</div><b>Glowing front</b><span>The classic shop sign. Faces light up evenly.</span></button>
+          <button class="light-card" onclick="pickLight(this)"><div class="thumb th-halo">OPEN</div><b>Halo glow</b><span>Light spills on the wall behind. Calm &amp; classy.</span></button>
+          <button class="light-card" onclick="pickLight(this)"><div class="thumb th-neon">OPEN</div><b>Neon look</b><span>A bright tube-style line. Party energy.</span></button>
+          <button class="light-card" onclick="pickLight(this)"><div class="thumb th-plain">OPEN</div><b>No light</b><span>Just bold letters. You can add light later.</span></button>
+        </div>
+        <div class="cut-card">
+          <div class="cut-top"><b>👀 Inside your letter</b>
+            <div class="dn-toggle">
+              <button class="on" id="dnDay" onclick="setDN('day')">☀️ Day</button>
+              <button id="dnNight" onclick="setDN('night')">🌙 Night</button>
+            </div>
+          </div>
+          <div class="cut-stage" id="cutStage">
+            <svg viewBox="0 0 320 190" width="100%" role="img" aria-label="Cutaway of a letter showing the LED strip inside">
+              <path d="M60 165 L60 25 Q60 12 74 12 L118 12 Q132 12 132 26 L132 165 L104 165 L104 96 L88 96 L88 165 Z"
+                    fill="#FFFFFF" stroke="#C9D8EA" stroke-width="3"/>
+              <path d="M74 152 L74 30 L118 30 L118 152 L110 152 L110 84 L82 84 L82 152 Z"
+                    fill="none" stroke="#FF6B57" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 13" id="stripPath"/>
+              <g fill="#FFC53D" stroke="#FF9A3D" stroke-width="1.5" id="ledDots">
+                <circle cx="74" cy="140" r="5"/><circle cx="74" cy="112" r="5"/><circle cx="74" cy="84" r="5"/>
+                <circle cx="74" cy="56" r="5"/><circle cx="82" cy="31" r="5"/><circle cx="103" cy="31" r="5"/>
+                <circle cx="118" cy="56" r="5"/><circle cx="118" cy="88" r="5"/><circle cx="118" cy="120" r="5"/><circle cx="114" cy="148" r="5"/>
+              </g>
+              <g font-family="Nunito" font-weight="800" font-size="12.5" fill="#71808E">
+                <text x="152" y="52">← LED strip, glued</text>
+                <text x="152" y="70">around the inside wall</text>
+                <text x="152" y="112">Light bounces off</text>
+                <text x="152" y="130">the white inside →</text>
+                <text x="152" y="168">…and out the front ✨</text>
+              </g>
+              <path d="M140 47 L120 40" stroke="#B9C9DB" stroke-width="2"/>
+              <path d="M140 122 L120 118" stroke="#B9C9DB" stroke-width="2"/>
+              <rect x="30" y="168" width="262" height="7" rx="3.5" fill="#D8E4F2"/>
+              <text x="30" y="162" font-family="Nunito" font-weight="800" font-size="11" fill="#9DB2C8">BACK OF LETTER (sits on the printer bed — flat, no supports)</text>
+            </svg>
+          </div>
+          <p class="cut-note" id="cutNote">In daylight you see the strip hugging the wall. Flip to <b>Night</b> — if any spot glows brighter than the rest, we'll nudge the strip spacing for you before you print.</p>
+        </div>
+      </section>
+
+      <!-- ============ STEP 4 · PLACE & POWER (brief) ============ -->
+      <section class="view" id="v-step4">
+        <div class="step-head">
+          <div class="of">Step 4 of 6</div>
+          <h2>Where will it live?</h2>
+          <p>Tell us indoors or out — we quietly set the plastic, the sealing and the power supply to match.</p>
+          <div class="dots"><i class="done"></i><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i></div>
+        </div>
+        <div class="choice-stack">
+          <button class="choice sel" onclick="pickChoice(this)"><span class="ic">🛋️</span><span><b>Indoors</b><span>On a wall or shelf. Standard plastic, simple plug-in power.</span></span></button>
+          <button class="choice" onclick="pickChoice(this)"><span class="ic">🌧️</span><span><b>Outdoors</b><span>Sun-proof plastic, sealed seams, drain holes and a weatherproof power brick — all added for you.</span></span></button>
+          <button class="choice" onclick="pickChoice(this)"><span class="ic">🔌</span><span><b>Power: plug nearby</b><span>We'll size the power supply and show exactly where the cable exits.</span></span></button>
+        </div>
+        <div style="height:16px"></div>
+        <div class="hint"><span class="ic">🛡️</span><span>We do the maths: total watts, cable length, supply size. If the power brick won't fit the letter, this step stops and tells you — in plain words.</span></div>
+      </section>
+
+      <!-- ============ STEP 5 · LOOK & CHECK (brief) ============ -->
+      <section class="view" id="v-step5">
+        <div class="step-head">
+          <div class="of">Step 5 of 6</div>
+          <h2>Look &amp; final check</h2>
+          <p>Pick your colours — then we run the boring checks so you don't have to.</p>
+          <div class="dots"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="now"></i><i></i></div>
+        </div>
+        <div class="card">
+          <div class="check-line"><div class="tick">✓</div><div><b>Nothing prints in the air</b><span>Every piece sits flat on the bed. No supports, no stringy mess.</span></div></div>
+          <div class="check-line"><div class="tick">✓</div><div><b>The light fits</b><span>LED strip fits every letter, with room to bend at the corners.</span></div></div>
+          <div class="check-line"><div class="tick">✓</div><div><b>Even glow</b><span>Strip spacing matches your letter depth — no bright spots.</span></div></div>
+          <div class="check-line"><div class="tick warn">!</div><div><b>One heads-up</b><span>The “P” is a tight squeeze at this size. It still works — or tap Wall size for extra room.</span></div></div>
+        </div>
+      </section>
+
+      <!-- ============ STEP 6 · PRINT & BUILD ============ -->
+      <section class="view" id="v-step6">
+        <div class="step-head">
+          <div class="of">Step 6 of 6</div>
+          <h2>Print &amp; build 🎉</h2>
+          <p>Everything is checked and packed. One download, then follow the cards in order.</p>
+          <div class="dots"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="now"></i></div>
+        </div>
+        <div class="dl-card">
+          <div class="big">Your sign kit is ready</div>
+          <p>Print files, the assembly map and a shopping list for the LED strip and power supply — all in one tidy file.</p>
+          <button class="btn" onclick="this.textContent='✓ Saved — check your downloads'">⬇ Download my sign kit</button>
+          <div class="dl-meta"><span>🧩 4 pieces</span><span>💡 1.2 m LED strip</span><span>🔌 12 V · 30 W</span></div>
+        </div>
+        <div class="build-title">Build it in this order</div>
+        <label class="build-card"><div class="build-num">1</div><div><b>Print the test piece first</b><span>One small joint + a strip of LED channel. Five minutes that saves a reprint.</span></div><span class="build-check"><input type="checkbox" onchange="this.closest('.build-card').classList.toggle('done',this.checked)"><span class="box">✓</span></span></label>
+        <label class="build-card"><div class="build-num">2</div><div><b>Print all the pieces</b><span>Backs down, faces down — exactly how the files are saved. No supports needed.</span></div><span class="build-check"><input type="checkbox" onchange="this.closest('.build-card').classList.toggle('done',this.checked)"><span class="box">✓</span></span></label>
+        <label class="build-card"><div class="build-num">3</div><div><b>Click the pieces together</b><span>Follow the numbered map. Connectors snap in — dry-fit everything before glue.</span></div><span class="build-check"><input type="checkbox" onchange="this.closest('.build-card').classList.toggle('done',this.checked)"><span class="box">✓</span></span></label>
+        <label class="build-card"><div class="build-num">4</div><div><b>Fit the light, test it lit</b><span>Press the strip in, wire the letters side-by-side, plug in and glow-check <b>before</b> sealing anything.</span></div><span class="build-check"><input type="checkbox" onchange="this.closest('.build-card').classList.toggle('done',this.checked)"><span class="box">✓</span></span></label>
+        <label class="build-card"><div class="build-num">5</div><div><b>Seal it &amp; hang it</b><span>Faces on, outdoor seams sealed if you chose outdoors — then hang it and send us a photo. 📸</span></div><span class="build-check"><input type="checkbox" onchange="this.closest('.build-card').classList.toggle('done',this.checked)"><span class="box">✓</span></span></label>
+        <div class="foot-note">Stuck on any card? Each one opens a 30-second how-to inside the real app.</div>
+      </section>
+
+    </div><!-- /viewport -->
+
+    <!-- bottom step bar -->
+    <div class="stepbar" id="stepbar" style="display:none">
+      <button class="btn btn-ghost back" id="barBack" onclick="nav(-1)">← Back</button>
+      <div class="lbl" id="barLbl">Step 1 of 6</div>
+      <button class="btn btn-blue next" id="barNext" onclick="nav(1)">Next →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const order = ['landing','step1','step2','step3','step4','step5','step6'];
+  const nextLabel = {step1:'Next: How big? →', step2:'Next: The glow →', step3:'Next: Where it lives →',
+                     step4:'Next: Look & check →', step5:'Next: Print & build →', step6:'🎉 Done'};
+  let cur = 'landing';
+  const vp = document.getElementById('viewport');
+
+  function go(id){
+    document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
+    document.getElementById('v-'+id).classList.add('on');
+    cur = id; vp.scrollTop = 0;
+    const bar = document.getElementById('stepbar');
+    if(id==='landing'){ bar.style.display='none'; return; }
+    bar.style.display='flex';
+    const n = order.indexOf(id);
+    document.getElementById('barLbl').textContent = 'Step ' + n + ' of 6';
+    document.getElementById('barNext').textContent = nextLabel[id];
+    document.getElementById('barBack').textContent = id==='step1' ? '← Home' : '← Back';
+  }
+  function nav(d){
+    const n = order.indexOf(cur) + d;
+    if(n < 0 || n >= order.length) return;
+    go(order[n]);
+  }
+  function setWord(w){
+    const word = (w || '').trim() || 'OPEN';
+    document.getElementById('heroWord').textContent = word.toUpperCase();
+    document.getElementById('bedSign').textContent = word.toUpperCase();
+    document.querySelectorAll('[data-word]').forEach(el=>el.textContent = word);
+    document.querySelectorAll('.word-input').forEach(el=>{ if(el.value !== w) el.value = w; });
+  }
+  function pickFont(el){
+    el.parentElement.querySelectorAll('.font-card').forEach(c=>c.classList.remove('sel'));
+    el.classList.add('sel');
+  }
+  function pickLight(el){
+    el.parentElement.querySelectorAll('.light-card').forEach(c=>c.classList.remove('sel'));
+    el.classList.add('sel');
+  }
+  function pickChoice(el){
+    el.classList.toggle('sel');
+  }
+  function pickSize(el, size){
+    el.parentElement.querySelectorAll('.size-card').forEach(c=>c.classList.remove('sel'));
+    el.classList.add('sel');
+    const bed = document.getElementById('bed'), split = document.getElementById('splitCard'),
+          hint = document.getElementById('fitHint'), dims = document.getElementById('bedDims');
+    if(size==='shop'){
+      bed.classList.add('over'); split.classList.add('show'); hint.style.display='none';
+      dims.textContent = '250 × 250 mm bed · sign is 690 mm wide';
+    } else {
+      bed.classList.remove('over'); split.classList.remove('show'); hint.style.display='flex';
+      dims.textContent = size==='desk' ? '250 × 250 mm bed · letters 80 mm' : '250 × 250 mm bed · letters 150 mm';
+    }
+  }
+  function setDN(mode){
+    const stage = document.getElementById('cutStage');
+    stage.classList.toggle('night', mode==='night');
+    document.getElementById('dnDay').classList.toggle('on', mode==='day');
+    document.getElementById('dnNight').classList.toggle('on', mode==='night');
+    document.getElementById('cutNote').innerHTML = mode==='night'
+      ? 'Night view: the dots spread their light evenly — <b>no hot spots</b> on this letter. If one appeared, we\'d space the strip wider and tell you here.'
+      : 'In daylight you see the strip hugging the wall. Flip to <b>Night</b> — if any spot glows brighter than the rest, we\'ll nudge the strip spacing for you before you print.';
+  }
+  function setFrame(kind){
+    const dev = document.getElementById('device');
+    dev.classList.toggle('tablet', kind==='tablet');
+    dev.classList.toggle('phone', kind==='phone');
+    document.getElementById('tgPhone').classList.toggle('on', kind==='phone');
+    document.getElementById('tgTablet').classList.toggle('on', kind==='tablet');
+  }
+</script>
+</body>
+</html>

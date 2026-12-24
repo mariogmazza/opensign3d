@@ -1,6 +1,33 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { project } from '../state/project';
-import { currentAssessment, currentParts, currentPermit, building } from '../state/derived';
+import {
+  currentAssessment,
+  currentDisplay,
+  currentLayout,
+  currentLed,
+  currentParts,
+  currentPermit,
+  currentPlan,
+  currentPower,
+  currentWeather,
+  building,
+} from '../state/derived';
+import { openPresent } from './present-launch';
+import { assemblyT, reducedMotion, stageFocus } from '../state/preview';
+import {
+  buildPartsScene,
+  buyItemAnchor,
+  cutPlanes,
+  finishFor,
+  stripPointLayer,
+  timelineVisibility,
+  weatherScene,
+  wiringScene,
+  type BuyItemKey,
+} from '../viewport/scene-data';
+import { ledProduct } from '../led/products';
+import type { SceneSpec } from '../viewport/Scene3D';
+import { SceneLazy } from './scene-lazy';
 import { totalGrams } from '../kernel/part-set';
 import { material } from '../data/materials';
 import { buildKitZip, build3mf, buildStlZip, buildDxf, buildFacesSvg } from '../export/exporters';
@@ -21,6 +48,13 @@ export function StepPrint() {
   const assessment = currentAssessment.value;
   const mat = material(p.material);
   const [note, setNote] = useState<string | null>(null);
+  // Wave 8C buy-list UI (chips + tappable rows) rides the lazy minis chunk.
+  const [m8, setM8] = useState<typeof import('./minis8c') | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('./minis8c').then((m) => { if (live) setM8(m); });
+    return () => { live = false; };
+  }, []);
 
   const firstError = assessment?.verdicts.find((v) => v.level === 'error');
   const blocked = !permit;
@@ -54,8 +88,206 @@ export function StepPrint() {
   const ordered = parts ? [...parts].sort((a, b) => a.printOrder - b.printOrder) : [];
   const pieceCount = new Set(ordered.map((pt) => pt.pieceNumber).filter((n) => n !== null)).size;
 
+  /* ---- §6.1 build-order step-through ---- */
+  const N = ordered.length;
+  const k = Math.max(0, Math.min(N, Math.round(assemblyT.value * N)));
+  const [playing, setPlaying] = useState(false);
+  const [dropT, setDropT] = useState(1);
+  const partsRef = useRef<typeof parts>(null);
+  // Any parts rebuild resets the timeline to fully assembled + paused.
+  useEffect(() => {
+    if (partsRef.current !== parts) {
+      partsRef.current = parts;
+      assemblyT.value = 1;
+      setPlaying(false);
+    }
+  }, [parts]);
+  // Playback: one part per 450ms, whole run capped at 12s, no loop.
+  useEffect(() => {
+    if (!playing || N === 0) return;
+    const interval = Math.min(450, 12000 / N);
+    const id = setInterval(() => {
+      const cur = Math.round(assemblyT.value * N);
+      if (cur >= N) {
+        setPlaying(false);
+        return;
+      }
+      assemblyT.value = (cur + 1) / N;
+      if (cur + 1 >= N) setPlaying(false);
+    }, interval);
+    return () => clearInterval(id);
+  }, [playing, N]);
+  // Newest part drops in (+18mm Z, fade, 300ms) — instant if reduced motion.
+  useEffect(() => {
+    if (reducedMotion || k === 0) {
+      setDropT(1);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const p2 = Math.min(1, (t - t0) / 300);
+      setDropT(p2);
+      if (p2 < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [k]);
+
+  const finish = finishFor(p.material);
+
+  /* ---- §6.2 buy-list anchors: tap an item, see where it goes ---- */
+  const led = currentLed.value;
+  const power = currentPower.value;
+  const weather = currentWeather.value;
+  const plan = currentPlan.value;
+  const [anchorKey, setAnchorKey] = useState<BuyItemKey | null>(null);
+  const anchorCtx = { power, led, weather, parts, plan };
+  const anchor = anchorKey ? buyItemAnchor(anchorKey, anchorCtx) : null;
+  const toggleAnchor = (key: BuyItemKey) => {
+    const next = anchorKey === key ? null : key;
+    setAnchorKey(next);
+    if (!next) {
+      stageFocus.value = { kind: 'none' };
+      return;
+    }
+    const a = buyItemAnchor(key, anchorCtx);
+    if (!a) return;
+    stageFocus.value =
+      a.focusKind === 'psu'
+        ? { kind: 'psu' }
+        : a.focusKind === 'glyph'
+          ? { kind: 'glyph', glyphIndex: a.glyphIndex! }
+          : a.focusKind === 'parts'
+            ? { kind: 'parts', partIds: a.partIds! }
+            : { kind: 'none' };
+  };
+  const anchorFocus =
+    anchor?.focusKind === 'parts'
+      ? ({ kind: 'parts', partIds: anchor.partIds! } as const)
+      : anchor?.focusKind === 'glyph'
+        ? ({ kind: 'glyph', glyphIndex: anchor.glyphIndex! } as const)
+        : ({ kind: 'none' } as const);
+  const partsScene =
+    parts && !building.value
+      ? buildPartsScene(ordered, {
+          colors: p.colors,
+          finish,
+          focus: anchor ? anchorFocus : { kind: 'none' },
+          dimOpacity: anchorKey === 'seams' ? 0.4 : 0.15,
+          faceLifted: anchorKey === 'strip',
+          visibleOrders: anchor ? null : timelineVisibility(ordered, N ? k / N : 1),
+          newestOrder: anchor ? null : k > 0 ? k : null,
+          dropT,
+        })
+      : null;
+  // Anchors that need stage overlays (wiring, gland, cuts, strip
+  // points) ride a fresh stage build — same parts data, no kernel.
+  const overlayAnchor =
+    anchorKey === 'psu' || anchorKey === 'strip' || anchorKey === 'gland' ||
+    anchorKey === 'fuses' || anchorKey === 'seams';
+  if (partsScene && overlayAnchor) partsScene.buildKey += `-ov${anchorKey}`;
+  const stripPts =
+    anchorKey === 'strip' && led
+      ? stripPointLayer(led.glyphs, ledProduct(p.ledProductId), p.depthMm, material(p.material).adhesion.baseMinMm)
+      : null;
+  const anchorWiring =
+    (anchorKey === 'psu' || anchorKey === 'fuses') && power && led
+      ? wiringScene(power, led.glyphs, weather?.glandGlyphIndex ?? null, p.depthMm, p.psuLocation)
+      : null;
+  const buildSpec: SceneSpec | null = partsScene
+    ? {
+        key: `build-${partsScene.buildKey}-a${anchorKey ?? 'none'}-k${anchor ? 'all' : k}-d${Math.round(dropT * 24)}`,
+        glyphs: 'all',
+        view: anchor ? anchor.view : 'three-quarter',
+        parts: partsScene,
+        keyLightScale: finish.lightBoost,
+        wiring: anchorWiring,
+        wiringOpacity: anchorKey === 'psu' ? 0.25 : 1,
+        psuDimmed: anchorKey === 'fuses',
+        psuPulseSeq: anchorKey === 'psu' ? 1 : undefined,
+        weather:
+          anchorKey === 'gland' && weather && led ? weatherScene(weather, led.glyphs) : null,
+        cuts:
+          anchorKey === 'seams' && plan && currentLayout.value
+            ? cutPlanes(plan, currentLayout.value.glyphs)
+            : null,
+        depthMm: p.depthMm,
+        stripPoints: stripPts,
+      }
+    : null;
+  const newest = ordered.find((pt) => pt.printOrder === k);
+  const buildLabel =
+    N === 0
+      ? 'Building your pieces…'
+      : k >= N
+        ? `Ready to print — ${N} parts, about ${Math.round(totalGrams(ordered))} g`
+        : k === 0
+          ? `Part 0 of ${N} — press play and watch it come together`
+          : `Part ${k} of ${N} — ${newest?.name ?? ''}`;
+  const scrubTo = (v: number) => {
+    setPlaying(false);
+    assemblyT.value = N ? v / N : 1;
+  };
+
   return (
     <>
+      <Card>
+        <h2 class="question" style={{ fontSize: 22 }}>
+          Watch it come together
+        </h2>
+        <p class="lede">
+          Your sign, assembling itself in print order — every part lands in its finished
+          place.
+        </p>
+        <span class="honesty-chip">Exact — your real shapes</span>
+        {p.lightingMode !== 'none' && m8 && (
+          <m8.BuyFocusChips ctx={anchorCtx} active={anchorKey} onToggle={toggleAnchor} fuseNote={anchorKey === 'fuses' && permit ? (permit.power.partsList.find((i) => i.label.toLowerCase().includes('fuse'))?.note ?? '') : ''} />
+        )}
+        <div style={{ marginTop: 10 }}>
+          <SceneLazy
+            spec={buildSpec}
+            label="Your sign assembling itself in print order"
+            legend={['Parts appear in print order, in their finished places — piece 1 is your fit test.']}
+          />
+        </div>
+        {blocked && <p class="scene-note">Downloads are locked — {blockedReason}</p>}
+        <div class="build-controls">
+          <button
+            type="button"
+            class="play-btn"
+            aria-label={playing ? 'Pause the build' : 'Play the build'}
+            onClick={() => {
+              if (!playing && k >= N) assemblyT.value = 0;
+              setPlaying(!playing);
+            }}
+          >
+            {playing ? '❚❚' : '▶'}
+          </button>
+          <div class="build-slider">
+            <input
+              type="range"
+              min={0}
+              max={N}
+              step={1}
+              value={k}
+              aria-label="Build progress — which part are we on"
+              onInput={(e) => scrubTo(Number((e.target as HTMLInputElement).value))}
+            />
+          </div>
+        </div>
+        <p class="build-label" aria-live="polite">
+          {buildLabel}
+        </p>
+        <div style={{ marginTop: 14 }}>
+          <BigButton blue onClick={openPresent}>
+            {building.value || !currentDisplay.value
+              ? 'Building your sign…'
+              : 'Present my sign — see it in its place'}
+          </BigButton>
+        </div>
+      </Card>
+
       <Card>
         <h2 class="question">Print & build</h2>
         <p class="lede">
@@ -69,11 +301,18 @@ export function StepPrint() {
           <ul class="num-list piece-list">
             {ordered.map((pt) => (
               <li key={pt.id}>
-                <b>
-                  {pt.printOrder}. {pt.name}
-                </b>{' '}
-                — {pt.sizeMm.map((v) => Math.round(v)).join(' × ')} mm · {pt.grams.toFixed(0)} g
-                {pt.pieceNumber === 1 && pt.printOrder <= 3 ? ' · fit test first' : ''}
+                <button
+                  type="button"
+                  class="piece-rowbtn"
+                  aria-label={`Show the build up to part ${pt.printOrder}: ${pt.name}`}
+                  onClick={() => scrubTo(pt.printOrder)}
+                >
+                  <b>
+                    {pt.printOrder}. {pt.name}
+                  </b>{' '}
+                  — {pt.sizeMm.map((v) => Math.round(v)).join(' × ')} mm · {pt.grams.toFixed(0)} g
+                  {pt.pieceNumber === 1 && pt.printOrder <= 3 ? ' · fit test first' : ''}
+                </button>
               </li>
             ))}
           </ul>
@@ -152,38 +391,7 @@ export function StepPrint() {
             What the kit can't print — the same list that's in START-HERE.txt, from the wiring
             plan the checks approved.
           </p>
-          <ul class="num-list">
-            {permit.power.partsList.map((i) => (
-              <li key={i.label}>
-                <b>{i.label}</b> — {i.qty}
-                {i.note ? ` · ${i.note}` : ''}
-              </li>
-            ))}
-            {p.environment !== 'indoor' && permit.weather.glandGlyphIndex != null && (
-              <li>
-                <b>Cable gland M12×1.5 / PG7</b> — 1 · for the printed boss on letter{' '}
-                {permit.layout.glyphs[permit.weather.glandGlyphIndex]?.char ?? ''}
-              </li>
-            )}
-            {p.environment !== 'indoor' && (
-              <li>
-                <b>Neutral-cure silicone / MS-polymer sealant</b> — 1 tube · for the inside seam
-                beads (never acetoxy near electronics)
-              </li>
-            )}
-            {(() => {
-              const bossSeams = permit.kernel.connectorOutcomes.filter(
-                (o) => o.connector === 'boss' && o.applied,
-              ).length;
-              return bossSeams > 0 ? (
-                <li>
-                  <b>M3 heat-set inserts + M3 × 12 socket screws</b> — {bossSeams} pair
-                  {bossSeams > 1 ? 's' : ''} · one pair per screw-boss seam (the reversible
-                  joints on your assembly map)
-                </li>
-              ) : null;
-            })()}
-          </ul>
+          {m8 && <m8.BuyRows permit={permit} env={p.environment} ctx={anchorCtx} active={anchorKey} onToggle={toggleAnchor} />}
         </Card>
       )}
     </>

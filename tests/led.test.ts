@@ -49,15 +49,15 @@ describe('LED product library (ENG §3.1)', () => {
       expect(p.widthMm).toBeGreaterThan(0);
       expect(p.ledsPerM).toBeGreaterThan(0);
       expect(p.cutEveryMm).toBeGreaterThan(0);
-      expect([12, 24]).toContain(p.voltage);
+      expect([5, 12, 24]).toContain(p.voltage);
       if (p.kind === 'module') expect(p.wattsPerModule).toBeGreaterThan(0);
       else expect(p.wattsPerM).toBeGreaterThan(0);
     }
   });
-  it('the default project product exists and is a 12 V strip', () => {
+  it('the default project product exists and is the 5 V maker strip (dossier R1)', () => {
     const p = ledProduct(defaultProject().ledProductId);
     expect(p.kind).toBe('strip');
-    expect(p.voltage).toBe(12);
+    expect(p.voltage).toBe(5);
   });
 });
 
@@ -66,7 +66,7 @@ describe('centreline layout on real glyphs', () => {
 
   it('I at 150 mm: strip length is sane (a centreline, not a perimeter)', () => {
     const layout = layoutText(anton, 'I', 150);
-    const led = layoutLeds(layout.glyphs, { ...BASE, product: ledProduct('strip-8mm-60') });
+    const led = layoutLeds(layout.glyphs, { ...BASE, product: ledProduct('strip-10mm-60') });
     const g = led.glyphs[0]!;
     // The stem centreline runs most of the letter height — and is NOT
     // the ~358 mm outline perimeter a broken skeleton would report.
@@ -74,12 +74,12 @@ describe('centreline layout on real glyphs', () => {
     expect(g.totalLengthMm).toBeLessThan(200);
     expect(g.runs.length).toBe(1);
     expect(g.wireHole).not.toBeNull();
-    expect(g.minClearWidthMm).toBeGreaterThan(10); // fits the 8 mm strip
+    expect(g.minClearWidthMm).toBeGreaterThan(10); // fits the 10 mm strip
   });
 
   it('O at 150 mm: one loop run, length near the centreline perimeter', () => {
     const layout = layoutText(anton, 'O', 150);
-    const led = layoutLeds(layout.glyphs, { ...BASE, product: ledProduct('strip-8mm-60') });
+    const led = layoutLeds(layout.glyphs, { ...BASE, product: ledProduct('strip-10mm-60') });
     const g = led.glyphs[0]!;
     expect(g.totalLengthMm).toBeGreaterThan(250);
     expect(g.totalLengthMm).toBeLessThan(430);
@@ -88,7 +88,7 @@ describe('centreline layout on real glyphs', () => {
 
   it('cut points snap down to the product interval and report the offcut', () => {
     const layout = layoutText(anton, 'I', 150);
-    const led = layoutLeds(layout.glyphs, { ...BASE, product: ledProduct('strip-8mm-60') });
+    const led = layoutLeds(layout.glyphs, { ...BASE, product: ledProduct('strip-10mm-60') });
     const run = led.glyphs[0]!.runs[0]!;
     expect(run.fittedMm % 50).toBe(0);
     expect(run.fittedMm).toBeLessThanOrEqual(run.lengthMm);
@@ -97,16 +97,16 @@ describe('centreline layout on real glyphs', () => {
 
   it('watts come from the fitted length × the product W/m, and the PSU rounds up a stocked size', () => {
     const layout = layoutText(anton, 'OPEN', 150);
-    const led = layoutLeds(layout.glyphs, { ...BASE, product: ledProduct('strip-8mm-60') });
-    expect(led.totalWatts).toBeCloseTo((led.fittedLengthMm / 1000) * 9.6, 1);
+    const led = layoutLeds(layout.glyphs, { ...BASE, product: ledProduct('strip-10mm-60') });
+    expect(led.totalWatts).toBeCloseTo((led.fittedLengthMm / 1000) * 14.4, 1);
     expect(led.psu.watts).toBe(autoPsu(led.totalWatts).watts);
-    expect(led.psu.loadPct).toBeLessThanOrEqual(100 / 1.3 + 0.01);
+    expect(led.psu.loadPct).toBeLessThanOrEqual(100 / 1.25 + 0.01);
   });
 });
 
 describe('fit gate fixtures (EL-01 / EL-06)', () => {
-  it('an 8 mm stroke cannot fit an 8 mm strip: EL-01 blocks with the letter named', () => {
-    const led = layoutLeds([frameGlyph(8)], { ...BASE, product: ledProduct('strip-8mm-60') });
+  it('an 8 mm stroke cannot fit a 10 mm strip: EL-01 blocks with the letter named', () => {
+    const led = layoutLeds([frameGlyph(8)], { ...BASE, product: ledProduct('strip-10mm-60') });
     expect(led.glyphs[0]!.minClearWidthMm).toBeLessThan(10);
     const verdicts = assessStep3(projectWith({}), led);
     const el01 = verdicts.find((v) => v.id === 'EL-01');
@@ -116,13 +116,13 @@ describe('fit gate fixtures (EL-01 / EL-06)', () => {
   });
 
   it('the same letter passes with room to spare at a 30 mm stroke', () => {
-    const led = layoutLeds([frameGlyph(30)], { ...BASE, product: ledProduct('strip-8mm-60') });
+    const led = layoutLeds([frameGlyph(30)], { ...BASE, product: ledProduct('strip-10mm-60') });
     const verdicts = assessStep3(projectWith({}), led);
     expect(verdicts.some((v) => v.id === 'EL-01' && v.level === 'error')).toBe(false);
   });
 
   it('a 3 mm slit has nowhere for a wire hole: EL-06 blocks (never silent)', () => {
-    const led = layoutLeds([frameGlyph(3)], { ...BASE, product: ledProduct('strip-8mm-60') });
+    const led = layoutLeds([frameGlyph(3)], { ...BASE, product: ledProduct('strip-10mm-60') });
     expect(led.glyphs[0]!.wireHole).toBeNull();
     const verdicts = assessStep3(projectWith({}), led);
     expect(verdicts.find((v) => v.id === 'EL-06')?.level).toBe('error');
@@ -147,7 +147,7 @@ describe('diffusion D/P (ENG §3.3)', () => {
   it('the verdict flips with depth: shallow dots, deeper even', () => {
     const anton = loadFontFile('Anton-Regular.ttf');
     const layout = layoutText(anton, 'I', 150);
-    const product = ledProduct('strip-8mm-60'); // P = 16.7 mm
+    const product = ledProduct('strip-10mm-60'); // P = 16.7 mm
     const shallow = layoutLeds(layout.glyphs, { ...BASE, depthMm: 18, product });
     expect(shallow.diffusion.verdict).toBe('dots');
     const deep = layoutLeds(layout.glyphs, { ...BASE, depthMm: 60, product });
@@ -160,7 +160,7 @@ describe('diffusion D/P (ENG §3.3)', () => {
     const led = layoutLeds(layout.glyphs, {
       ...BASE,
       depthMm: 18,
-      product: ledProduct('strip-8mm-60'),
+      product: ledProduct('strip-10mm-60'),
     });
     const even = assessStep3(projectWith({ qualityTarget: 'even', depthMm: 18 }), led);
     expect(even.find((v) => v.id === 'EL-07')?.level).toBe('error');
@@ -171,17 +171,17 @@ describe('diffusion D/P (ENG §3.3)', () => {
   it('a denser strip halves the pitch and rescues a shallow letter', () => {
     const anton = loadFontFile('Anton-Regular.ttf');
     const layout = layoutText(anton, 'I', 150);
-    const sparse = layoutLeds(layout.glyphs, { ...BASE, depthMm: 24, product: ledProduct('strip-8mm-60') });
-    const dense = layoutLeds(layout.glyphs, { ...BASE, depthMm: 24, product: ledProduct('strip-8mm-120') });
+    const sparse = layoutLeds(layout.glyphs, { ...BASE, depthMm: 24, product: ledProduct('strip-10mm-60') });
+    const dense = layoutLeds(layout.glyphs, { ...BASE, depthMm: 24, product: ledProduct('strip-10mm-120') });
     expect(dense.diffusion.ratio).toBeGreaterThan(sparse.diffusion.ratio * 1.9);
     expect(dense.diffusion.verdict).toBe('even');
   });
 });
 
 describe('power: PSU + voltage drop (ENG §3.4, R9)', () => {
-  it('autoPsu picks the smallest stocked size over load × 1.3', () => {
-    expect(autoPsu(10).watts).toBe(15);
-    expect(autoPsu(40).watts).toBe(60);
+  it('autoPsu picks the smallest LRS size over load × 1.25 (dossier R4/R10)', () => {
+    expect(autoPsu(10).watts).toBe(35);
+    expect(autoPsu(40).watts).toBe(50);
     expect(autoPsu(100).watts).toBe(150);
   });
 
@@ -190,12 +190,12 @@ describe('power: PSU + voltage drop (ENG §3.4, R9)', () => {
     const layout = layoutText(anton, 'OPEN', 150);
     const led = layoutLeds(layout.glyphs, {
       ...BASE,
-      product: ledProduct('strip-8mm-120'),
+      product: ledProduct('strip-10mm-120'),
       psuOverrideW: 15,
     });
     expect(led.psu.loadPct).toBeGreaterThan(80);
     const verdicts = assessStep3(
-      projectWith({ psuOverrideW: 15, ledProductId: 'strip-8mm-120' }),
+      projectWith({ psuOverrideW: 15, ledProductId: 'strip-10mm-120' }),
       led,
     );
     expect(verdicts.find((v) => v.id === 'EL-04')?.level).toBe('error');
@@ -222,10 +222,10 @@ describe('power: PSU + voltage drop (ENG §3.4, R9)', () => {
         })),
       };
     });
-    const led = layoutLeds(glyphs, { ...BASE, product: ledProduct('strip-8mm-120') });
+    const led = layoutLeds(glyphs, { ...BASE, product: ledProduct('strip-10mm-120') });
     expect(led.longestFeedMm).toBeGreaterThan(5000);
     expect(led.drop.injectionPoints).toBeGreaterThanOrEqual(1);
-    const verdicts = assessStep3(projectWith({ ledProductId: 'strip-8mm-120' }), led);
+    const verdicts = assessStep3(projectWith({ ledProductId: 'strip-10mm-120' }), led);
     expect(verdicts.some((v) => v.id === 'DROP')).toBe(true);
   });
 
@@ -242,13 +242,13 @@ describe('power: PSU + voltage drop (ENG §3.4, R9)', () => {
 
   it('PSU inside the largest letter: a brick that cannot fit blocks (EL-05)', () => {
     const small = { ...frameGlyph(30), widthMm: 60, heightMm: 60 };
-    const led = layoutLeds([small], { ...BASE, product: ledProduct('strip-8mm-120'), psuOverrideW: undefined });
+    const led = layoutLeds([small], { ...BASE, product: ledProduct('strip-10mm-120'), psuOverrideW: undefined });
     // Force a big load so the auto PSU is a big brick: use many letters.
     const many = Array.from({ length: 12 }, () => ({ ...small }));
-    const big = layoutLeds(many, { ...BASE, product: ledProduct('strip-8mm-120') });
+    const big = layoutLeds(many, { ...BASE, product: ledProduct('strip-10mm-120') });
     void led;
     const verdicts = assessStep3(
-      projectWith({ ledProductId: 'strip-8mm-120', psuLocation: 'inside-largest-letter' }),
+      projectWith({ ledProductId: 'strip-10mm-120', psuLocation: 'inside-largest-letter' }),
       big,
     );
     expect(verdicts.find((v) => v.id === 'EL-05')?.level).toBe('error');

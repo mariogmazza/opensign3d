@@ -2,9 +2,10 @@ import { useEffect, useRef } from 'preact/hooks';
 import { useSignalEffect } from '@preact/signals';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { currentDisplay, building, type DisplayGlyph } from '../state/derived';
+import { buildError, currentDisplay, building, type DisplayGlyph } from '../state/derived';
 import { project } from '../state/project';
 import { facesLifted } from '../state/ui';
+import { stageView } from '../state/preview';
 import type { BuiltMesh } from '../kernel/build-solid';
 
 /**
@@ -90,9 +91,17 @@ export function Viewport3D() {
     const display = currentDisplay.value;
     const colors = project.value.colors;
     const lifted = facesLifted.value;
+    // §1.3: a build error keeps the last good sign on stage, DIMMED —
+    // never blanked (a vanished sign reads as a crash).
+    const dimmed = !!buildError.value;
+    // Wave 8B §1.2: the depth stepper steers this stage to the side
+    // (profile) preset via the shared stageView signal; the "Back to
+    // the front view" chip restores three-quarter. Camera jumps —
+    // this viewport has no tween support.
+    const view = stageView.value;
     const state = stateRef.current;
     if (!state || !display) return;
-    applyDisplay(state, display, colors, lifted);
+    applyDisplay(state, display, colors, lifted, view, dimmed);
   });
 
   const totalVolume = (currentDisplay.value ?? []).reduce(
@@ -101,7 +110,7 @@ export function Viewport3D() {
   );
   const status = building.value
     ? 'BUILDING…'
-    : currentDisplay.value
+    : currentDisplay.value && currentDisplay.value.length > 0
       ? `${Math.round(totalVolume).toLocaleString()} MM³ · DRAG TO SPIN · PINCH TO ZOOM`
       : 'TYPE YOUR WORDS TO BUILD';
 
@@ -112,7 +121,12 @@ export function Viewport3D() {
   );
 }
 
-function meshObject(mesh: BuiltMesh, color: string, opacity = 1): THREE.Mesh | null {
+export function meshObject(
+  mesh: BuiltMesh,
+  color: string,
+  opacity = 1,
+  opts: { emissive?: string; emissiveIntensity?: number } = {},
+): THREE.Mesh | null {
   if (mesh.triVerts.length === 0) return null;
   const stride = mesh.numProp;
   const count = mesh.vertProperties.length / stride;
@@ -133,6 +147,8 @@ function meshObject(mesh: BuiltMesh, color: string, opacity = 1): THREE.Mesh | n
     metalness: 0.04,
     transparent: opacity < 1,
     opacity,
+    emissive: opts.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
+    emissiveIntensity: opts.emissiveIntensity ?? 0,
   });
   return new THREE.Mesh(geometry, material);
 }
@@ -152,6 +168,8 @@ function applyDisplay(
   display: DisplayGlyph[],
   colors: { shell: string; base: string; face: string },
   lifted: boolean,
+  view: string = 'three-quarter',
+  dimmed = false,
 ): void {
   if (state.signMesh) {
     state.scene.remove(state.signMesh);
@@ -166,16 +184,17 @@ function applyDisplay(
   const group = new THREE.Group();
   const box = new THREE.Box3();
   for (const glyph of display) {
+    const dim = dimmed ? 0.35 : 1;
     const entries: Array<[BuiltMesh, string, number]> = [
-      [glyph.base, colors.base, 1],
-      [glyph.shell, colors.shell, 1],
-      [glyph.face, colors.face, lifted ? 0.45 : 1],
+      [glyph.base, colors.base, dim],
+      [glyph.shell, colors.shell, dim],
+      [glyph.face, colors.face, (lifted ? 0.45 : 1) * dim],
     ];
     for (const [mesh, color, opacity] of entries) {
       const obj = meshObject(mesh, color, opacity);
       if (!obj) continue;
       obj.position.set(glyph.minX, glyph.minY, 0);
-      if (opacity < 1) obj.position.z += 34; // the face, lifted clear
+      if (mesh === glyph.face && lifted) obj.position.z += 34; // the face, lifted clear
       group.add(obj);
       obj.geometry.computeBoundingBox();
       const bb = obj.geometry.boundingBox!.clone();
@@ -194,7 +213,13 @@ function applyDisplay(
   box.getSize(size);
   const radius = Math.max(size.x, size.y, size.z) * 0.72 + 40;
   state.controls.target.copy(centre);
-  const dir = new THREE.Vector3(0.35, -1, 0.52).normalize();
+  const dir = (
+    view === 'side'
+      ? new THREE.Vector3(1, 0, 0.28)
+      : view === 'front'
+        ? new THREE.Vector3(0, -1, 0.3)
+        : new THREE.Vector3(0.35, -1, 0.52)
+  ).normalize();
   state.camera.position.copy(centre).addScaledVector(dir, radius * 2.1);
   state.camera.near = Math.max(1, radius / 50);
   state.camera.far = radius * 30;

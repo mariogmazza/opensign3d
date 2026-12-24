@@ -1,13 +1,42 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { project, updateProject, clampLetterHeight } from '../state/project';
-import { currentLayout, currentPlan, building } from '../state/derived';
-import { PRINTERS, resolvePrinter, usableBed } from '../data/printers';
+import {
+  currentLayout,
+  currentPlan,
+  currentDisplay,
+  currentParts,
+  building,
+} from '../state/derived';
+import { PRINTERS, resolvePrinter } from '../data/printers';
 import { MATERIALS, MATERIAL_IDS, material } from '../data/materials';
-import { planSplits } from '../splitting/planner';
 import { assessStep2 } from '../checks/step2';
-import { CONNECTORS } from '../splitting/planner';
+import { CONNECTORS, type SplitPlan } from '../splitting/planner';
 import { Card, BigButton, StepperSheet } from './components';
-import { BedPlate } from './bedplate';
+type BedPlateComponent = typeof import('./bedplate').BedPlate;
+/** The flat bed plan rides its own chunk (bundle cap) — it is a
+ *  below-the-stage detail view; a same-size note shows while it lands. */
+function BedPlateLazy(props: Parameters<BedPlateComponent>[0]) {
+  const [Comp, setComp] = useState<BedPlateComponent | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('./bedplate').then((m) => { if (live) setComp(() => m.BedPlate); });
+    return () => { live = false; };
+  }, []);
+  if (!Comp) return <p class="lede">Loading the flat bed plan…</p>;
+  return <Comp {...props} />;
+}
+import { SceneLazy } from './scene-lazy';
+import type { SceneSpec } from '../viewport/Scene3D';
+import {
+  bedLoads,
+  connectorVisibility,
+  cutPlanes,
+  finishFor,
+  plansByPrinter,
+  wallScene,
+} from '../viewport/scene-data';
+import { BedMini, FinishStrip } from './minis';
+import { stageView } from '../state/preview';
 import { cutEditorOpen } from '../state/ui';
 
 const SIZE_CARDS = [
@@ -24,28 +53,187 @@ export function StepSize() {
   const printer = resolvePrinter(p);
   const mat = material(p.material);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [bedPlanOpen, setBedPlanOpen] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 760,
+  );
+  const [bedLoadIdx, setBedLoadIdx] = useState(0);
+  const [pulseSeq, setPulseSeq] = useState(0);
   const verdicts = assessStep2(p, plan);
+  const finish = finishFor(p.material);
 
-  // Pieces-per-printer badges: the same planner, run per preset, so the
-  // card you tap never promises a fit the planner wouldn't give you.
+  /* Wave 8B §2.4: flipping the flush toggle while the stage shows the
+   * back pulses the connector parts (Scene3D runs the 600ms pulse;
+   * it is skipped under reduced motion). */
+  const prevFlush = useRef(p.flushMount);
+  useEffect(() => {
+    if (prevFlush.current !== p.flushMount) {
+      prevFlush.current = p.flushMount;
+      if (stageView.value === 'back') setPulseSeq((s) => s + 1);
+    }
+  }, [p.flushMount]);
+
+  /* Wave 8B §0/§2: the stage context for this step, steered by the
+   * context chip row (and by size/printer/back selections below). */
+  const sv = stageView.value;
+  const ctx: 'sign' | 'wall' | 'bed' | 'back' =
+    sv === 'wall' || sv === 'bed' || sv === 'back' ? sv : 'sign';
+  const displayReady = !!currentDisplay.value && !building.value;
+  const glyphKey = `${plan?.planKey ?? ''}-${p.depthMm}-${p.colors.face}-${p.colors.shell}-${p.colors.base}-${p.material}`;
+
+  /* Wave 7: the split, in 3D — amber sheets are the real cut planes.
+   * Wave 8B §2.3: the whole-glyph stage also wears the material finish. */
+  const splitSpec: SceneSpec | null =
+    plan && layout && displayReady
+      ? {
+          key: `split-${plan.planKey ?? ''}-${plan.cuts.map((c) => `${c.glyphIndex}${c.axis}${Math.round(c.atMm)}`).join(',')}-${glyphKey}`,
+          glyphs: 'all',
+          view: 'front',
+          cuts: cutPlanes(plan, layout.glyphs),
+          depthMm: p.depthMm,
+          finishRoughness: finish.roughness,
+          keyLightScale: finish.lightBoost,
+        }
+      : null;
+
+  /* Wave 8B §2.1: the wall scene — the same whole glyphs, mounted at
+   * true scale between a door and a person. No cut planes here. */
+  const wallSpec: SceneSpec | null =
+    layout && displayReady
+      ? {
+          key: `wall-${glyphKey}-${Math.round(layout.widthMm)}`,
+          glyphs: 'all',
+          view: 'wall',
+          wallScene: wallScene(layout),
+          depthMm: p.depthMm,
+          finishRoughness: finish.roughness,
+          keyLightScale: finish.lightBoost,
+        }
+      : null;
+
+  // Per-printer plans: the same planner, run per preset — Wave 8B
+  // keeps the FULL SplitPlan per printer (8A's predecessor kept only
+  // pieces.length) so the bed scene and card minis read real plans.
+  // No planner runs beyond what this memo already did.
+  const planByPrinter = useMemo(() => {
+    if (!layout) return new Map<string, SplitPlan>();
+    return plansByPrinter(layout.glyphs, {
+      depthMm: p.depthMm,
+      environment: p.environment,
+      flushMount: p.flushMount,
+      manualCuts: p.manualCuts,
+      customBed: p.customBed,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, p.depthMm, p.environment, p.flushMount, p.manualCuts, p.customBed]);
   const badgeByPrinter = useMemo(() => {
     const map = new Map<string, number>();
-    if (!layout) return map;
-    for (const pr of PRINTERS) {
-      const usable = usableBed(pr);
-      const pl = planSplits(layout.glyphs, {
-        usable: { x: usable.x, y: usable.y },
-        depthMm: p.depthMm,
-        environment: p.environment,
-        flushMount: p.flushMount,
-        manualCuts: p.manualCuts,
-        planKey: '',
-      });
-      map.set(pr.id, pl.pieces.length);
-    }
+    for (const [id, pl] of planByPrinter) map.set(id, pl.pieces.length);
     return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, p.depthMm, p.environment, p.flushMount, p.manualCuts]);
+  }, [planByPrinter]);
+
+  /* Wave 8B §2.2: the bed scene for the SELECTED printer — slabs are
+   * the planner's real piece footprints, shelf-packed by the same
+   * shelfPack the flat BedPlate uses. */
+  const bedPlan = planByPrinter.get(printer.id) ?? plan;
+  const loads = bedPlan ? bedLoads(bedPlan, printer) : null;
+  const loadIdx = loads ? Math.min(bedLoadIdx, loads.bands - 1) : 0;
+  const bedSpec: SceneSpec | null =
+    loads && bedPlan && !building.value
+      ? {
+          key: `bed-${printer.id}-${loadIdx}-${bedPlan.planKey ?? ''}-${p.colors.shell}`,
+          glyphs: [],
+          view: 'bed',
+          bedScene: {
+            bedX: printer.bed.x,
+            bedY: printer.bed.y,
+            usableX: loads.usable.x,
+            usableY: loads.usable.y,
+            margin: printer.margin,
+            slabs: (loads.loads[loadIdx] ?? []).map((pp) => ({
+              number: pp.number,
+              x: pp.x,
+              y: pp.y,
+              w: pp.w,
+              h: pp.h,
+              color: pp.isFitTest ? '#FFC53D' : p.colors.shell,
+              isFitTest: pp.isFitTest,
+            })),
+          },
+        }
+      : null;
+
+  /* Wave 8B §2.4: the back — whole glyphs plus the connector KitParts
+   * at assembled positions (glyphMin offset; preRotZ is the bed pose
+   * and is never applied here). */
+  const connectorItems = (currentParts.value ?? [])
+    .filter((pt) => pt.role === 'connector')
+    .map((pt) => ({ id: pt.id, mesh: pt.mesh, glyphMin: pt.glyphMin, color: '#FF6B57' }));
+  const backSpec: SceneSpec | null = displayReady
+    ? {
+        key: `back-${glyphKey}-${connectorItems.map((i) => i.id).join(',')}`,
+        glyphs: 'all',
+        view: 'back',
+        connectors: { items: connectorItems },
+        connectorPulseSeq: pulseSeq,
+        finishRoughness: finish.roughness,
+        keyLightScale: finish.lightBoost,
+      }
+    : null;
+
+  const stageSpec = ctx === 'wall' ? wallSpec : ctx === 'bed' ? bedSpec : ctx === 'back' ? backSpec : splitSpec;
+  const stageLegend =
+    ctx === 'wall'
+      ? ['Door and person at true height', 'Sign centre mounted 1,500 mm up']
+      : ctx === 'bed'
+        ? [
+            `${(loads?.loads[loadIdx] ?? []).length} piece outlines on this load`,
+            ...(loads?.loads[loadIdx]?.some((pp) => pp.isFitTest)
+              ? ['Gold slab ★ = piece 1, your fit-test piece']
+              : []),
+            'Dashed = the full bed · solid = the usable area inside the margin',
+          ]
+        : ctx === 'back'
+          ? ['Coral = the connector parts that join the pieces', 'The sign reads mirrored — this is its back']
+          : plan
+            ? [
+                `${plan.pieces.length} piece${plan.pieces.length === 1 ? '' : 's'}`,
+                ...(plan.cuts.length > 0
+                  ? [`Amber sheets = the ${plan.cuts.length} cut${plan.cuts.length === 1 ? '' : 's'}`]
+                  : ['No cuts — it fits whole']),
+                'Piece 1 is your fit-test piece',
+              ]
+            : [];
+
+  /* §2.4 caption: count only 'back'-class connectors as sticking out;
+   * 'edge' joins are worded honestly as seam-edge only. */
+  const vis = plan ? connectorVisibility(plan) : [];
+  const backCount = vis.filter((v) => v.visibility === 'back').length;
+  const edgeCount = vis.filter((v) => v.visibility === 'edge').length;
+  const backCaption =
+    plan && plan.cuts.length > 0
+      ? backCount === 0 && edgeCount === 0
+        ? 'Nothing sticks out — every join is hidden, the sign sits flat'
+        : [
+            backCount > 0
+              ? `${backCount} join${backCount === 1 ? '' : 's'} stick${backCount === 1 ? 's' : ''} out from the back — the sign stands off the wall by their thickness`
+              : '',
+            edgeCount > 0
+              ? `${edgeCount} join${edgeCount === 1 ? '' : 's'} show${edgeCount === 1 ? 's' : ''} only at the seam edge — nothing extra on the back face`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('. ')
+      : null;
+
+  const pickSize = (mm: number) => {
+    updateProject({ letterHeightMm: clampLetterHeight(mm) });
+    stageView.value = 'wall';
+  };
+  const pickPrinter = (id: string) => {
+    updateProject({ printerId: id });
+    setBedLoadIdx(0);
+    stageView.value = 'bed';
+  };
 
   return (
     <>
@@ -59,7 +247,7 @@ export function StepSize() {
               type="button"
               class="size-card"
               aria-pressed={p.letterHeightMm === s.mm}
-              onClick={() => updateProject({ letterHeightMm: s.mm })}
+              onClick={() => pickSize(s.mm)}
             >
               <span class="size-name">{s.label}</span>
               <span class="size-mm">{s.mm} mm letters</span>
@@ -72,7 +260,7 @@ export function StepSize() {
             type="button"
             class="step-btn"
             aria-label="Smaller letters"
-            onClick={() => updateProject({ letterHeightMm: clampLetterHeight(p.letterHeightMm - 10) })}
+            onClick={() => pickSize(p.letterHeightMm - 10)}
           >
             −
           </button>
@@ -83,7 +271,7 @@ export function StepSize() {
             type="button"
             class="step-btn"
             aria-label="Bigger letters"
-            onClick={() => updateProject({ letterHeightMm: clampLetterHeight(p.letterHeightMm + 10) })}
+            onClick={() => pickSize(p.letterHeightMm + 10)}
           >
             +
           </button>
@@ -102,13 +290,14 @@ export function StepSize() {
                 type="button"
                 class="printer-card"
                 aria-pressed={p.printerId === pr.id}
-                onClick={() => updateProject({ printerId: pr.id })}
+                onClick={() => pickPrinter(pr.id)}
               >
                 <span class="p-name">{pr.name}</span>
                 <span class="p-maker">{pr.maker}</span>
                 <span class="p-bed">
                   {pr.bed.x} × {pr.bed.y} × {pr.bed.z} mm
                 </span>
+                <BedMini printer={pr} plan={planByPrinter.get(pr.id)} selected={p.printerId === pr.id} />
                 <span class={`p-badge ${pieces === layout?.glyphCount ? 'whole' : ''}`}>
                   {pieces === undefined
                     ? '…'
@@ -126,16 +315,18 @@ export function StepSize() {
             <button
               key={id}
               type="button"
-              class="chip"
+              class="chip mat-chip"
               aria-pressed={p.material === id}
               onClick={() => updateProject({ material: id })}
             >
-              {MATERIALS[id].name}
+              <span>{MATERIALS[id].name}</span>
+              <FinishStrip materialId={id} />
             </button>
           ))}
         </div>
         <p class="lede" style={{ margin: '10px 0 0' }}>
-          {mat.name}: {mat.environmentNote} Seams glue with: {mat.seamAdhesive.toLowerCase()}.
+          {mat.name} · {finish.label} finish: {mat.environmentNote} Seams glue with:{' '}
+          {mat.seamAdhesive.toLowerCase()}.
         </p>
         <label class="flush-toggle">
           <input
@@ -146,29 +337,133 @@ export function StepSize() {
           <span class="check-box" aria-hidden="true" />
           <span>My sign mounts flat against the wall (flush) — picks hidden flat connectors</span>
         </label>
+        {plan && plan.cuts.length > 0 && (
+          <button
+            type="button"
+            class="chip"
+            style={{ marginTop: 10 }}
+            aria-pressed={ctx === 'back'}
+            onClick={() => (stageView.value = 'back')}
+          >
+            See the back of the sign
+          </button>
+        )}
       </Card>
 
       <Card>
         <h2 class="question" style={{ fontSize: 22 }}>
-          Your sign on the bed
+          See how it splits
         </h2>
         <p class="lede">
           {plan?.oversize
             ? `Your sign is bigger than the ${printer.name} bed — no problem. It prints in ${plan.pieces.length} pieces and joins like this.`
             : `Everything fits the ${printer.name} bed whole — no cuts needed.`}
         </p>
+        <div class="chip-row context-row" role="group" aria-label="Stage context">
+          {(
+            [
+              ['sign', 'Just the sign'],
+              ['wall', 'On a wall'],
+              ['bed', 'On the bed'],
+              ['back', 'The back'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              class="chip"
+              aria-pressed={ctx === id}
+              onClick={() =>
+                (stageView.value =
+                  id === 'sign' ? 'three-quarter' : id === 'wall' ? 'wall' : id === 'bed' ? 'bed' : 'back')
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {ctx === 'bed' && loads && (
+          <div class="bed-load-row">
+            <button
+              type="button"
+              class="step-btn"
+              aria-label="Previous bed load"
+              onClick={() => setBedLoadIdx(Math.max(0, loadIdx - 1))}
+            >
+              −
+            </button>
+            <span class="bed-load-label">
+              Bed load {loadIdx + 1} of {loads.bands} — {printer.name}
+            </span>
+            <button
+              type="button"
+              class="step-btn"
+              aria-label="Next bed load"
+              onClick={() => setBedLoadIdx(Math.min(loads.bands - 1, loadIdx + 1))}
+            >
+              +
+            </button>
+          </div>
+        )}
+        <SceneLazy
+          spec={stageSpec}
+          label={
+            ctx === 'wall'
+              ? 'Your sign on a wall, next to a door and a person, at true scale'
+              : ctx === 'bed'
+                ? `Piece outlines packed on the ${printer.name} bed at true scale`
+                : ctx === 'back'
+                  ? 'The back of your sign with the connector parts in coral'
+                  : 'Your sign in 3D with the cut planes where it splits'
+          }
+          legend={stageLegend}
+        />
+        {ctx === 'wall' && layout && (
+          <>
+            <span class="honesty-chip preview">Preview — for scale</span>
+            <p class="scene-note wall-caption">
+              Preview — for scale: door 2,040 mm, person 1,700 mm. Your sign is{' '}
+              {Math.round(layout.widthMm)} × {Math.round(layout.heightMm)} mm.
+            </p>
+          </>
+        )}
+        {ctx === 'bed' && loads && (
+          <>
+            <span class="honesty-chip">Exact — your real shapes</span>
+            <p class="scene-note bed-caption">
+              Exact sizes — piece outlines at true scale on the {printer.name}&rsquo;s usable
+              bed, {Math.round(loads.usable.x)} × {Math.round(loads.usable.y)} mm. Tap a piece
+              in Step 5 to see it in 3D.
+            </p>
+          </>
+        )}
+        {ctx === 'back' && backCaption && (
+          <>
+            <span class="honesty-chip">Exact — your real shapes</span>
+            <p class="scene-note back-caption">{backCaption}</p>
+          </>
+        )}
+        <button
+          type="button"
+          class="bed-toggle"
+          aria-expanded={bedPlanOpen}
+          onClick={() => setBedPlanOpen(!bedPlanOpen)}
+        >
+          {bedPlanOpen ? '▴ Hide the flat bed plan' : '▾ See the flat bed plan'}
+        </button>
+        {bedPlanOpen && (
         <div
           onClick={(e) => {
             if ((e.target as Element).closest('.plate')) setSheetOpen(true);
           }}
         >
-          <BedPlate
+          <BedPlateLazy
             layout={layout}
             plan={plan}
             printer={printer}
             note={
               building.value ? (
-                <>Drafter is redrawing…</>
+                <>Building…</>
               ) : (
                 verdicts.map((v) => (
                   <span key={v.message} class={`verdict ${v.level}`}>
@@ -180,6 +475,7 @@ export function StepSize() {
             }
           />
         </div>
+        )}
         {plan && plan.cuts.length > 0 && (
           <>
             <p class="try-label">The joins, already chosen for you</p>
@@ -245,7 +541,7 @@ export function StepSize() {
         min={50}
         max={400}
         step={10}
-        onChange={(v) => updateProject({ letterHeightMm: clampLetterHeight(v) })}
+        onChange={(v) => pickSize(v)}
         onClose={() => setSheetOpen(false)}
       />
     </>

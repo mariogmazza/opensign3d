@@ -9,11 +9,11 @@ try {
   const page = await ctx.newPage();
   await page.goto('http://127.0.0.1:4175/', { waitUntil: 'networkidle' });
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  await page.waitForFunction(() => document.body.textContent?.includes("Drafter's check passed"), { timeout: 30000 });
+  await page.waitForFunction(() => document.body.textContent?.includes("Check passed"), { timeout: 30000 });
   await wait(1500);
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => document.body.textContent?.includes("Drafter's check passed"), { timeout: 30000 });
+  await page.waitForFunction(() => document.body.textContent?.includes("Check passed"), { timeout: 30000 });
   console.log('OFFLINE OK: app cold-reloaded offline and rebuilt the sign plate');
   await browser.close();
 } finally { server.kill('SIGTERM'); }

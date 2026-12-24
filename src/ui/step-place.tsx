@@ -1,7 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { project, updateProject } from '../state/project';
 import {
   currentAssessment,
+  currentDisplay,
   currentKernel,
   currentLayout,
   currentLed,
@@ -10,8 +11,20 @@ import {
   building,
 } from '../state/derived';
 import { MATERIALS, material, type MaterialId } from '../data/materials';
-import { ringsToSvgPath } from '../text-layout/layout';
 import { Card } from './components';
+import { FinishStrip } from './minis';
+import { SceneLazy } from './scene-lazy';
+import type { SceneSpec } from '../viewport/Scene3D';
+import {
+  contextScene,
+  exitMarker,
+  psuSceneFocus,
+  weatherScene,
+  wiringScene,
+} from '../viewport/scene-data';
+import { stageContext, stageFocus, stageView } from '../state/preview';
+import { ringsToSvgPath } from '../text-layout/layout';
+
 import { FixButtons } from './fix-buttons';
 import type { Environment } from '../weather/weatherproof';
 
@@ -42,6 +55,7 @@ const PSU_CARDS: Array<{
   { id: 'remote', name: 'Indoors, away from the sign', sub: 'Only the low-voltage cable runs out' },
 ];
 
+
 export function StepPlace() {
   const p = project.value;
   const power = currentPower.value;
@@ -51,11 +65,149 @@ export function StepPlace() {
   const layout = currentLayout.value;
   const assessment = currentAssessment.value;
   const [envNote, setEnvNote] = useState<string | null>(null);
+  // Wave 8C minis + rain overlay ride their own lazy chunk (bundle cap).
+  const [m8, setM8] = useState<typeof import('./minis8c') | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('./minis8c').then((m) => { if (live) setM8(m); });
+    return () => { live = false; };
+  }, []);
+  const [weatherPulseSeq, setWeatherPulseSeq] = useState(0);
 
   const verdicts = (assessment?.verdicts ?? []).filter((v) => v.step === 4);
   const outdoor = p.environment !== 'indoor';
 
+  /* Wave 7: friendly 3D replaces the FIG. 4 / FIG. 5 plates. */
+  const displayReady = !!currentDisplay.value && !building.value;
+  const weatherSpec: SceneSpec | null =
+    displayReady && weather && led
+      ? {
+          key: `weather-${p.environment}-${p.depthMm}-${weather.totalDrains}-${weather.glandGlyphIndex}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
+          glyphs: 'all',
+          view: 'front',
+          flipBack: true,
+          weather: weatherScene(weather, led.glyphs),
+          weatherPulseSeq,
+          depthMm: p.depthMm,
+        }
+      : null;
+  /* Wave 8C §4.1: the environment context scene — sign meshes
+   *  unchanged, the storytelling layer (wall/roof/light) around them. */
+  const ctxScene = contextScene(p.environment);
+  const envSpec: SceneSpec | null = displayReady
+    ? {
+        key: `env-${p.environment}-${p.depthMm}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
+        glyphs: 'all',
+        view: 'front',
+        contextScene: ctxScene,
+        depthMm: p.depthMm,
+      }
+    : null;
+  /* Wave 8C §4.2/§4.3: PSU + cable-exit selections steer this same
+   *  wiring stage (focus = material/camera writes only). When a
+   *  focus is active the stage uses the un-flipped back preset so
+   *  sign-space targets (psuPos, wire holes) frame exactly. */
+  const focus = stageFocus.value;
+  const psuFocus = focus.kind === 'psu';
+  const exitFocus = focus.kind === 'glyph' ? focus.glyphIndex : null;
+  let wiring = displayReady && power && led
+    ? wiringScene(power, led.glyphs, weather?.glandGlyphIndex ?? null, p.depthMm, p.psuLocation)
+    : null;
+  const hostGlyph =
+    power?.psuHost && layout ? layout.glyphs[power.psuHost.hostGlyphIndex] : undefined;
+  const psuDoesntFit = psuFocus && p.psuLocation === 'inside-largest-letter' && power?.psuHost && !power.psuHost.fits;
+  if (wiring && psuDoesntFit && hostGlyph && power?.psuHost) {
+    // §4.2: a brick that doesn't fit is NEVER drawn inside — coral
+    // outline beside the host letter instead.
+    const bw = wiring.psu.dims[0];
+    wiring = {
+      ...wiring,
+      psu: {
+        ...wiring.psu,
+        centre: {
+          x: hostGlyph.minX + hostGlyph.widthMm + bw / 2 + 24,
+          y: hostGlyph.minY + hostGlyph.heightMm / 2,
+          z: p.depthMm / 2,
+        },
+      },
+    };
+  }
+  const psuPlan =
+    psuFocus && power && layout ? psuSceneFocus(p.psuLocation, power, layout.glyphs) : null;
+  const exitMark =
+    exitFocus != null && led && layout?.glyphs[exitFocus]
+      ? exitMarker(led.glyphs[exitFocus]!, layout.glyphs[exitFocus]!)
+      : null;
+  const glyphOpacity: Record<number, number> | null =
+    exitFocus != null && layout
+      ? Object.fromEntries(layout.glyphs.map((g, i) => [i, i === exitFocus ? 1 : 0.35]))
+      : null;
+  const wiringSpec: SceneSpec | null = wiring
+    ? {
+        key: `wiring-${p.psuLocation}-${p.depthMm}-${power?.psu.watts ?? 0}-${power?.psuPos.x ?? ''},${power?.psuPos.y ?? ''}-${weather?.glandGlyphIndex ?? ''}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}-f${focus.kind}${exitFocus ?? ''}${psuDoesntFit ? '-nofit' : ''}`,
+        glyphs: 'all',
+        view: psuFocus || exitFocus != null ? (psuPlan?.view ?? 'back') : 'front',
+        flipBack: !(psuFocus || exitFocus != null),
+        wiring,
+        depthMm: p.depthMm,
+        frameBox:
+          psuPlan && psuPlan.radius != null
+            ? { cx: psuPlan.target.x, cy: psuPlan.target.y, radius: psuPlan.radius }
+            : exitMark
+              ? { cx: exitMark.pos.x, cy: exitMark.pos.y, radius: 130 }
+              : null,
+        glyphOpacity,
+        faceOpacityMap:
+          psuFocus && p.psuLocation === 'inside-largest-letter' && power?.psuHost?.fits
+            ? { [power.psuHost.hostGlyphIndex]: 0.35 }
+            : null,
+        psuPlatform: psuFocus && p.psuLocation === 'remote',
+        psuOutline: !!psuDoesntFit,
+        exitMarker: exitMark && layout?.glyphs[exitFocus!]
+          ? { ...exitMark, char: layout.glyphs[exitFocus!]!.char }
+          : null,
+        weather: exitFocus != null && weather && led ? weatherScene(weather, led.glyphs) : null,
+      }
+    : null;
+  const psuCaption: string | null =
+    psuFocus && power && power.psuHost
+      ? p.psuLocation === 'inside-largest-letter'
+        ? !power.psuHost.fits
+          ? `The ${power.psu.watts} W brick is ${led ? led.psu.dims.join(' × ') : ''} mm — it doesn't fit inside letter ${power.psuHost.hostChar}`
+          : `It fits inside letter ${power.psuHost.hostChar}${
+              power.psuHost.shadowPct > 25
+                ? ` — but it would shade about ${Math.round(power.psuHost.shadowPct)}% of that letter's glow`
+                : ''
+            }`
+        : p.psuLocation === 'remote'
+          ? `Only the low-voltage cable runs out — about ${(power.totalWireMm / 1000).toFixed(1)} m of wire in the whole plan`
+          : 'The supply sits behind the sign, below its centre — every letter keeps its own fused wire.'
+      : null;
+  const exitCaption: string | null =
+    exitFocus != null && layout?.glyphs[exitFocus]
+      ? !exitMark?.hasHole
+        ? `No room for a cable hole in letter ${layout.glyphs[exitFocus]!.char} — pick another letter`
+        : outdoor
+          ? `The cable leaves through the PG7 gland on letter ${layout.glyphs[exitFocus]!.char} — it enters from below, so rain can't follow it in`
+          : `The cable leaves through letter ${layout.glyphs[exitFocus]!.char}`
+      : null;
+  /* Per-location PSU positions for the card minis — the same
+   *  formulas planPower uses (host letter's wire hole / sign centre
+   *  below / off-sign lower-left), read from the current plan. */
+  const psuPosFor = (loc: (typeof PSU_CARDS)[number]['id']): { x: number; y: number } => {
+    if (!layout || !power) return { x: 0, y: 0 };
+    const minX = Math.min(...layout.glyphs.map((g) => g.minX));
+    const minY = Math.min(...layout.glyphs.map((g) => g.minY));
+    const cx = minX + layout.widthMm / 2;
+    if (loc === 'remote') return { x: minX - 60, y: minY - 45 };
+    if (loc === 'inside-largest-letter' && power.psuHost) {
+      return led?.glyphs[power.psuHost.hostGlyphIndex]?.wireHole ?? { x: cx, y: minY + layout.heightMm / 2 };
+    }
+    return { x: cx, y: minY - 45 };
+  };
   const pickEnvironment = (env: Environment) => {
+    stageContext.value = env === 'indoor' ? 'indoor' : env;
+    if (env !== 'indoor') setWeatherPulseSeq((n) => n + 1);
     if (env === 'exposed' && p.material === 'pla') {
       // ASA is forced for open weather (ENG §4.3): PLA is blocked
       // there, so the choice itself makes the switch — said out loud.
@@ -95,6 +247,7 @@ export function StepPlace() {
               onClick={() => pickEnvironment(c.id)}
             >
               <span class="mode-name">{c.name}</span>
+              {m8 && <m8.EnvMini env={c.id} />}
               <span class="mode-sub">{c.sub}</span>
             </button>
           ))}
@@ -104,6 +257,18 @@ export function StepPlace() {
             {envNote}
           </div>
         )}
+        <div class={`env-stage ${p.environment === 'exposed' ? 'storm' : ''}`} style={{ marginTop: 14 }}>
+          <SceneLazy
+            spec={envSpec}
+            label="Your sign in the place it will live"
+            legend={['Your sign, unchanged — only the place around it changes']}
+          />
+          {ctxScene.rainZone !== 'none' && m8 && (
+            <m8.RainOverlay zone={ctxScene.rainZone} slantDeg={ctxScene.rainSlantDeg} />
+          )}
+        </div>
+        <span class="honesty-chip preview" style={{ marginTop: 10 }}>Preview — how it should look</span>
+        <p class="scene-note env-caption">{ctxScene.caption}</p>
         <p class="try-label" style={{ marginTop: 16 }}>
           Printed in
         </p>
@@ -122,7 +287,11 @@ export function StepPlace() {
                 onClick={() => updateProject({ material: id })}
               >
                 <span class="mode-name">{m.name}</span>
+                <span class="finish-line">
+                  <FinishStrip materialId={id} />
+                </span>
                 <span class="mode-sub">
+                  {m.finish.label} finish ·{' '}
                   {plaBlocked
                     ? 'Blocked in open weather — it softens in sun (from ~52 °C)'
                     : v === 'block'
@@ -143,10 +312,18 @@ export function StepPlace() {
             What the weather kit changed
           </h2>
           <p class="lede">
-            Drawn as a section through one letter. These are shapes in your print files, not
-            advice — the checks below verify every one of them.
+            See it from behind and below — the teal dots are the weep holes, the orange piece is
+            where the cable enters. These are shapes in your print files, not advice — the
+            checks below verify every one of them.
           </p>
-          <WeatherSectionPlate depthMm={p.depthMm} drainDia={weather.profile.drainDiaMm} />
+          <SceneLazy
+            spec={weatherSpec}
+            label="The back of your sign from below: weep holes and the cable gland"
+            legend={[
+              `Teal dots = ${weather.totalDrains} weep holes at the low points`,
+              'Orange = cable gland, entry from below',
+            ]}
+          />
           <ul class="num-list" style={{ marginTop: 12 }}>
             <li>
               <b>{weather.totalDrains} weep holes</b> (Ø{weather.profile.drainDiaMm} mm) at the
@@ -157,7 +334,7 @@ export function StepPlace() {
             </li>
             <li>
               <b>Cable gland boss</b> on letter {glandChar ?? '—'} — the power cable enters from
-              below through an M12 / PG7 gland, with a drip loop in the build steps.
+              below through a PG7 gland, with a drip loop in the build steps.
             </li>
             <li>
               <b>Face gasket</b> — a TPU cord in a groove around every rim
@@ -199,9 +376,23 @@ export function StepPlace() {
                   class="mode-card"
                   aria-pressed={p.psuLocation === c.id}
                   disabled={blockedOutdoor}
-                  onClick={() => updateProject({ psuLocation: c.id })}
+                  onClick={() => {
+                    updateProject({ psuLocation: c.id });
+                    stageFocus.value = { kind: 'psu' };
+                  }}
                 >
                   <span class="mode-name">{c.name}</span>
+                  {layout && led && m8 && (
+                    <m8.PsuMini
+                      ringsPath={ringsToSvgPath(layout.rings, layout.heightMm)}
+                      heightMm={layout.heightMm}
+                      widthMm={layout.widthMm}
+                      psuPos={psuPosFor(c.id)}
+                      dims={led.psu.dims}
+                      holes={led.glyphs.map((g) => g.wireHole)}
+                      disabled={blockedOutdoor}
+                    />
+                  )}
                   <span class="mode-sub">
                     {blockedOutdoor
                       ? 'Not outdoors — a letter is not a sealed electrical box. The outdoor supply is an IP67 brick.'
@@ -227,7 +418,11 @@ export function StepPlace() {
                 type="button"
                 class="chip"
                 aria-pressed={p.cableExit.letterIndex === i}
-                onClick={() => updateProject({ cableExit: { ...p.cableExit, letterIndex: i } })}
+                onClick={() => {
+                  updateProject({ cableExit: { ...p.cableExit, letterIndex: i } });
+                  stageFocus.value = { kind: 'glyph', glyphIndex: i };
+                  stageView.value = 'back';
+                }}
               >
                 {g.char}
               </button>
@@ -239,13 +434,38 @@ export function StepPlace() {
       {p.lightingMode !== 'none' && power && layout && led && (
         <Card>
           <h2 class="question" style={{ fontSize: 22 }}>
-            The wiring, drawn
+            The wiring, from behind
           </h2>
           <p class="lede">
-            The back of your sign, as the drafter plans it: one fused branch per letter, extra
-            feed points where the strip would otherwise run hungry.
+            The back of your sign in 3D: one fused wire per letter from the supply, extra feed
+            points where the strip would otherwise run hungry. Drag to spin it.
           </p>
-          <WiringPlate />
+          <SceneLazy
+            spec={wiringSpec}
+            label="The back of your sign: the power supply and one wire to each letter"
+            legend={[
+              'Power supply',
+              wiring?.commonFuseA
+                ? `One wire to each letter — each with its own fuse (${wiring.commonFuseA} A)`
+                : 'One wire to each letter — each with its own fuse',
+              ...(weather?.glandGlyphIndex != null
+                ? ['Orange wire = the letter the cable leaves the sign from']
+                : []),
+            ]}
+          />
+          {psuCaption && <p class="scene-note psu-caption">{psuCaption}</p>}
+          {exitCaption && <p class="scene-note exit-caption">{exitCaption}</p>}
+          {focus.kind !== 'none' && (
+            <div class="chip-row" style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                class="chip"
+                onClick={() => (stageFocus.value = { kind: 'none' })}
+              >
+                Show everything
+              </button>
+            </div>
+          )}
           <ul class="num-list" style={{ marginTop: 12 }}>
             {power.branches.map((b) => (
               <li key={b.glyphIndex}>
@@ -266,7 +486,7 @@ export function StepPlace() {
           Place & power checks
         </h2>
         {building.value && verdicts.length === 0 ? (
-          <p class="lede">Drafter is checking the power and the weather kit…</p>
+          <p class="lede">Checking the power and the weather kit…</p>
         ) : (
           <>
             {verdicts.length === 0 && (
@@ -288,140 +508,5 @@ export function StepPlace() {
         </p>
       </Card>
     </>
-  );
-}
-
-/* ---------------- FIG. 4 — weather section (schematic) ---------------- */
-
-function WeatherSectionPlate(props: { depthMm: number; drainDia: number }) {
-  const D = Math.min(90, Math.max(40, props.depthMm));
-  const W = 340;
-  const x0 = 110;
-  const x1 = 230;
-  const faceY = 34;
-  const baseY = faceY + D; // bottom of the letter (SVG y down)
-  const H = baseY + 66;
-  const bossCx = x1 - 47;
-  return (
-    <div class="plate">
-      <div class="plate-head">
-        <span>FIG. 4 — SECTION · WEATHER</span>
-        <span>SCHEMATIC</span>
-      </div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Section through a letter showing the drain hole, gland boss and gasket">
-        {/* gasket callout, above the face */}
-        <text x={x0 + 4} y={16} font-family="var(--font-mono)" font-size={10} fill="#FFD98A">
-          GASKET CORD + RIM SCREWS
-        </text>
-        <line x1={x0 + 4} y1={20} x2={x0 + 3.5} y2={faceY + 6} stroke="#FFD98A" stroke-width={0.8} />
-        {/* shell walls + face + base */}
-        <rect x={x0} y={faceY} width={x1 - x0} height={6} fill="#EAF4FF" />
-        <rect x={x0} y={faceY} width={7} height={D} fill="#3FD6FF" opacity={0.75} />
-        <rect x={x1 - 7} y={faceY} width={7} height={D} fill="#3FD6FF" opacity={0.75} />
-        <rect x={x0} y={baseY - 6} width={x1 - x0} height={6} fill="#EAF4FF" />
-        {/* gasket dots at the rim */}
-        <circle cx={x0 + 3.5} cy={faceY + 10} r={3} fill="#FFD98A" />
-        <circle cx={x1 - 3.5} cy={faceY + 10} r={3} fill="#FFD98A" />
-        {/* drain: gap in the base at the low point + arrow */}
-        <rect x={x0 + 30} y={baseY - 6} width={7} height={6} fill="#0E2A47" />
-        <line x1={x0 + 33.5} y1={baseY + 2} x2={x0 + 33.5} y2={baseY + 14} stroke="#3FD6FF" stroke-width={1.4} />
-        <polygon points={`${x0 + 33.5},${baseY + 19} ${x0 + 29.5},${baseY + 12} ${x0 + 37.5},${baseY + 12}`} fill="#3FD6FF" />
-        {/* gland boss under the base */}
-        <rect x={bossCx - 11} y={baseY} width={22} height={12} fill="#12395E" stroke="#FF6B57" stroke-width={1.2} />
-        <rect x={bossCx - 4} y={baseY} width={8} height={20} fill="none" stroke="#FF6B57" stroke-width={1} />
-        {/* callouts, staggered so they never collide */}
-        <text x={x0 + 33.5} y={baseY + 34} text-anchor="middle" font-family="var(--font-mono)" font-size={10} fill="#3FD6FF">
-          WEEP Ø{props.drainDia} — TRUE LOW POINT
-        </text>
-        <text x={bossCx} y={baseY + 52} text-anchor="middle" font-family="var(--font-mono)" font-size={10} fill="#FF6B57">
-          GLAND BOSS M12 — ENTRY FROM BELOW
-        </text>
-      </svg>
-      <p class="plate-note">
-        <b>Drafter's note:</b> drainage, not sealing — water that gets in must have a way out, or
-        it stays forever.
-      </p>
-    </div>
-  );
-}
-
-/* ---------------- FIG. 5 — wiring plate (from live signals) ---------------- */
-
-function WiringPlate() {
-  const layout = currentLayout.value;
-  const led = currentLed.value;
-  const power = currentPower.value;
-  const weather = currentWeather.value;
-  if (!layout || !led || !power) return null;
-  const W = Math.max(1, layout.widthMm);
-  const H = Math.max(1, layout.heightMm);
-  const psuSx = power.psuPos.x;
-  const psuSy = H - power.psuPos.y;
-  const x0 = Math.min(-14, psuSx - 60);
-  const x1 = Math.max(W + 14, psuSx + 60);
-  const y0 = Math.min(-14, psuSy - 30);
-  const y1 = Math.max(H + 14, psuSy + 30);
-  const fs = Math.max(7, H * 0.055);
-  return (
-    <div class="plate">
-      <div class="plate-head">
-        <span>FIG. 5 — WIRING · BACK OF SIGN</span>
-        <span>Units: MM</span>
-      </div>
-      <svg
-        viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`}
-        role="img"
-        aria-label="Wiring diagram: the supply and one fused branch per letter"
-      >
-        <path
-          d={ringsToSvgPath(layout.rings, H)}
-          fill="rgba(234,244,255,0.10)"
-          fill-rule="evenodd"
-          stroke="#EAF4FF"
-          stroke-width={Math.max(0.8, H * 0.004)}
-        />
-        {power.branches.map((b) => {
-          const hole = led.glyphs[b.glyphIndex]?.wireHole;
-          if (!hole) return null;
-          const hx = hole.x;
-          const hy = H - hole.y;
-          const isGland = weather?.glandGlyphIndex === b.glyphIndex;
-          return (
-            <g key={b.glyphIndex}>
-              <line x1={psuSx} y1={psuSy} x2={hx} y2={hy} stroke="#FFD98A" stroke-width={Math.max(0.7, H * 0.003)} />
-              <circle
-                cx={hx}
-                cy={hy}
-                r={Math.max(2.4, H * 0.016)}
-                fill="none"
-                stroke={isGland ? '#FF6B57' : '#3FD6FF'}
-                stroke-width={Math.max(0.8, H * 0.004)}
-              />
-              <text x={(psuSx + hx) / 2 + 3} y={(psuSy + hy) / 2 - 2} font-family="var(--font-mono)" font-size={fs * 0.8} fill="#FFD98A">
-                {b.fuseA}A
-              </text>
-              {b.injectionPoints > 0 && (
-                <text x={hx + 6} y={hy - 5} font-family="var(--font-mono)" font-size={fs * 0.75} fill="#FF6B57">
-                  +{b.injectionPoints} FEED
-                </text>
-              )}
-              {isGland && (
-                <text x={hx + 6} y={hy + fs} font-family="var(--font-mono)" font-size={fs * 0.75} fill="#FF6B57">
-                  GLAND M12
-                </text>
-              )}
-            </g>
-          );
-        })}
-        <rect x={psuSx - 26} y={psuSy - 11} width={52} height={22} fill="#12395E" stroke="#FFD98A" stroke-width={1.2} />
-        <text x={psuSx} y={psuSy + fs * 0.35} text-anchor="middle" font-family="var(--font-mono)" font-size={fs * 0.85} fill="#FFD98A">
-          PSU {power.psu.watts}W
-        </text>
-      </svg>
-      <p class="plate-note">
-        <b>Drafter's note:</b> branches in parallel, each fused at the supply — the amber numbers
-        are the fuse sizes. Worst drop {power.worstDropPct.toFixed(1)}% (aim ≤ 3%).
-      </p>
-    </div>
   );
 }

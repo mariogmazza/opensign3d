@@ -228,7 +228,7 @@ export function buildAssemblyData(permit: ExportPermit): AssemblyData {
     }
     if (glandLetter) {
       notes.push(
-        `The power cable enters letter ${glandLetter} from below through the printed gland boss — fit an M12 / PG7 gland, and leave a drip loop in the cable below the boss so water runs off, not in.`,
+        `The power cable enters letter ${glandLetter} from below through the printed gland boss — fit a PG7 gland (clamps 3–6.5 mm cable; PG7 and M12×1.5 are different thread standards — this boss is PG7), and leave a drip loop in the cable below the boss so water runs off, not in.`,
       );
     }
     if (w.profile.vents === 'membrane') {
@@ -249,7 +249,7 @@ export function buildAssemblyData(permit: ExportPermit): AssemblyData {
     if (wiring) {
       if (glandLetter) {
         wiring.buyList.push({
-          label: 'Cable gland M12×1.5 / PG7 (clamps 3–6.5 mm cable)',
+          label: 'Cable gland PG7 (clamps 3–6.5 mm cable)',
           qty: '1',
           note: `For the printed boss on letter ${glandLetter}.`,
         });
@@ -412,7 +412,7 @@ export function wiringDiagramSvg(permit: ExportPermit): string {
     }
     if (isGland) {
       parts.push(
-        `<text x="${(hx + 6).toFixed(1)}" y="${(hy + fs).toFixed(1)}" font-family="monospace" font-size="${fs * 0.75}" fill="#FF6B57">GLAND M12</text>`,
+        `<text x="${(hx + 6).toFixed(1)}" y="${(hy + fs).toFixed(1)}" font-family="monospace" font-size="${fs * 0.75}" fill="#FF6B57">GLAND PG7</text>`,
       );
     }
   }
@@ -458,7 +458,7 @@ ${wiringDiagramSvg(permit)}
     ? `<h2>Weather kit — built for outdoor weather</h2>
 <ul>
 <li><b>${data.weather.drains} weep holes</b> (Ø${data.weather.drainDiaMm} mm) at the letters' low points — drainage, not sealing, is what keeps a sign dry.</li>
-${data.weather.glandLetter ? `<li><b>Cable gland boss</b> on letter ${escapeHtml(data.weather.glandLetter)} — M12 / PG7 gland, cable enters from below with a drip loop.</li>` : ''}
+${data.weather.glandLetter ? `<li><b>Cable gland boss</b> on letter ${escapeHtml(data.weather.glandLetter)} — PG7 gland, cable enters from below with a drip loop.</li>` : ''}
 ${data.weather.gasketParts > 0 ? `<li><b>${data.weather.gasketParts} gasket cord pieces</b> (TPU) in rim grooves, faces screwed down with ${data.weather.faceScrews} M3 screws.</li>` : ''}
 </ul>
 <ul>${data.weather.notes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>`
@@ -523,7 +523,7 @@ export function startHereText(permit: ExportPermit, data: AssemblyData): string 
       `WEATHER KIT — ${data.weather.environment.toUpperCase()} (built for outdoor weather; design intent, no certified IP rating)`,
       `  Weep holes: ${data.weather.drains} × Ø${data.weather.drainDiaMm} mm at the letters' low points`,
       ...(data.weather.glandLetter
-        ? [`  Cable gland boss on letter ${data.weather.glandLetter} — M12 / PG7 gland, entry from below, drip loop`]
+        ? [`  Cable gland boss on letter ${data.weather.glandLetter} — PG7 gland, entry from below, drip loop`]
         : []),
       ...(data.weather.gasketParts > 0
         ? [`  Gasket cord pieces: ${data.weather.gasketParts} (TPU) · face screws: ${data.weather.faceScrews} × M3`]

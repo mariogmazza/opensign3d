@@ -176,8 +176,8 @@ export function CutEditor() {
 
         <div class="plate">
           <div class="plate-head">
-            <span>FIG. 3 — CUT EDITOR · LETTER {glyph.char}</span>
-            <span>Units: MM</span>
+            <span>Move the cut — letter {glyph.char}</span>
+            <span>to scale</span>
           </div>
           <svg
             ref={svgRef}
@@ -198,9 +198,9 @@ export function CutEditor() {
                 })),
                 glyph.heightMm,
               )}
-              fill="rgba(234,244,255,0.10)"
+              fill="rgba(46,124,246,0.08)"
               fill-rule="evenodd"
-              stroke="#3FD6FF"
+              stroke="#2E7CF6"
               stroke-width={Math.max(0.8, glyph.heightMm * 0.008)}
             />
             {glyphCuts.map((cut) => {
@@ -235,12 +235,12 @@ export function CutEditor() {
                     y1={0}
                     x2={local}
                     y2={glyph.heightMm}
-                    stroke={isManual ? '#5DF0A5' : '#FFD98A'}
+                    stroke={isManual ? '#1FA97A' : '#E8A100'}
                     stroke-width={Math.max(1.4, glyph.heightMm * 0.012)}
                     stroke-dasharray={`${glyph.heightMm * 0.05} ${glyph.heightMm * 0.035}`}
                   />
-                  <circle cx={local} cy={glyph.heightMm / 2} r={Math.max(6, glyph.heightMm * 0.05)} fill="#0A2C63" stroke={isManual ? '#5DF0A5' : '#FFD98A'} />
-                  <text x={local} y={glyph.heightMm / 2 + 3} text-anchor="middle" font-size={Math.max(7, glyph.heightMm * 0.045)} fill="#EAF4FF" font-family="var(--font-mono)">
+                  <circle cx={local} cy={glyph.heightMm / 2} r={Math.max(6, glyph.heightMm * 0.05)} fill="#FFF3D6" stroke={isManual ? '#1FA97A' : '#E8A100'} />
+                  <text x={local} y={glyph.heightMm / 2 + 3} text-anchor="middle" font-size={Math.max(7, glyph.heightMm * 0.045)} fill="#21303E" font-family="var(--font-mono)">
                     {CONNECTORS[cut.connector].code}
                   </text>
                 </g>
@@ -252,12 +252,12 @@ export function CutEditor() {
                     y1={glyph.heightMm - local}
                     x2={glyph.widthMm}
                     y2={glyph.heightMm - local}
-                    stroke={isManual ? '#5DF0A5' : '#FFD98A'}
+                    stroke={isManual ? '#1FA97A' : '#E8A100'}
                     stroke-width={Math.max(1.4, glyph.heightMm * 0.012)}
                     stroke-dasharray={`${glyph.heightMm * 0.05} ${glyph.heightMm * 0.035}`}
                   />
-                  <circle cx={glyph.widthMm / 2} cy={glyph.heightMm - local} r={Math.max(6, glyph.heightMm * 0.05)} fill="#0A2C63" stroke={isManual ? '#5DF0A5' : '#FFD98A'} />
-                  <text x={glyph.widthMm / 2} y={glyph.heightMm - local + 3} text-anchor="middle" font-size={Math.max(7, glyph.heightMm * 0.045)} fill="#EAF4FF" font-family="var(--font-mono)">
+                  <circle cx={glyph.widthMm / 2} cy={glyph.heightMm - local} r={Math.max(6, glyph.heightMm * 0.05)} fill="#FFF3D6" stroke={isManual ? '#1FA97A' : '#E8A100'} />
+                  <text x={glyph.widthMm / 2} y={glyph.heightMm - local + 3} text-anchor="middle" font-size={Math.max(7, glyph.heightMm * 0.045)} fill="#21303E" font-family="var(--font-mono)">
                     {CONNECTORS[cut.connector].code}
                   </text>
                 </g>

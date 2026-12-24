@@ -346,3 +346,685 @@ TECH-PLAN Phase 8 (remaining connectors + full landing) and Phase 9
   offline cold-reload re-verified; clean-checkout build proven
   (clone → `npm ci` → build → tests green). The remaining gate is
   physical: `docs/DEVICE-GATE.md`, Mario's iPad + Pencil pass.
+
+## Wave 7 — Friendly 3D, not blueprints (2026-12-22)
+
+Mario's direction: the section/wiring plates felt like engineering
+drawings; selections should be SAMPLES you can spin. The blueprint
+plates are gone from the wizard:
+
+- **Scene3D stage** (`src/viewport/Scene3D.tsx`) — one shared WebGL
+  canvas for the whole app, arbitrated to whichever stage is on
+  screen (mobile context limits are real); stages take a plain-data
+  `SceneSpec` (glyphs, view, wall, emissives, overlays) built by the
+  pure, unit-tested helpers in `src/viewport/scene-data.ts`. All
+  overlay geometry is REAL data: LED points at the glyphs' true
+  pathPoints (z from the same base/emitter constants the old FIG. 3
+  plate used), wire runs PSU→wireHole with the real PSU brick dims,
+  drains at the planned low points, cut planes at the planner's real
+  cut positions. Coordinate spaces are documented in scene-data.ts.
+- **Step 3** — FIG. 3 replaced by a see-through 3D narrowest letter
+  (face lifted, glowing LED path, green wire out the back, Day/Night
+  drives the scene) + a real-scale strip sample (dots at real pitch,
+  coral cut marks at real cutEveryMm, modules as blocks, neon as a
+  tube). New "See it like this" glow stage: the whole sign on a wall,
+  lit per the selected mode (front/halo/sides/front+sides/neon/none),
+  Day/Night + Dark room / Living room / Outside wall contexts; at
+  night with a "dots" diffusion verdict and the standard quality
+  target, the face shows the predicted dots. Mode/product cards got
+  animated SVG minis (never WebGL). Depth edits via the friendly
+  "Room for the light to spread: N mm" chip (same StepperSheet).
+- **Step 4** — FIG. 5 → 3D back-of-sign (sign flipped over: PSU box
+  at its planned position, one fused wire per letter, gland letter's
+  wire orange); FIG. 4 → 3D weather view (teal drain markers at the
+  real low points, orange gland at the wire hole).
+- **Step 2** — 3D split view with translucent amber cut planes at the
+  real cuts; the flat bed plan lives behind a "See the flat bed plan"
+  disclosure (open ≥760px, closed below).
+- **Step 1 + landing** — DimensionPlate restyled soft/light: "Your
+  sign, to scale", measurement pills ("↕ 150 mm — tap to change"),
+  the 48px HTML tap overlays unchanged. BedPlate/CutEditor restyled
+  to match; "FIG. 3 — CUT EDITOR" is now "Move the cut — letter X";
+  "Drafter is…" copy is now "Building…"/"Checking…".
+- Verification: vitest 117/117 (14 new scene-data tests), Playwright
+  zero page errors at 390×844 + 820×1180 across all 6 steps
+  (`scripts/wave7-check.mjs`), touch audit clean (all ≥48px), offline
+  cold-reload OK. Initial bundle 116.4 KB gzip JS + 3.9 KB CSS
+  (Three stays in its lazy chunk; Scene3D adds a 3.7 KB gzip chunk).
+  Shots: `../shots/wave7-*.png`.
+
+## Wave 8A — The payoff stage (2026-12-22)
+
+First phase of `docs/WAVE8-INTERACTIVE-PREVIEWS.md` (§0 plumbing →
+§6.1 → §5.2 → §5.1), local commits on `opensign3d-v2` only:
+
+- **Stage intents** (`src/state/preview.ts`, signals only, no Three):
+  `stageView` / `stageFocus` / `stageNight` / `stageContext` /
+  `assemblyT` / `reducedMotion`. Scene3D honours the §0.2 contract —
+  focus, timeline and night-emissive changes on the parts stage are
+  material + visibility writes on the meshes already on stage (same
+  `buildKey`), never a rebuild; view presets move the camera only;
+  the debug hook `window.__os3dStage` now also reports
+  `{view, focusKind, visiblePartCount, cameraTarget}`; the render
+  loop pauses while the stage is offscreen or the tab is hidden; the
+  wizard resets focus on every step change.
+- **Parts stage** (Steps 5–6): `currentParts` in assembled positions
+  (glyph-local mesh + `glyphMin` offset; `preRotZ` never applied),
+  per-role colours (project colours; gasket TPU amber, connectors
+  coral), built by the pure `buildPartsScene` helper in scene-data.ts.
+- **Step 6 "Watch it come together"**: parts appear in real print
+  order (`timelineVisibility`), newest part drops in from +18mm over
+  300ms (instant under reduced-motion), 52px play/pause + native
+  range slider (≥48px hit area), one part per 450ms capped at 12s,
+  no loop, no autoplay under reduced-motion; print-order rows are
+  buttons that scrub the timeline; the stage renders even when the
+  kit is gate-blocked, captioned with the blocking reason.
+- **Step 5 inspection**: piece rows are ≥48px buttons driving
+  `stageFocus` (piece isolated at full opacity, rest at 0.15, camera
+  frames the piece; problem pieces carry a coral tint even
+  unfocused; "Joints & connectors" row focuses connector parts);
+  focused caption reuses the row's own data.
+- **Step 5 night + finishes**: Day / "Lit at night" chips; the
+  `nightGlow` plan per lighting mode drives per-role emissives, plus
+  a sign-space glow CanvasTexture (≤512², regenerated only when
+  `currentLed` changes) with hot-spots at the real LED pitch and the
+  verdict's strength (even 0 / scallop 0.35 / dots 0.85) under the
+  mandatory Preview caption; `finishFor` (PLA Satin 0.55 / PETG
+  Glossy 0.30 / ASA Matte 0.72 — hard-coded in scene-data until 8B's
+  `Material.finish` field) sets stage roughness (face +0.05) and the
+  key-light boost.
+- Verification: vitest 133/133 (117 + 16 new: timelineVisibility,
+  focusParts/connectors, nightGlow all six modes, verdict→strength
+  table, finishFor); `scripts/wave8a-check.mjs` — Playwright zero page
+  errors at 390×844 and 820×1180 across landing + all 6 steps,
+  including the §0.2 focus-contract poll (`building` never flipped
+  during a Step 5 row tap) and visiblePartCount timeline assertions;
+  Wave 7 check re-run clean; touch audit clean; offline OK. Initial
+  bundle 116.4 → 120.0 KB gzip JS (+3.6, budget ≤125), CSS 4.1 KB.
+  Shots: `wave8a-step5-{day,night,piece1}-phone.png`,
+  `wave8a-step6-build-{first,half,full}-phone.png`,
+  `wave8a-step6-build-half-tablet.png` in `../shots/`.
+- Bug found by screenshot review: three.js only honours a runtime
+  `transparent` toggle with `material.needsUpdate` — the first
+  focus-tap build ghosted nothing until that was set in the in-place
+  update path.
+
+## Wave 8B — Context is king (2026-12-22)
+
+Second phase of `docs/WAVE8-INTERACTIVE-PREVIEWS.md` (§2 Step 2
+context scenes + §1.2 Step 1 depth), local commits on
+`opensign3d-v2` only (65e2a0b, fdbcf38, 8ab1572, 8148b28, bab9c74):
+
+- **Step 2 context chip row** (≥48px, single-select): "Just the sign
+  · On a wall · On the bed · The back" steers the step's ONE shared
+  stage via `stageView`. The Wave 7 split view (amber cut planes) is
+  the default "Just the sign" content; the flat BedPlate stays behind
+  its disclosure toggle.
+- **§2.1 Wall scene**: pure `wallScene(layout)` (door 826×2040,
+  person 1700 tall / 460 shoulder, sign centre mounted at 1500mm —
+  the only hard-coded dimensions in the wave, stated on the caption).
+  Wall plane (warm off-white) + floor strip + flat door slab with
+  handle dot + grey person silhouette at true heights; cut planes
+  off; orbit clamped (azimuth ±50°, polar 60–110°). Size cards and
+  the stepper switch the stage to wall; the caption is a Preview
+  chip: "Preview — for scale: door 2,040 mm, person 1,700 mm. Your
+  sign is {W} × {H} mm" with W/H from the real layout.
+- **§2.2 Bed scene + printer minis**: `shelfPack` exported from
+  bedplate.tsx (never duplicated); `bedLoads(plan, printer)` groups
+  its output by load; the step-size memo now keeps the FULL
+  `SplitPlan` per printer (`plansByPrinter`, presets + custom — no
+  new planner runs). The stage draws the full bed dashed, the usable
+  area solid with the margin band visible, and 6mm footprint slabs
+  in stage colours (fit-test piece gold ★), paged by a ≥48px
+  stepper "Bed load {b} of {B} — {printer}". Caption is the Exact
+  chip with the usable dims. Bed orbit is a locked-azimuth top view.
+  Each printer card gains a BedMini (SVG, true bed aspect, dots =
+  real piece count, cap 24 then "+N", selected accent-filled);
+  tapping a card selects it AND shows its bed.
+- **§2.4 Flush back view**: `connectorVisibility(plan)` implements
+  the spec table exactly (bridge/dovetail → back, tongue/plug →
+  edge, flush-key/dowel/boss → hidden). The back view draws the
+  connector KitParts at assembled positions (glyphMin offset, never
+  preRotZ; −4mm z presentation nudge so they sit ON the back face
+  instead of inside the whole-glyph solid) in coral over the whole
+  sign. "See the back of the sign" chip sits beside the flush
+  toggle (hidden when the sign fits whole); flipping the toggle in
+  back view pulses connector opacity 1→0.4→1 over 600ms (skipped
+  under reduced motion). Captions count only 'back'-class joins as
+  sticking out and word 'edge' joins honestly.
+- **§2.3 Material finishes**: `Material.finish` in
+  data/materials.ts is now the single source (PLA Satin 0.55 /
+  PETG Glossy 0.30 / ASA Matte 0.72); `finishFor` reads it (8A's
+  hard-coded copy removed). The Step 2 whole-glyph stage applies
+  roughness (face +0.05) + key-light boost, as the Step 5 parts
+  stage already did. FinishStrip minis (56×36 SVG "A": PLA soft
+  gradient, PETG hard diagonal band, ASA flat) + finish label appear
+  on the Step 2 material chips and the Step 4 material cards.
+- **§1.2 Step 1 depth**: the depth stepper switches `stageView` to
+  `side` (Viewport3D follows the preset — a plain camera jump, that
+  viewport has no tween support); "Back to the front view" restores
+  three-quarter. Live line "Depth {d} mm · room for the light to
+  spread {dMm} mm · {verdict}" (Step 3 wording) + a Type B
+  glow-evenness strip (dots at the real LED pitch scaled to strip
+  width, verdict blur/opacity from `spotStrengthForVerdict`),
+  captioned "Preview — glow prediction, checked properly in
+  Step 3"; hidden when lighting is off, side view still applies.
+- **Stage fix found by screenshot review**: orbit clamps are now
+  applied BEFORE framing — `frameOn`'s `controls.update()` was
+  clamping the new camera with the PREVIOUS spec's limits (the wall
+  azimuth clamp silently rotated the back and bed cameras).
+- Verification: vitest 143/143 (133 + 10 new: wallScene constants +
+  ratio, bedLoads vs shelfPack, plansByPrinter 12 presets + custom,
+  connectorVisibility incl. mixed plan, finishFor vs the table);
+  `scripts/wave8b-check.mjs` — Playwright zero page errors at
+  390×844 and 820×1180 across landing + all 6 steps, 21 assertions
+  (Shopfront wall caption = real layout width 1,644mm > door 826 in
+  Archivo Black — in the default font BAKERY at 250 is 793mm, under
+  the door; A1 mini bed caption "174 × 174", 25 loads at 250; Kobra
+  "Bed load 1 of 1" at Desk size — at 250 the real shelf pack needs
+  several loads even on the Kobra; ASA tap → stage shell roughness
+  0.72 via `__os3dStage`; flush flip changes the plan's connectors
+  bridge→flush-key and the back caption — note `planKeyFor` does
+  NOT include flushMount, so planKey itself does not change);
+  wave8a-check + wave7-check re-run clean; touch audit clean;
+  offline OK. Initial bundle 119.99 → 123.00 KB gzip JS (budget
+  ≤125), CSS 4.07 → 4.17 KB. Shots: `wave8b-step2-wall100-phone.png`,
+  `wave8b-step2-wall250-phone.png`, `wave8b-step2-bed-a1mini-phone.png`,
+  `wave8b-step2-bed-kobra-phone.png`, `wave8b-step2-materials-phone.png`,
+  `wave8b-step2-back-proud-phone.png`, `wave8b-step2-back-flush-phone.png`,
+  `wave8b-step1-depth24-phone.png`, `wave8b-step1-depth120-phone.png`,
+  `wave8b-step2-wall250-tablet.png` in `../shots/`.
+
+## Wave 8C — Places, wires and the front door (2026-12-22)
+
+Third and final phase of `docs/WAVE8-INTERACTIVE-PREVIEWS.md`
+(§4 Step 4, §6.2 buy anchors, §1.1/§1.3 Step 1 cards/states,
+§7 landing, plus the Wave 7 Step 3 sample nit), local commits on
+`opensign3d-v2` only (185232b data layer, cc98878 §4 stage + Step 4,
+9ae4843 §6.2, 9985793 §1.1/§1.3, 3736fca §7, 998a283 nit,
+fb28e18 bundle diet + check fixes):
+
+- **§4.1 Environment scenes**: tapping an environment card (existing
+  behaviour incl. the forced PLA→ASA switch + note) also sets
+  `stageContext` and steers Step 4's new env stage. Pure
+  `contextScene(env)` (roof / rain zone / light values, vitested for
+  all three): Indoors = wall context, warm hemisphere ground
+  (0xffe8c8), no overlay, dry-room caption; Sheltered = porch roof
+  slab (600mm out from the wall at 2,600mm height — scenery, not
+  framing, or the sign shrinks to a speck), cooler light, rain only
+  in the left/right 18% gutters (sign stays dry); Exposed = storm
+  gradient stage class, cooler/harder key light, wall ×0.8 wet look,
+  full-frame rain, mandatory honesty caption. Rain is one 2D canvas
+  (Type C): ~60 streaks, 10–16px, ~1,200px/s, slant −4° (gutters
+  −10°), 30fps timestamp gate, pauses hidden, pointer-events none;
+  reduced motion = one static frame at 40% opacity
+  (`data-anim="static"`, live = `"live"`, absent indoors). Switching
+  to an outdoor env pulses the Wave 7 weather markers for 1s. Each
+  env card gains an EnvMini scene strip (Type B, static SVG).
+- **§4.2 PSU focus + minis**: pure `psuSceneFocus(location, power,
+  glyphs)` (vitested: inside → host glyph centre; remote → target x
+  < layout minX; behind → sign centre). Selecting a PSU card sets
+  `stageFocus {kind:'psu'}`: inside frames the host glyph with its
+  face at 0.35 and the real-dims brick at the host's wire hole —
+  fits / shade-% captions from `psuHost`; a brick that doesn't fit
+  is drawn in coral outline BESIDE the letter, never inside.
+  Behind = full-sign back view, all branch wires full opacity.
+  Remote = brick at `psuPos` on an "Indoors" platform slab, caption
+  carries the real total wire metres. `<PsuMini>` draws the sign
+  outline (`ringsToSvgPath`), the brick at the normalised
+  per-location `psuPos`, and lines brick→each wire hole — one
+  function, three data-driven results; the outdoor-disabled
+  "inside" card's mini is dimmed too.
+- **§4.3 Cable-exit highlight**: tapping a letter chip also sets
+  `stageView='back'` + glyph focus: that glyph full opacity, the
+  rest at 0.35, an accent ring at the REAL `currentLed` wire hole
+  (pure `exitMarker` — hole position, or bottom-centre coral
+  fallback when `wireHole` is null, both vitested), and a cable
+  cylinder dropping past the sign's bottom edge. Captions: indoors
+  "leaves through letter X"; outdoors "through the M12 gland on
+  letter X — it enters from below…", and the gland marker
+  (weather layer) moves with the exit glyph; no-hole caption points
+  at picking another letter (EL-06 flow unchanged).
+- **§6.2 Buy-list anchors**: pure `buyItemAnchor(key, ctx)`
+  implements the spec table exactly (gland null indoors, gasket =
+  only `role:'gasket'` ids, joints = only `connector==='boss'`
+  parts — all vitested). A focus-chip row above the Step 6 stage
+  (Power supply · LED strip · Cable gland · Gasket · Fuses & wire ·
+  Seams · Joints — each only when its anchor exists) and tappable
+  ≥48px buy rows drive the parts stage: PSU back view with the box
+  pulsing and wires at 0.25; strip = faces lifted + ONE
+  InstancedMesh of points at every glyph's real path points
+  (z = emitter centre, capped 6,000 via `stripPointLayer`); gland =
+  back view, gland-glyph focus + orange marker; gasket = TPU amber
+  at full, rest 0.15; fuses & wire = wires full, PSU dimmed, legend
+  lists the fuse sizes from the parts list; seams = cut planes
+  amber, rest 0.4; joints = boss parts coral, rest 0.15. Tapping
+  again or "Show everything" clears; the wizard's step-change
+  focus reset covers leaving Step 6. **On-screen strip row added**
+  ("LED strip — {product}" / fitted metres / cut interval, from
+  the permit's LED data). **Follow-up consistency flag (§6.2): the
+  exporter's ZIP buy list is deliberately NOT changed in this wave
+  — the on-screen row uses the same numbers the ZIP already
+  carries; unifying the two lists is a separate, flagged item, not
+  a silent divergence.** Unmapped rows (Wago) stay plain text.
+- **§1.1 Font cards**: `FontDef.blurb` added with the spec's exact
+  copy; the card sample is the user's own words as a mini sign —
+  CSS extrusion (2 text-shadow layers, 1px + 2px down-left, in
+  `project.colors.shell`) and the pure `fontSample` sizing rule
+  (clamp 20–40px; vitested: sample = project text, OPEN +
+  `sample-example` at 40% opacity when empty).
+- **§1.3 States**: empty/whitespace text → no sign on the Step 1
+  stage and the "TYPE YOUR WORDS TO BUILD" prompt (status now
+  treats an empty display list as no sign); `buildError` keeps the
+  last good sign DIMMED (0.35 in `applyDisplay`) with the chip
+  "Couldn't build those words — try different letters" — the stage
+  is never blanked.
+- **§7 Landing (zero WebGL — asserted: no canvas elements)**:
+  Day/Night chips (≥48px, local state) on the hero plaque — Night
+  goes deep navy, the glow-word's text-shadow spread doubles and
+  warms, the sub-line dims; the Preview caption sits under the
+  chips. Gallery "See what's possible": four minis (OPEN/anton
+  front glow, CAFE/poppins-bold halo, BAKERY/archivo-black night,
+  PIZZA/anton colour) in a scroll-snap row, rendered lazily on
+  first scroll into view from the real `loadFont` + `layoutText`
+  at 100mm + `ringsToSvgPath`; captions are computed
+  (`{glyphCount} letters · {width×1.5} mm wide at 150 mm tall` —
+  BAKERY width vitested against the archivo-black fixture); tap →
+  `updateProject({text, fontId})` + `startWizard()`. Sample chips
+  and `?words=` deep link unchanged.
+- **Wave 7 nit**: Step 3's inside-letter strip sample moved from
+  floating in front of the letter (z = depth + 22) to BELOW it at
+  the base plane, clear of the letter's bbox; closeup framing
+  tightened (1.7 → 1.45) so the letter fills more of the stage.
+  The sample's real-scale data (length/pitch/cut marks) is
+  unchanged — screenshot-verified separation.
+- **Bundle diet (the wave's hard constraint)**: the initial chunk
+  first landed at 128.3 KB gzip — over the cap. The 8C card minis,
+  rain overlay, gallery and buy-list UI now ride a lazy `minis8c`
+  chunk (they are below-fold/card-level surfaces; card text carries
+  the meaning until the chunk lands), the flat BedPlate and the
+  CutEditor lazy-load the same way, and `shelfPack` split into
+  `ui/shelf-pack.ts` (re-exported from `bedplate.tsx`, §0.6 API
+  unchanged) so the BedPlate component can leave the initial
+  bundle. Final: **initial JS 122.69 KB gzip (baseline 123.00, cap
+  125)**, CSS 4.50 KB; Three stays in its lazy chunks.
+- Bugs found by the check script + fixed: (1) the wiring spec key
+  didn't carry `psuPos` — a PSU tap built one frame from the stale
+  power plan and never reframed when the plan landed (remote
+  camera target now equals `psuPos.x` exactly, asserted within
+  1mm); (2) the env scene's floor/roof were in the framing box —
+  at true scale (floor 1,500mm below centre, roof at 2,600mm) the
+  sign shrank to a speck; both are scenery now (`noFrame`), the
+  roof still shows at the frame edge and on orbit.
+- Verification: vitest 162/162 (143 + 19 new: contextScene ×3,
+  psuSceneFocus ×3, exitMarker hole + null fallback, buyItemAnchor
+  table, fontSample + blurbs, gallery caption width, strip cap);
+  `scripts/wave8c-check.mjs` — zero page errors at 390×844 and
+  820×1180 across landing + all 6 steps, 35 assertions incl.
+  reduced-motion rain static/live/absent, remote camera target,
+  exit chip E → last glyph + back view, Step 6 PSU chip focusKind
+  with a `building`-never-flipped poll, gasket/gland chips absent
+  indoors and present after switching Step 4 to exposed (fresh
+  flow), landing zero-canvas, BAKERY gallery tap → Step 1 with
+  BAKERY + archivo-black. wave8a-check, wave8b-check and
+  wave7-check re-run clean; touch audit clean; offline OK.
+  Shots: `wave8c-step4-env-{indoor,sheltered,exposed}-phone.png`,
+  `wave8c-step4-psu-{inside,behind,remote}-phone.png`,
+  `wave8c-step4-exit-lastletter-phone.png`,
+  `wave8c-step6-focus-{strip,gland}-phone.png`,
+  `wave8c-step1-{fonts,empty,long}-phone.png`,
+  `wave8c-landing-{night,gallery}-phone.png`,
+  `wave8c-step3-inside-letter-phone.png`,
+  `wave8c-step4-env-exposed-tablet.png` in `../shots/`.
+
+## Wave 9 — Present my sign (2026-12-22)
+
+Implements `docs/WAVE9-PRESENTATION-SPEC.md` (prototype:
+`../prototypes/wave9-presentation/`), plus the fixes from
+`docs/DESIGN-REVIEW-2026-12-22.md` — the independent design
+critic's REDO list for the prototype scenes and two Wave 8
+screens. Local commits on `opensign3d-v2` only; not pushed,
+not deployed. **Screenshots are awaiting design review** under
+Mario's gate — nothing from this wave has been shown to him.
+
+- Present mode: full-screen overlay from Step 6 ("Present my
+  sign") and Step 5 ("See it in a room") on the ONE shared
+  Scene3D canvas (a priority stage registration — no second
+  WebGL context; Three stays lazy; the present scenes module
+  loads on first launch). The sign on stage is the user's real
+  `currentDisplay` — real geometry, colours, glow mode incl.
+  the neon point trail at the real LED pitch — at true scale;
+  each room scales around the sign, and a sign too wide for a
+  room (scale > 2.5×) gets an honest plain-wall fallback.
+- Six scenes (bakery + retail storefronts, living room, bar,
+  playroom, office) chosen by a pure `suggestScene` helper
+  (words keywords in table order, then size/environment
+  overrides, then defaults) with the suggestion first in the
+  picker and badged "Picked for your words". Per-scene two
+  states (Day/Dusk, Day/Night, Lights up/Night), four camera
+  presets with eased moves, gentle auto-spin until first touch,
+  "Save a photo" (one frame at pixel ratio 2, render-then-
+  capture in the same task — no preserveDrawingBuffer), and
+  the honesty caption ("Preview — how it should look").
+- Design-review fixes folded in: one shared glow recipe
+  (feathered elliptical halo with no visible edge, capped peak,
+  zero halo in day states); bakery windows are shadow-boxes
+  with real interiors day AND dusk (dark glass + streaks by
+  day, silhouettes against warm light at dusk) and a door with
+  frame, handle and step; bar bottles are lathe-turned in
+  loose clusters of three heights, stools stand on disc bases
+  with footrings, the counter front is panelled with a brass
+  rail; the living-room sofa has seamed cushions and the lamp
+  is never half-in-frame in the hero view; the playroom chair
+  has seat, back and four legs, turned like someone just left
+  it; cameras frame the sign first (aspect-compensated so the
+  subject keeps its frame share on phone and tablet stages).
+- Wave 8 REDO fixes (same branch): Step 2's wall context now
+  STANDS UP — sign, door, person and wall rotate into a true
+  elevation shot near-frontally (it rendered as a floor with
+  decals); Step 3's inside-letter stage frames the letter at
+  ~75% of the stage with the face lift halved (12 mm, straight
+  over the footprint) and the hint pill moved to the stage's
+  top corner so the strip sample never runs through it.
+- Round 3 fix round (design review
+  `docs/DESIGN-REVIEW-ROUND2-2026-12-22.md`: 4 of 11 passed;
+  the 7 REDOs fixed): every Present preset is now fit-to-sign —
+  camera distance derives from the sign's real width at the
+  stage's reference half-HFOV, so the whole sign is always in
+  frame at ≥40–45% of frame width on phone and tablet, for any
+  sign (the 3.23 m EMPORIUM was cropped by its own camera; the
+  21 cm DESK sign sat at 16% in a corner at a Dutch angle).
+  Target drops are relative to distance, never absolute metres
+  (an absolute drop threw the desk sign out of its close-up).
+  Bakery brick deepened + the letters cast a real contact
+  shadow, so a pale sign reads as a solid object in daylight.
+  Living room: sign re-hung at a 2.55 m centre over the sofa,
+  "Night" is now night (ambient + wall/floor albedos down; the
+  lamp and sign are the only sources), the unlit side-wall
+  wedge is gone, throw cushions removed (the critic's third
+  option — box = slab, ellipsoid = balls at the frame edge).
+  Playroom: a book shelf with spines over the desk (the caption
+  promised them) and the chair tucked into the desk bay where
+  the camera can see it. Step 2 wall view: the sign gets its
+  own silhouette as a contact shadow on the wall — same colours
+  and opacity as "Just the sign", no longer a ghost. New gated
+  frame: `wave9app-bar-neon.png` — a neon-mode OPEN in the bar,
+  the trail drawn proud of darkened letter bodies so the glow
+  points at the real pitch actually read. The 4 Round-2 PASS
+  frames are byte-untouched.
+- Verification: vitest 177/177 (162 + 15 new `suggestScene`
+  table/override/default tests); `scripts/wave9-check.mjs` —
+  ALL PASS: zero page errors at 390×844 and 820×1180, Present
+  opened from Steps 6 and 5, all six scenes, both modes,
+  all four presets, photo download verified (PNG > 50 KB,
+  spec filename), `building` never flips during Present
+  interactions, long sign (3.23 m) and desk sign (0.21 m)
+  scaling sessions. wave7/wave8a/wave8b/wave8c checks re-run
+  clean; touch audit clean; offline OK. Initial bundle
+  124.33 KB gzip JS (budget ≤125 — tight; the wave's code is
+  in lazy chunks: present overlay 1.76 KB, scenes 7.41 KB).
+  Shots: `wave9app-{bakery-day,bakery-dusk,living-night,
+  bar-night,playroom-day,long-sign,small-sign}.png`,
+  `wave9app-{bakery-dusk,living-night}-tablet.png`,
+  `wave8fix-step2-wall250-phone.png`,
+  `wave8fix-step3-inside-letter-phone.png` in `../shots/` —
+  the Round-3 set (7 fixed frames + the new neon frame) is
+  awaiting design review Round 3.
+- Round 4 fix round (design review
+  `docs/DESIGN-REVIEW-ROUND3-2026-12-22.md`: 0 of 8 passed;
+  all 8 REDOs addressed): the neon trail now uses the raw LED
+  path at full density (the old stride-cap stretched emitter
+  spacing to 8–24 mm — that WAS the dotted-marquee read; at
+  real pitch with soft additive sprites the trail merges into
+  a continuous glowing line, the way real neon-flex diffuses),
+  over letter bodies darkened harder; the bar's neon frame is
+  framed sign-first on the restored set. Copy-versus-frame
+  audit is now a standing section of the wave9-check output:
+  every scene × mode caption promise is listed against the
+  frame that must prove it (the living-night caption no longer
+  promises a lamp that isn't in frame). Present cameras are
+  per-mode: bright framings (wider, windows in frame) are
+  separate from the passed dark framings, which are untouched.
+  Living room is a loveseat now (the 4 m sofa could never read
+  whole at fit-to-sign distance) with a slightly lifted night
+  grade; the desk-size sign gets the decisive crop — sign,
+  wall, and the sofa's top line only. Playroom: sign hung over
+  the desk at chair height, chair pulled out in front of the
+  desk in full view, monitor given a lit screen, task lamp
+  whole in frame beside it. Long signs get a concentrated dusk
+  halo so the sign is the bright thing on its street. Step 2
+  wall letters get a frontal fill light (2.2) — full-saturation
+  solids, door still warm, not clipped. Note: three Round-2
+  PASS frames (bakery-dusk phone/tablet, bar-night) were
+  re-rendered by the check scripts during this round from
+  code paths this round deliberately left byte-identical
+  (dark presets, bar front-lit framing); they are visually the
+  passed frames but not byte-identical files. The fourth PASS
+  frame (step3 inside-letter) is byte-untouched, md5-verified.
+- Verification (Round 4): vitest 177/177; wave9-check ALL
+  PASS including the printed copy-versus-frame audit;
+  wave7/wave8a/wave8b/wave8c checks re-run clean; touch audit
+  clean; offline OK; zero page errors at 390×844 and
+  820×1180. Initial bundle ~124.2 KB gzip JS (≤125; all
+  Round 4 scene work is in the lazy present chunk). The 8
+  re-shot frames (`wave9app-{bakery-day,living-night,
+  living-night-tablet,playroom-day,long-sign,small-sign,
+  bar-neon}.png` + `wave8fix-step2-wall250-phone.png`) are
+  awaiting design review Round 4.
+- Round 5 fix round (design review
+  `docs/DESIGN-REVIEW-ROUND4-2026-12-22.md`: 6 of 8 passed,
+  bar-night re-verified; 4 REDOs + the carried chip note):
+  PROCESS FIX FIRST — every critic-passed frame now lives in
+  `../shots/passed/` with an md5 manifest, and every screenshot
+  script restores + md5-verifies them at the end of a run
+  (`scripts/passed-guard.mjs`); a check run can no longer
+  overwrite a passed frame (the Round 4 incident is now
+  structurally impossible — and the guard immediately caught
+  one more near-miss: wave9-check's `process.exit` skipped its
+  own `finally`, so the restore now also runs before exit).
+  Bakery dusk (phone + tablet) is re-shot at the ROUND 2 PASSED
+  framing, recovered from git history: the non-wide dark
+  three-quarter returns to span 0.29 / drop 0.32 / dir
+  (0.322, −0.237, 0.916) — bdc3faf's explicit camera (target
+  0.55 m under the sign centre, ~2.95 m out at eye height) —
+  so the windows are back in frame as the second light source
+  and the string bulbs hang whole under the awning; the bright
+  presets and the wide-sign dark framing are untouched.
+  Playroom sign legibility: the walls were built shadow-off, so
+  the letters' contact shadow had nowhere to land — walls now
+  receive shadows, and the day grade goes directional (hemi
+  0.78, sun 2.6) so the shadow and the blue shell edge read the
+  way they do in bakery-day. Bar neon copy: a `darkNeon`
+  caption ("shelves go moody, bottles fade to silhouettes, the
+  sign runs the room") replaces the pendant/counter line for
+  neon signs only — the pooled-light caveat was rejected, the
+  passed bar set is not re-staged, and the front-lit bar-night
+  keeps its (true) pendant line. Step 2 wall, third round: the
+  wall value drops a full step (#EDE3D0 → #D9C49E), the Round 4
+  frontal fill eases 2.2 → 1.5 (it was washing the face past
+  its real colour), contact shadow 0.22 → 0.32 — verified by
+  pixel sampling: letter-face luminance 240.6 in the wall view
+  vs 240.4 in "Just the sign" (same materials, no wash), wall
+  surface 196. Chip rows: labels are `nowrap` and the scrolling
+  Present scene/preset rows carry an edge-fade mask — a chip
+  sliding out fades instead of being sliced mid-word
+  ("Shop st…"), in Present and everywhere chips scroll.
+- Verification (Round 5): vitest 177/177; wave9-check ALL
+  PASS including the copy-versus-frame audit (bar Night now
+  audited separately for front-lit vs neon); wave7/wave8a/
+  wave8b/wave8c checks re-run clean; touch audit clean;
+  offline OK; zero page errors at 390×844 and 820×1180.
+  Initial bundle 120.5 KB gzip JS (≤125). Passed frames
+  restored + md5-verified after every run. Only the 5 fixed
+  frames were re-shot (`wave9app-{bakery-dusk,
+  bakery-dusk-tablet, playroom-day, bar-neon}.png` +
+  `wave8fix-step2-wall250-phone.png`) — awaiting design
+  review Round 5.
+
+## Wave 10 — The aesthetic pass (2026-12-22)
+
+Built against Mario's reference benchmark
+(`../../references/aesthetic/BENCHMARK.md` — 9 product-photography
+frames he supplied: script neon names over beds, gold dimensional
+letters in beauty studios, neon on brick and greenery walls, warm
+photographic grading throughout). Local commits on
+`opensign3d-v2` only; not pushed, not deployed. **Screenshots are
+AWAITING DESIGN REVIEW** — the critic judges them against the
+reference images, not internal standards; nothing from this wave
+has been shown to Mario.
+
+- **Script fonts** (the references' dominant sign style; the app
+  shipped with 3 bold sans fonts): Great Vibes ("Wedding Script")
+  and Sacramento ("Skinny Script"), SIL OFL 1.1, TTFs from the
+  Google Fonts GitHub, bundled like the existing fonts
+  (`public/fonts/` + `licenses/`, credits in `FONTS.md`), as full
+  FontDefs — layout, kernel build, font cards/minis, gallery.
+  Pipeline-proven (`tests/script-fonts.test.ts`): Sacramento +
+  neon-6x12 at 250 mm builds, passes all checks and earns an
+  export permit — the hero combination. Great Vibes + neon is
+  honestly BLOCKED by check EL-02: its hairline strokes measure
+  under the 8.8 mm minimum at every app size (physics — real
+  hairline-script neon is surface-mounted tube, not a groove;
+  documented in BENCHMARK.md).
+- **Four new Present scenes** (same Scene3D/Present architecture,
+  fit-to-sign cameras, honest captions, copy-versus-frame audit):
+  **Bedroom** (bed with duvet/pillows, headboard, two nightstands
+  with warm lamps, shelf, framed prints — the Sophia composition;
+  at night the sign's colour pools on the wall and spills across
+  the room), **Beauty studio** (reception desk, two lounge chairs,
+  side table, plant, ceiling spots washing a warm wall — the
+  MATISEN/LUMI composition), **Brick** (exposed-brick wall at true
+  215 mm brick / 75 mm course scale, dark floor, sign is
+  everything — the Lucky composition), **Greenery** (leaf-wall
+  panel + dark floral surround — the Good Vibes composition).
+  `suggestScene` wiring: a beauty keyword row (beauty / salon /
+  aesthetics / lash / nails / spa / brows / makeup / glam /
+  studio → studio; salon moved out of retail, studio out of
+  office; 'spa' matches exact-only so it can't fire on 'space');
+  a single title-case name-like word indoors → bedroom at any
+  size; neon mode boosts brick/greenery. All six Wave 9 scenes
+  unchanged and still passed.
+- **Photographic grade pass** (Present only — step-stage
+  rendering untouched, passed frames byte-identical): a
+  sign-colour wall-wash SpotLight in `buildSign` driven by the
+  real face colour (disciplined like the halo wash — zero in
+  day, strongest at dusk/night); neon tube colour follows the
+  user's face colour when saturated (HSL s > 0.45), else the
+  signature coral; Present exposure 1.05 → 1.1; a CSS vignette
+  overlay in the Present UI (pointer-events none); richer
+  procedural textures (brick bump at real scale, wood bump,
+  fabric weaves). **Save-a-photo captures the grade**:
+  `captureStagePhoto` composites the same warm tint + vignette
+  onto Present captures only (pixel-verified: pink wash r−b =
+  93.3 on the wall sample; vignette corners 38.5 vs centre
+  170.0 luminance).
+- **Code2Image artwork integrated** (Mario's order; assets
+  produced with the Code2Image Master skill, independently
+  accepted 15/15, mapping in `../../assets-c2i/README.md`): all
+  10 PNGs in `public/art/` — framed prints (eucalyptus + peony
+  in living, fern + citrus in bedroom, frames at the art's 3:4),
+  dark floral wallpaper (greenery surround, true half-drop —
+  plain grid repeat is correct), foliage (greenery panel),
+  rugs (bordered rug mapped ONCE in living; tile rug in
+  bedroom), bakery menu board (left window interior) + window
+  card (right window glass). Procedural textures remain only as
+  load fallbacks. Two hard-won mechanics, recorded so they are
+  not re-learned: (1) texture swaps must paint into the existing
+  canvas via drawImage when the loaded art's size differs from
+  the fallback's — three.js r170/ANGLE silently rejects the
+  mismatched texSubImage2D and the old texture stays on screen
+  while onload reports success; (2) 'png' added to the Workbox
+  precache globs so the art works offline (precache 42 entries).
+- Verification: vitest **185/185** (177 baseline + script-font
+  and suggest tests); typecheck clean; `wave10-check` ALL PASS
+  (all 10 art files serve 200; 'Sophia' Sacramento 400 mm neon
+  opens Present on the bedroom; draw calls 18–54 per scene,
+  budget 250; saved-photo pixel checks pass; building flag never
+  flips during Present); `wave9-check` ALL PASS; touch audit
+  clean; offline OK; zero page errors at 390×844 and 820×1180.
+  Initial bundle: index JS 124,097 B gzip ≈ 121 KiB (≤125 cap;
+  Wave 10 code rides lazy chunks, art/fonts are public assets).
+  Passed frames restored + md5-verified after every run (13/13).
+  One flake on record: a wave10-check run under a doubled
+  invocation died on a fonts-loaded timeout; the clean re-run
+  passed end-to-end — no code change resulted.
+- Screenshots (`../shots/wave10-*.png`): bedroom-day,
+  bedroom-night (phone + tablet), studio-day, studio-evening,
+  brick-night, greenery-night, living-night-grade,
+  bakery-dusk-art.
+- Honest residuals for the critic (also in BENCHMARK.md):
+  bedroom night is warmer/brighter than ref-03's deep dim mood
+  (lamps still read as room light, not accents); greenery night
+  is moody-dark by design with a cool lift light keeping the
+  leaves green; the brick neon reads pale at distance (glow
+  sprites, no bloom — the standing budget call). The Wave 8C
+  §6.2 follow-up flag still stands: the on-screen Step 6 buy
+  list and the kit ZIP's buy list are not yet unified.
+
+## Wave 10 fix round — Round 6 root causes G–K (2026-12-22/23)
+
+Round 6 of the design gate returned 0/9. The fix round attacked
+the causes; status: AWAITING DESIGN REVIEW (Round 7).
+
+- G (fit-to-sign): the share metric had projected the sign MOUNT
+  (glow sprite + lights) — it now projects the letter BODY.
+  Final shares: bedroom 0.48 day/night, studio 0.385 (wider so
+  the whole Munich set reads — the gate band is [0.36, 0.60]),
+  brick 0.474, greenery 0.498, tablet bedroom 0.476.
+- H (glow as light): Present-only bloom (UnrealBloomPass,
+  threshold 1.1 HDR, lazy chunk only), HDR neon core (×3.1,
+  11.5 mm points), wash cone narrowed to 0.62 rad / decay 1.8 so
+  the wash fades with distance, front-lit signs lit by a fitted
+  SPOT instead of a point light. Pixel-sampled hierarchy passes
+  on every night frame (bedroom 235.8/146.3/136.8, brick
+  243.5/85.7/64.1, bakery-dusk 245.4/163.6/95.6, tablet
+  221.7/149.6/138; greenery in the documented edge form,
+  halo top-decile 117.9 vs wall 84.5).
+- I (copy vs frame): every Present caption audited in
+  wave10-check (include + exclude sets); bedroom/studio captions
+  rewritten against the rebuilt sets.
+- J (flat art): greenery = 1,750 instanced leaf blades over the
+  C2I panel with near-white instance tints and a tight sign spill;
+  brick = per-brick palette + height-canvas bump (2.2) + raking
+  graze.
+- K (props in frame): bedroom rebuilt to the Etsy "Sophia"
+  composition at true twin scale (slatted headboard, ONE
+  nightstand, lamps demoted); studio rebuilt to the Munich
+  Kosmetikstudio type (curved 3-panel desk, bottle column, gold
+  pendants, pampas, pedestal vitrine; ceiling spots deleted;
+  pendants repositioned twice after occlusion findings).
+- Also this round (Mario's orders, same night): Direction A
+  "Stage Dark" palette for app/Present chrome + in-app landing
+  (Direction B scoped to the standalone landing repo); four new
+  sign fonts (Jost, Bungee, Playfair Display, Baloo 2) + UI
+  family replaced with Space Grotesk; the Canva pass-2 motion
+  system (tokens, card Pop, step panels, Present enter/exit,
+  ignition + breathe, designed reduced-motion); the
+  real-hardware dossier adopted (Mean Well LRS ladder/dims,
+  loop resistance 0.070 Ω/m, real W/m + cut intervals,
+  strip-5mm-60 deleted, 5V WS2812B path + per-product injection,
+  ESP32/Dig-Uno controllers in products + buy list, PG7 glands);
+  realism pass (RoomEnvironment IBL for Present only, bevelled
+  rbox edges, contact shadows, micro-noise bump).
+- Deferred with designs ready (docs/CANVA-IDEAS-2026-12-22.md):
+  Stage presentation mode, the fixed 4-shot Save-a-photo set,
+  true light-lerp Day/Dusk/Night crossfade (a CSS dissolve covers
+  switches meanwhile), gallery Drift.
+- Verification: vitest 197/197; wave10-check ALL PASS in
+  sections (59/59 A–D on the final build, 6/6 living+bakery,
+  tablet ALL PASS, font cards ALL PASS); wave9-check ALL PASS,
+  zero page errors both viewports; entry bundle 124,967 B
+  gzip -9 (cap 125,000); 13 passed frames byte-identical.
+  Harness note: the official scripts' 30 s Playwright timeouts
+  cannot complete on this VM under the parallel Blender
+  workstream's CPU contention (proven environmental — the
+  pristine pre-round tree fails identically; the VM also
+  rebooted three times), so verification ran through
+  timeout-patience copies with identical assertions, deleted
+  after the runs.
+- Residuals (honest): greenery leaves read stylised (clean
+  vector blades) though dimensional and green; the studio
+  evening is warm-bright rather than moody; the propped bedroom
+  pillow still reads smooth/bolster-like at the tq angle;
+  Bungee's card mini ellipsises long words ("SOP…") — the face
+  itself builds and checks clean.

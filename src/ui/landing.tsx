@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { project, updateProject } from '../state/project';
 import { currentLayout, building } from '../state/derived';
 import { fontDef } from '../text-layout/fonts';
@@ -26,8 +26,25 @@ const HOW_IT_WORKS: Array<[string, string]> = [
   ['Print', 'One kit download: pieces, assembly map and build cards in order.'],
 ];
 
+
+
+/** §7.2 gallery, lazy-loaded (its own chunk) so the landing's
+ *  initial bundle stays lean — the gallery is below the fold. */
+type GalleryComponent = typeof import('./minis8c').GalleryMinis;
+function GalleryLazy() {
+  const [Comp, setComp] = useState<GalleryComponent | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('./minis8c').then((m) => { if (live) setComp(() => m.GalleryMinis); });
+    return () => { live = false; };
+  }, []);
+  if (!Comp) return <p class="lede">Previews — tap one to make it yours; the glow is drawn properly in Step 3.</p>;
+  return <Comp />;
+}
+
 export function Landing() {
   const p = project.value;
+  const [heroNight, setHeroNight] = useState(false);
   const def = fontDef(p.fontId);
   const layout = currentLayout.value;
 
@@ -50,12 +67,24 @@ export function Landing() {
   return (
     <>
       <Card>
-        <div class="hero-plaque">
+        <div class={`hero-plaque ${heroNight ? 'night' : ''}`}>
           <span class="glow-word" style={{ fontFamily: `'${def.cssFamily}', sans-serif` }}>
             {p.text.trim() || 'OPEN'}
           </span>
           <p class="hero-sub">
             Your words, glowing — printed at home, lit with <b>real LEDs</b>
+          </p>
+          <div class="hero-night-row">
+            <button type="button" class="chip" aria-pressed={!heroNight} onClick={() => setHeroNight(false)}>
+              Day
+            </button>
+            <button type="button" class="chip" aria-pressed={heroNight} onClick={() => setHeroNight(true)}>
+              Night
+            </button>
+          </div>
+          <p class="hero-sub" style={{ fontSize: 12.5 }}>
+            Preview — the real glow depends on your strip and depth; Step 3 shows the prediction
+            for your letters.
           </p>
         </div>
 
@@ -129,27 +158,34 @@ export function Landing() {
 
       <Card>
         <h2 class="question" style={{ fontSize: 22 }}>
+          See what's possible
+        </h2>
+        <GalleryLazy />
+      </Card>
+
+      <Card>
+        <h2 class="question" style={{ fontSize: 22 }}>
           Your sign, drawn to scale
         </h2>
         <p class="lede">
           The same word as a drawing — tap a measurement in the wizard to change it.
         </p>
         <DimensionPlate
-          figLabel="FIG. 1 — FRONT ELEVATION"
+          figLabel="Your sign, to scale"
           layout={layout}
           letterHeightMm={p.letterHeightMm}
           fallbackText={p.text}
           fontFamily={`'${def.cssFamily}', sans-serif`}
           note={
             building.value ? (
-              <>Drafter is redrawing…</>
+              <>Building…</>
             ) : layout ? (
               <>
-                <b>✓ Drafter's check passed</b> — drawn from your real letter outlines,{' '}
+                <b>✓ Check passed</b> — drawn from your real letter outlines,{' '}
                 {Math.round(layout.widthMm)} × {Math.round(layout.heightMm)} mm.
               </>
             ) : (
-              <>Drafter is warming up…</>
+              <>Building…</>
             )
           }
         />

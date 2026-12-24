@@ -1,17 +1,37 @@
 import { useState } from 'preact/hooks';
 import { project, updateProject, clampDepth, clampLetterHeight } from '../state/project';
-import { currentLayout, currentLed, currentWeather, building } from '../state/derived';
+import { currentLayout, currentLed, currentDisplay, building } from '../state/derived';
 import { assessStep3, type LedVerdict } from '../checks/step3';
 import {
   LED_PRODUCTS,
   ledProduct,
   productsForMode,
-  ledPitchMm,
   type LedProduct,
 } from '../led/products';
 import { material } from '../data/materials';
 import type { GlyphLedLayout } from '../led/layout';
 import { Card, StepperSheet } from './components';
+import { SceneLazy } from './scene-lazy';
+import type { SceneSpec } from '../viewport/Scene3D';
+import {
+  ledScenePoints,
+  lightRoomMm,
+  stripSample,
+  wireOutRun,
+} from '../viewport/scene-data';
+
+const lightDisplayGenerations = new WeakMap<object, number>();
+let nextLightDisplayGeneration = 0;
+function lightDisplayGeneration(display: object | null | undefined): number {
+  if (!display) return 0;
+  let generation = lightDisplayGenerations.get(display);
+  if (generation === undefined) {
+    generation = ++nextLightDisplayGeneration;
+    lightDisplayGenerations.set(display, generation);
+  }
+  return generation;
+}
+
 
 type Mode = 'front' | 'halo' | 'sides' | 'front-sides' | 'neon' | 'none';
 
@@ -36,6 +56,7 @@ function ModeGlyph(props: { mode: Mode; char: string }) {
       font-size="44"
       fill={fill}
       opacity={opacity}
+      class="glow-anim"
       style={{ filter: `blur(${blur}px)` }}
     >
       {c}
@@ -71,194 +92,67 @@ function ModeGlyph(props: { mode: Mode; char: string }) {
   );
 }
 
-/* ---------------- Section plate (Blueprint, set into a B card) -------- */
-
-// The section draws the REAL shell the kernel builds (Phase 4): wall,
-// base and face thickness all come from the same constants the Manifold
-// parts are built with — the drawing cannot promise a different letter.
-import { FACE_T_MM } from '../kernel/part-set';
-const FACE_T = FACE_T_MM;
-
-function SectionPlate(props: {
-  glyph: GlyphLedLayout;
-  product: LedProduct;
-  depthMm: number;
-  baseMm: number;
-  wallMm: number;
-  night: boolean;
-  ratio: number;
-  verdict: 'even' | 'scallop' | 'dots';
-  onTapDepth: () => void;
-  note?: preact.ComponentChildren;
-}) {
-  const { glyph, product, depthMm, baseMm } = props;
-  const section = glyph.section;
-  if (!section) {
+/** Animated mini sample in a product card (SVG only — never WebGL):
+ *  dots at the product's RELATIVE pitch so densities compare honestly. */
+function ProdMini(props: { prod: LedProduct }) {
+  const prod = props.prod;
+  if (prod.kind === 'neon') {
     return (
-      <div class="plate">
-        <div class="plate-head">
-          <span>FIG. 3 — SECTION A–A′</span>
-          <span>Units: MM</span>
-        </div>
-        <p class="plate-note">No letter to cut open yet — the drafter needs your words first.</p>
-      </div>
+      <svg viewBox="0 0 120 16" class="prod-mini" aria-hidden="true">
+        <rect x="2" y="4" width="116" height="8" rx="4" fill="#FF6B57" opacity="0.3" />
+        <rect x="2" y="6.5" width="116" height="3" rx="1.5" fill="#FF6B57" class="dot-anim" />
+      </svg>
     );
   }
-  const [a, b] = section.widest;
-  const strokeW = b - a;
-  const centre = (a + b) / 2;
-  const isNeon = product.kind === 'neon';
-  const emitterH = product.heightMm;
-  const emitterW = product.widthMm;
-  const emitterZ0 = isNeon ? depthMm - FACE_T - emitterH : baseMm;
-  const diffuserZ = depthMm - FACE_T;
-  const lightRoom = Math.max(0, diffuserZ - (emitterZ0 + (isNeon ? 0 : emitterH)));
-  const pitch = ledPitchMm(product);
-
-  // Drawing space: x across the stroke, y = z (flipped for SVG).
-  const marginL = 16;
-  const marginR = 52; // room for the light-room dimension
-  const marginT = 16;
-  const marginB = 30; // wire exit below the back
-  const W = strokeW + marginL + marginR;
-  const H = depthMm + marginT + marginB;
-  const X = (x: number) => marginL + (x - a);
-  const Y = (z: number) => marginT + (depthMm - z);
-  const fs = Math.max(5.5, Math.min(9.5, W * 0.045));
-
-  // Emitters across the interior at the real pitch (night hot spots sit
-  // exactly here — drawn from the D/P rule, not decoration).
-  const emitters: number[] = [];
-  if (!isNeon) {
-    const inner = Math.max(0, strokeW - 2 * props.wallMm - 4);
-    const n = Math.max(1, Math.floor(inner / pitch));
-    for (let i = 0; i <= n; i++) emitters.push(centre - inner / 2 + (inner * i) / Math.max(1, n));
-  }
-  const spotOpacity = props.verdict === 'dots' ? 0.9 : props.verdict === 'scallop' ? 0.4 : 0;
-
-  return (
-    <div class={`plate ${props.night ? 'plate-night' : ''}`}>
-      <div class="plate-head">
-        <span>FIG. 3 — SECTION · LETTER {glyph.char}</span>
-        <span>{props.night ? 'NIGHT' : 'DAY'}</span>
-      </div>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        role="img"
-        aria-label={`Cut-open letter ${glyph.char}: the ${product.name} sits inside a ${Math.round(strokeW)} mm wide, ${depthMm} mm deep letter. Light room ${Math.round(lightRoom)} mm.`}
-      >
-        <defs>
-          <radialGradient id="hotspot" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#FFF7DE" stop-opacity="1" />
-            <stop offset="55%" stop-color="#FFE9A8" stop-opacity="0.55" />
-            <stop offset="100%" stop-color="#FFE9A8" stop-opacity="0" />
-          </radialGradient>
-        </defs>
-
-        {/* shell walls */}
-        <rect x={X(a)} y={Y(depthMm)} width={props.wallMm} height={depthMm} fill="rgba(234,244,255,0.28)" stroke="#3FD6FF" stroke-width="0.8" />
-        <rect x={X(b - props.wallMm)} y={Y(depthMm)} width={props.wallMm} height={depthMm} fill="rgba(234,244,255,0.28)" stroke="#3FD6FF" stroke-width="0.8" />
-        {/* back plate */}
-        <rect x={X(a)} y={Y(baseMm)} width={strokeW} height={baseMm} fill="rgba(234,244,255,0.4)" stroke="#3FD6FF" stroke-width="0.8" />
-        {/* face plate */}
-        <rect
-          x={X(a)}
-          y={Y(depthMm)}
-          width={strokeW}
-          height={FACE_T}
-          fill={props.night ? '#FFEFC4' : 'rgba(255,246,224,0.75)'}
-          stroke="#3FD6FF"
-          stroke-width="0.8"
-        />
-        {/* night: even glow wash + predicted hot spots on the face */}
-        {props.night && (
-          <>
-            <rect x={X(a)} y={Y(depthMm)} width={strokeW} height={Math.max(3, FACE_T + 2)} fill="#FFDF8E" opacity={0.35} />
-            {spotOpacity > 0 &&
-              emitters.map((ex) => (
-                <ellipse
-                  key={ex}
-                  cx={X(ex)}
-                  cy={Y(depthMm) + 1}
-                  rx={pitch * 0.52}
-                  ry={Math.max(2.5, FACE_T + 2)}
-                  fill="url(#hotspot)"
-                  opacity={spotOpacity}
-                />
-              ))}
-          </>
-        )}
-
-        {/* the emitter: strip / module on the back, or neon tube in its face groove */}
-        {isNeon ? (
-          <>
-            <rect x={X(centre - emitterW / 2 - 1)} y={Y(depthMm)} width={emitterW + 2} height={emitterH + 1} fill="none" stroke="#FFD98A" stroke-width="0.8" stroke-dasharray="3 2" />
-            <rect x={X(centre - emitterW / 2)} y={Y(diffuserZ)} width={emitterW} height={emitterH} rx={emitterW / 2} fill="#FF8A75" stroke="#FFD98A" stroke-width="0.8" />
-          </>
-        ) : (
-          <>
-            <rect
-              x={X(centre - emitterW / 2)}
-              y={Y(baseMm + emitterH)}
-              width={emitterW}
-              height={emitterH}
-              fill="#FFC53D"
-              stroke="#FFD98A"
-              stroke-width="0.7"
-            />
-            {emitters.map((ex) => (
-              <circle key={ex} cx={X(ex)} cy={Y(baseMm + emitterH + 1)} r={1.1} fill={props.night ? '#FFF3C4' : '#B9D6F7'} />
-            ))}
-            {/* light rays in day view */}
-            {!props.night &&
-              emitters.slice(0, 7).map((ex) => (
-                <line key={ex} x1={X(ex)} y1={Y(baseMm + emitterH)} x2={X(ex)} y2={Y(diffuserZ)} stroke="rgba(255,217,138,0.4)" stroke-width="0.7" stroke-dasharray="2.5 2" />
-              ))}
-          </>
-        )}
-
-        {/* wire exit through the back, beside the strip end */}
-        <line x1={X(centre + emitterW / 2 + 5)} y1={Y(0)} x2={X(centre + emitterW / 2 + 5)} y2={Y(-marginB + 8)} stroke="#5DF0A5" stroke-width="1.4" />
-        <circle cx={X(centre + emitterW / 2 + 5)} cy={Y(0)} r={1.8} fill="#5DF0A5" />
-        <text x={W - 4} y={Y(-marginB + 14)} text-anchor="end" font-family="var(--font-mono)" font-size={fs * 0.85} fill="#5DF0A5">
-          WIRE OUT Ø{glyph.wireHole?.diameterMm ?? 5}
-        </text>
-
-        {/* stroke width dimension (top) */}
-        <line x1={X(a)} y1={Y(depthMm) - 5} x2={X(b)} y2={Y(depthMm) - 5} stroke="#3FD6FF" stroke-width="0.9" />
-        <text x={W / 2} y={Y(depthMm) - 8} text-anchor="middle" font-family="var(--font-mono)" font-size={fs * 0.85} fill="#3FD6FF">
-          STROKE {Math.round(strokeW)} · CLEAR {Math.round(Math.max(0, strokeW - 2 * props.wallMm))}
-        </text>
-
-        {/* light-room dimension (right) — tappable, opens the depth stepper */}
-        <g class="dim-hit" onClick={props.onTapDepth} role="button" aria-label={`Light room ${Math.round(lightRoom)} millimetres. Tap to change letter depth.`}>
-          <rect x={X(b) + 6} y={Y(depthMm)} width={42} height={depthMm} fill="transparent" />
-          <line x1={X(b) + 4} y1={Y(diffuserZ)} x2={X(b) + 16} y2={Y(diffuserZ)} stroke="#FFD98A" stroke-width="0.8" />
-          <line x1={X(b) + 4} y1={Y(emitterZ0 + (isNeon ? 0 : emitterH))} x2={X(b) + 16} y2={Y(emitterZ0 + (isNeon ? 0 : emitterH))} stroke="#FFD98A" stroke-width="0.8" />
-          <line x1={X(b) + 13} y1={Y(diffuserZ)} x2={X(b) + 13} y2={Y(emitterZ0 + (isNeon ? 0 : emitterH))} stroke="#FFD98A" stroke-width="1.1" />
-          <text
-            x={X(b) + 20}
-            y={(Y(diffuserZ) + Y(emitterZ0)) / 2}
-            transform={`rotate(-90 ${X(b) + 20} ${(Y(diffuserZ) + Y(emitterZ0)) / 2})`}
-            text-anchor="middle"
-            font-family="var(--font-mono)"
-            font-size={fs * 0.9}
-            fill="#FFD98A"
-          >
-            {Math.round(lightRoom)} ✎
-          </text>
-        </g>
-        <text x={X(b) + 7} y={Y(-7)} font-family="var(--font-mono)" font-size={fs * 0.75} fill="#FFD98A">
-          LIGHT ROOM
-        </text>
-        <text x={X(a)} y={Y(-marginB + 14)} font-family="var(--font-mono)" font-size={fs * 0.85} fill="#B9D6F7">
-          DEPTH {depthMm}
-        </text>
+  if (prod.kind === 'module') {
+    const pitchPx = Math.max(18, (prod.modulePitchMm ?? 110) * 0.55);
+    const blocks = [];
+    for (let x = 4; x < 116; x += pitchPx) blocks.push(x);
+    return (
+      <svg viewBox="0 0 120 16" class="prod-mini" aria-hidden="true">
+        <rect x="2" y="7" width="116" height="2" fill="#33475B" />
+        {blocks.map((x, i) => (
+          <rect
+            key={x}
+            x={x}
+            y="3"
+            width="13"
+            height="10"
+            rx="2"
+            fill="#FFC53D"
+            class="dot-anim"
+            style={{ animationDelay: `${i * 0.3}s` }}
+          />
+        ))}
       </svg>
-      {props.note ? <p class="plate-note">{props.note}</p> : null}
-    </div>
+    );
+  }
+  const pitchPx = Math.min(16, Math.max(4, (1000 / prod.ledsPerM) * 0.55));
+  const dots = [];
+  for (let x = 5; x < 118; x += pitchPx) dots.push(x);
+  return (
+    <svg viewBox="0 0 120 16" class="prod-mini" aria-hidden="true">
+      <rect x="2" y="6.5" width="116" height="3" fill="#33475B" />
+      {dots.map((x, i) => (
+        <circle
+          key={x}
+          cx={x}
+          cy="8"
+          r="2.1"
+          fill="#FFC53D"
+          class="dot-anim"
+          style={{ animationDelay: `${(i % 6) * 0.25}s` }}
+        />
+      ))}
+    </svg>
   );
 }
+
+const CONTEXTS: Array<{ id: 'dark' | 'living' | 'outside'; name: string; wall: string }> = [
+  { id: 'dark', name: 'Dark room', wall: '#26313D' },
+  { id: 'living', name: 'Living room wall', wall: '#E9DFCE' },
+  { id: 'outside', name: 'Outside wall', wall: '#AFC3CE' },
+];
 
 /* ---------------- Step 3 — Light ---------------- */
 
@@ -269,6 +163,8 @@ export function StepLight() {
   const product = ledProduct(p.ledProductId);
   const mat = material(p.material);
   const [night, setNight] = useState(false);
+  const [glowNight, setGlowNight] = useState(true);
+  const [ctx, setCtx] = useState<'dark' | 'living' | 'outside'>('dark');
   const [depthSheet, setDepthSheet] = useState(false);
   const verdicts = assessStep3(p, led);
   const firstChar = (p.text.trim() || 'O').charAt(0).toUpperCase();
@@ -285,7 +181,7 @@ export function StepLight() {
       patch.voltage = neon.voltage;
     }
     if (mode !== 'neon' && mode !== 'none' && product.kind === 'neon') {
-      const strip = ledProduct('strip-8mm-60');
+      const strip = ledProduct('strip-10mm-60-5v');
       patch.ledProductId = strip.id;
       patch.voltage = strip.voltage;
     }
@@ -382,6 +278,98 @@ export function StepLight() {
 
   const products = productsForMode(p.lightingMode);
 
+  /* ---- Wave 7 stages: friendly 3D samples for the selections ---- */
+  const baseMm = mat.adhesion.baseMinMm;
+  const display = currentDisplay.value;
+  const displayReady = !!display && !building.value;
+  const generation = lightDisplayGeneration(display);
+  const wall = CONTEXTS.find((c) => c.id === ctx)!;
+  const mode = p.lightingMode;
+  const showDots =
+    glowNight && led?.diffusion.verdict === 'dots' && p.qualityTarget === 'standard';
+  const faceDots = showDots && led
+    ? {
+        points: led.glyphs.flatMap((g) =>
+          ledScenePoints(g, product, p.depthMm, baseMm).points.map((pt) => ({
+            ...pt,
+            z: p.depthMm + 0.5,
+          })),
+        ),
+        size: Math.max(3, (led.diffusion.pMm || 10) * 0.55),
+        color: '#FFE9A8',
+      }
+    : null;
+  const glowSpec: SceneSpec | null = displayReady
+    ? {
+        key: `glow-${generation}-${mode}-${product.id}-${glowNight}-${ctx}-${p.qualityTarget}-${led?.diffusion.verdict ?? ''}-${p.depthMm}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
+        glyphs: 'all',
+        view: 'front',
+        night: glowNight,
+        wall: { color: wall.wall, haloColor: mode === 'halo' ? '#FFC53D' : undefined },
+        faceColor: mode === 'halo' ? '#33475B' : undefined,
+        faceEmissive:
+          mode === 'front' || mode === 'front-sides' ? (glowNight ? 1.0 : 0.3) : 0,
+        shellEmissive: mode === 'sides' || mode === 'front-sides' ? 0.85 : 0,
+        ledSets:
+          mode === 'neon' && led
+            ? led.glyphs.map((g) => ({
+                scene: ledScenePoints(g, product, p.depthMm, baseMm),
+                pointSize: Math.max(3, product.widthMm * 0.8),
+                color: '#FF8A75',
+              }))
+            : [],
+        faceDots,
+        depthMm: p.depthMm,
+      }
+    : null;
+
+  const featuredGlyph = featured ? layout?.glyphs[featured.glyphIndex] : undefined;
+  const lightRoom = lightRoomMm(product, p.depthMm, baseMm);
+  const insideSpec: SceneSpec | null =
+    displayReady && featured && featuredGlyph
+      ? {
+          key: `inside-${generation}-${featured.glyphIndex}-${product.id}-${p.depthMm}-${night}-${p.colors.face}-${p.colors.shell}`,
+          glyphs: [featured.glyphIndex],
+          view: 'closeup',
+          night,
+          shellOpacity: 0.35,
+          faceLifted: true,
+          // Design review 2026-12-22: half the lift, straight over
+          // the footprint — the face reads as the letter's own lid,
+          // not a stray slab — and a tight frame on the letter so it
+          // fills the stage (the sample may run edge-to-edge below).
+          faceLiftMm: 12,
+          frameBox: {
+            cx: featuredGlyph.minX + featuredGlyph.widthMm / 2,
+            cy: featuredGlyph.minY + featuredGlyph.heightMm * 0.36,
+            radius: Math.max(featuredGlyph.widthMm, featuredGlyph.heightMm) * 0.66,
+          },
+          faceOpacity: 0.5,
+          faceEmissive: night ? 0.75 : 0.1,
+          ledSets: [
+            {
+              scene: ledScenePoints(featured, product, p.depthMm, baseMm),
+              pointSize: Math.max(2.4, product.widthMm * 0.5),
+              color: product.kind === 'neon' ? '#FF8A75' : '#FFC53D',
+            },
+          ],
+          wireOut: wireOutRun(featured),
+          sample: {
+            sample: stripSample(product),
+            // Wave 8C nit: the sample sits BELOW the letter, clear of
+            // its bbox and at the base plane — it used to float in
+            // front of the letter (z = depth + 22) and cross it.
+            origin: {
+              x: featuredGlyph.minX + featuredGlyph.widthMm / 2 - 60,
+              y: featuredGlyph.minY - 42,
+              z: 2,
+            },
+            color: product.kind === 'neon' ? '#FF6B57' : '#FFC53D',
+          },
+          depthMm: p.depthMm,
+        }
+      : null;
+
   return (
     <>
       <Card>
@@ -404,6 +392,58 @@ export function StepLight() {
         </div>
       </Card>
 
+      <Card>
+        <h2 class="question" style={{ fontSize: 22 }}>
+          See it like this
+        </h2>
+        <p class="lede">
+          Your real sign on a wall — tap a glow style above and watch it change. Spin it, and try
+          it in different rooms.
+        </p>
+        <div class="chip-row" style={{ marginBottom: 10 }}>
+          <button type="button" class="chip" aria-pressed={!glowNight} onClick={() => setGlowNight(false)}>
+            ☀ Day
+          </button>
+          <button type="button" class="chip" aria-pressed={glowNight} onClick={() => setGlowNight(true)}>
+            ☾ Night
+          </button>
+        </div>
+        <div class="chip-row" style={{ marginBottom: 12 }}>
+          {CONTEXTS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              class="chip"
+              aria-pressed={ctx === c.id}
+              onClick={() => setCtx(c.id)}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+        <SceneLazy
+          spec={glowSpec}
+          night={glowNight}
+          label="Your sign on a wall, lit the way you picked"
+          legend={[
+            mode === 'halo'
+              ? 'Light spills behind the letters onto the wall'
+              : mode === 'sides'
+                ? 'The edges glow — the face stays solid'
+                : mode === 'neon'
+                  ? 'A glowing tube follows every letter'
+                  : mode === 'none'
+                    ? 'No lights — a plain, handsome sign'
+                    : 'The faces glow',
+            showDots
+              ? 'Dots showing — that is the honest night prediction'
+              : led?.diffusion.verdict === 'scallop'
+                ? 'Slight ripple expected at night'
+                : 'Smooth glow',
+          ]}
+        />
+      </Card>
+
       {p.lightingMode !== 'none' && (
         <Card>
           <h2 class="question" style={{ fontSize: 22 }}>
@@ -424,6 +464,7 @@ export function StepLight() {
               >
                 <span class="mode-name">{prod.name}</span>
                 <span class="mode-sub">{prod.plain}</span>
+                <ProdMini prod={prod} />
                 <span class="prod-specs">
                   {prod.kind === 'module'
                     ? `${prod.wattsPerModule} W each · ${prod.modulePitchMm} mm apart`
@@ -461,8 +502,9 @@ export function StepLight() {
             Inside your narrowest letter
           </h2>
           <p class="lede">
-            Cut open and drawn to scale — the narrowest letter is where light gets tight, so it's
-            the one we check. Tap the amber measurement to change the depth.
+            Your narrowest letter, see-through — it's where light gets tight, so it's the one we
+            check. The strip sample below the letter is the real product at real size. Drag to
+            spin.
           </p>
           <div class="chip-row" style={{ marginBottom: 12 }}>
             <button type="button" class="chip" aria-pressed={!night} onClick={() => setNight(false)}>
@@ -473,31 +515,38 @@ export function StepLight() {
             </button>
           </div>
           {featured ? (
-            <SectionPlate
-              glyph={featured}
-              product={product}
-              depthMm={p.depthMm}
-              baseMm={mat.adhesion.baseMinMm}
-              wallMm={currentWeather.value?.wallMm ?? mat.adhesion.defaultWallMm}
-              night={night}
-              ratio={led?.diffusion.ratio ?? 0}
-              verdict={led?.diffusion.verdict ?? 'even'}
-              onTapDepth={() => setDepthSheet(true)}
-              note={
-                building.value ? (
-                  <>Drafter is re-tracing the light path…</>
+            <>
+              <SceneLazy
+                spec={insideSpec}
+                night={night}
+                label={`Inside your narrowest letter ${featured.char}: the light, the wire, and a sample of the strip`}
+                legend={[
+                  product.kind === 'neon'
+                    ? 'Orange tube = the neon, up near the face'
+                    : 'Glowing dots = the light inside, at its real spacing',
+                  'Green = the wire, out through the back',
+                  ...(product.kind === 'strip' ? ['Coral marks on the sample = cut here only'] : []),
+                ]}
+              />
+              <button type="button" class="depth-chip" onClick={() => setDepthSheet(true)}>
+                Room for the light to spread: {Math.round(lightRoom)} mm — tap to change depth
+              </button>
+              <p class="scene-note">
+                {building.value ? (
+                  <>Building the light path…</>
                 ) : led ? (
                   <>
                     {night ? (
                       <>
-                        <b>Preview, honestly labelled:</b> the bright spots are drawn where the
-                        spacing rule predicts them (light room {Math.round(led.diffusion.dMm)} mm,
-                        LEDs {led.diffusion.pMm.toFixed(0)} mm apart — ratio{' '}
+                        <b>Preview, honestly labelled:</b> the glow is drawn where the spacing
+                        rule predicts it (light room {Math.round(led.diffusion.dMm)} mm, LEDs{' '}
+                        {led.diffusion.pMm.toFixed(0)} mm apart — ratio{' '}
                         {led.diffusion.ratio.toFixed(1)}).{' '}
                       </>
                     ) : (
                       <>
-                        The {product.widthMm} mm {product.kind} runs down the middle of the stroke,{' '}
+                        The {product.widthMm} mm {product.kind} runs down the middle of the
+                        stroke,{' '}
                       </>
                     )}
                     {led.diffusion.verdict === 'even' ? (
@@ -516,12 +565,12 @@ export function StepLight() {
                     )}
                   </>
                 ) : (
-                  <>Drafter is warming up…</>
-                )
-              }
-            />
+                  <>Building…</>
+                )}
+              </p>
+            </>
           ) : (
-            <p class="lede">Type your words in Step 1 and the drafter will cut a letter open here.</p>
+            <p class="lede">Type your words in Step 1 and your letter will appear here, opened up.</p>
           )}
           {layout && <span hidden>{layout.glyphCount}</span>}
         </Card>
@@ -576,7 +625,7 @@ export function StepLight() {
           <p class="lede">
             {p.lightingMode === 'none'
               ? 'No lights in this sign — nothing to wire, nothing to check. The letters still split and print in Step 2.'
-              : 'Drafter is still tracing…'}
+              : 'Building…'}
           </p>
         )}
       </Card>

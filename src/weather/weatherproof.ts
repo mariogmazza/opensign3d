@@ -76,7 +76,7 @@ export function weatherProfile(env: Environment): WeatherProfile {
 }
 
 /** Gland boss dimensions (ENG §4.2): OD 20 mm, 6 mm proud of the base's
- *  outer face, through-hole Ø12.5 for an M12×1.5 / PG7 gland. */
+ *  outer face, through-hole Ø12.5 for a PG7 gland (PG7 ≠ M12×1.5 — one standard, dossier R11). */
 export const GLAND = { odMm: 20, heightMm: 6, holeMm: 12.5, solidRingMm: 3 } as const;
 
 /** Gasket groove (ENG §4.2): 3.2 wide × 1.6 deep in the shell rim. The

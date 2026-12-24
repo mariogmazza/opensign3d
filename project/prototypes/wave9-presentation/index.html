@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>OpenSign3D — Present my sign (Wave 9 prototype)</title>
+<style>
+  :root{ --ink:#21303E; --blue:#2E7CF6; --cream:#FFF9F1; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; height:100%; overflow:hidden; background:#10151c; font-family:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif; }
+  #app{ position:fixed; inset:0; }
+  canvas{ display:block; }
+  .bar{ position:fixed; left:0; right:0; display:flex; gap:8px; padding:10px 12px; overflow-x:auto; scrollbar-width:none; z-index:5; }
+  .bar::-webkit-scrollbar{ display:none; }
+  .top{ top:0; }
+  .chip{ flex:none; min-height:48px; padding:10px 16px; border-radius:999px; border:2px solid rgba(255,255,255,.25);
+         background:rgba(20,28,38,.55); color:#fff; font:600 15px/1 ui-rounded,system-ui,sans-serif; backdrop-filter:blur(8px); cursor:pointer; }
+  .chip[aria-pressed="true"]{ background:var(--blue); border-color:var(--blue); }
+  .modebar{ position:fixed; top:66px; left:0; right:0; display:flex; gap:8px; padding:2px 12px; z-index:5; }
+  .card{ position:fixed; left:12px; right:12px; bottom:12px; z-index:5; background:rgba(255,249,241,.94); border-radius:20px; padding:14px 16px; color:var(--ink);
+         box-shadow:0 12px 32px rgba(0,0,0,.35); }
+  .card h1{ margin:0 0 4px; font-size:20px; }
+  .card p{ margin:0; font-size:14px; color:#5A6B7A; line-height:1.45; }
+  .hint{ position:fixed; right:12px; bottom:118px; z-index:5; background:rgba(20,28,38,.55); color:#fff; font-size:12.5px; font-weight:600;
+         padding:7px 12px; border-radius:999px; backdrop-filter:blur(8px); }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "../../app/node_modules/three/build/three.module.js",
+    "three/addons/": "../../app/node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<nav class="bar top" id="scenes" aria-label="Scenes"></nav>
+<div class="modebar"><button class="chip" id="modeBtn" aria-pressed="false">☀ Day</button></div>
+<div class="hint">Drag to look around · pinch to zoom</div>
+<section class="card"><h1 id="capTitle"></h1><p id="capText"></p></section>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+
+/* ============ renderer / stage ============ */
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+app.appendChild(renderer.domElement);
+
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 0.1, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.autoRotate = !new URLSearchParams(location.search).has('still'); controls.autoRotateSpeed = 0.7;
+controls.maxPolarAngle = Math.PI * 0.55; controls.minDistance = 2.2; controls.maxDistance = 16;
+controls.addEventListener('start', () => { controls.autoRotate = false; });
+addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+/* ============ procedural textures (offline, canvas) ============ */
+function canvasTex(w, h, draw, rx=1, ry=1){
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const brickTex = (base, mortar) => canvasTex(512,256,(g,w,h)=>{
+  g.fillStyle=mortar; g.fillRect(0,0,w,h); g.fillStyle=base;
+  const bh=30, bw=82;
+  for(let y=0,i=0; y<h; y+=bh, i++){ const off=(i%2)*bw/2;
+    for(let x=-bw; x<w+bw; x+=bw){ g.fillRect(x+off+3, y+3, bw-6, bh-6); } }
+  g.fillStyle='rgba(0,0,0,0.05)';
+  for(let i=0;i<900;i++) g.fillRect(Math.random()*w, Math.random()*h, 2, 2);
+}, 3, 1.6);
+const plasterTex = (base) => canvasTex(256,256,(g,w,h)=>{
+  g.fillStyle=base; g.fillRect(0,0,w,h); g.fillStyle='rgba(255,255,255,0.05)';
+  for(let i=0;i<1600;i++) g.fillRect(Math.random()*w, Math.random()*h, 2, 2);
+  g.fillStyle='rgba(0,0,0,0.04)';
+  for(let i=0;i<800;i++) g.fillRect(Math.random()*w, Math.random()*h, 2, 2);
+}, 2, 1);
+const woodTex = (base, line) => canvasTex(512,512,(g,w,h)=>{
+  g.fillStyle=base; g.fillRect(0,0,w,h);
+  const ph=64;
+  for(let y=0; y<h; y+=ph){ g.fillStyle=line; g.fillRect(0,y,w,3);
+    g.fillStyle='rgba(0,0,0,0.06)';
+    for(let i=0;i<26;i++) g.fillRect(Math.random()*w, y+6+Math.random()*(ph-12), 20+Math.random()*60, 1.5); }
+}, 2.5, 2.5);
+const stripesTex = (a, b) => canvasTex(256,256,(g,w,h)=>{
+  const sw=32; for(let x=0,i=0; x<w; x+=sw, i++){ g.fillStyle = i%2? a : b; g.fillRect(x,0,sw,h); }
+  g.fillStyle='rgba(0,0,0,0.05)'; g.fillRect(0,h-10,w,10);
+}, 3, 1);
+const concreteTex = canvasTex(512,512,(g,w,h)=>{
+  g.fillStyle='#9aa0a3'; g.fillRect(0,0,w,h); g.fillStyle='rgba(0,0,0,0.08)';
+  for(let i=0;i<2600;i++) g.fillRect(Math.random()*w, Math.random()*h, 2, 2);
+  g.fillStyle='rgba(255,255,255,0.06)';
+  for(let i=0;i<1600;i++) g.fillRect(Math.random()*w, Math.random()*h, 2, 2);
+  g.strokeStyle='rgba(0,0,0,0.25)'; g.lineWidth=3; g.strokeRect(1,1,w-2,h-2);
+}, 4, 4);
+const rugTex = canvasTex(256,256,(g,w,h)=>{
+  g.fillStyle='#C96F4A'; g.fillRect(0,0,w,h);
+  g.strokeStyle='#E8B04B'; g.lineWidth=6; g.strokeRect(18,18,w-36,h-36);
+  g.strokeStyle='#7A9B76'; g.lineWidth=3; g.strokeRect(34,34,w-68,h-68);
+  g.fillStyle='rgba(255,255,255,0.10)';
+  for(let y=52; y<h-40; y+=24) for(let x=52; x<w-40; x+=24){ g.beginPath(); g.arc(x,y,3.5,0,7); g.fill(); }
+}, 1, 1);
+function glowSprite(color){
+  const t = canvasTex(256,256,(g,w,h)=>{
+    const r = g.createRadialGradient(128,128,8,128,128,128);
+    r.addColorStop(0,'rgba(255,255,255,0.85)'); r.addColorStop(0.35,'rgba(255,255,255,0.28)'); r.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=r; g.fillRect(0,0,w,h);
+  });
+  const m = new THREE.SpriteMaterial({ map:t, color, transparent:true, opacity:0.55, blending:THREE.AdditiveBlending, depthWrite:false });
+  return new THREE.Sprite(m);
+}
+
+/* ============ small builders ============ */
+const M = (color, o={}) => new THREE.MeshStandardMaterial({ color, roughness:o.rough ?? 0.85, metalness:o.metal ?? 0.0, ...(o.map?{map:o.map}:{}) , ...(o.emissive!==undefined?{emissive:o.emissive, emissiveIntensity:o.ei ?? 1}:{}) });
+function box(parent, w,h,d, mat, x=0,y=0,z=0, shadow=true){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.position.set(x,y,z); if(shadow){ m.castShadow=true; m.receiveShadow=true; }
+  parent.add(m); return m;
+}
+function cyl(parent, rt,rb,h, mat, x=0,y=0,z=0, seg=20){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg), mat);
+  m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true; parent.add(m); return m;
+}
+function ball(parent, r, mat, x=0,y=0,z=0, sy=1){
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 16), mat);
+  m.position.set(x,y,z); m.scale.y = sy; m.castShadow=true; parent.add(m); return m;
+}
+
+/* ============ the sign ============ */
+let font = null;
+function makeSign(text, o={}){
+  const size = o.size ?? 0.55, depth = o.depth ?? 0.13;
+  const group = new THREE.Group();
+  const faceColors = o.faceColors ?? null;
+  const faceMat = new THREE.MeshStandardMaterial({ color:o.face ?? 0xFFF1cf, emissive:o.glow ?? 0xffbe78, emissiveIntensity:o.ei ?? 0.55, roughness:0.4 });
+  const shellMat = new THREE.MeshStandardMaterial({ color:o.shell ?? 0x33475b, roughness:0.55, metalness:0.15 });
+  let x = 0; const letterGroups = [];
+  for (const ch of text){
+    if (ch === ' '){ x += size*0.55; continue; }
+    const geo = new TextGeometry(ch, { font, size, depth, curveSegments:6, bevelEnabled:true, bevelThickness:0.008, bevelSize:0.006, bevelSegments:2 });
+    geo.computeBoundingBox();
+    const w = geo.boundingBox.max.x - geo.boundingBox.min.x;
+    const fm = faceColors ? new THREE.MeshStandardMaterial({ color:faceColors[letterGroups.length % faceColors.length], emissive:faceColors[letterGroups.length % faceColors.length], emissiveIntensity:0.28, roughness:0.4 }) : faceMat;
+    const mesh = new THREE.Mesh(geo, [fm, shellMat]);
+    mesh.position.x = x - geo.boundingBox.min.x; mesh.castShadow = true;
+    group.add(mesh); letterGroups.push(mesh);
+    x += w + size*0.16;
+  }
+  const totalW = x - size*0.16;
+  group.children.forEach(m => { m.position.x -= totalW/2; });
+  // soft halo sprite behind + real point light in front
+  const sprite = glowSprite(o.glow ?? 0xffbe78);
+  sprite.scale.set(totalW*1.45, size*3.4, 1); sprite.position.set(0, size*0.42, -depth*0.4);
+  group.add(sprite);
+  const light = new THREE.PointLight(o.glow ?? 0xffbe78, o.lightI ?? 14, 7, 1.8);
+  light.position.set(0, size*0.45, depth + 0.55); group.add(light);
+  group.userData = { faceMat, faceColorsMats: letterGroups.map(m=>m.material[0]), sprite, light, ei:o.ei ?? 0.55, lightI:o.lightI ?? 14, width:totalW, height:size };
+  return group;
+}
+function signGlow(sign, k){ // k: 0 daylight .. 1 full night pop
+  const u = sign.userData;
+  const mats = u.faceColorsMats?.length ? u.faceColorsMats : [u.faceMat];
+  mats.forEach(m => m.emissiveIntensity = 0.12 + (u.ei*1.9 - 0.12) * k);
+  u.sprite.material.opacity = 0.08 + 0.42 * k;
+  u.light.intensity = u.lightI * (0.12 + 0.85 * k);
+}
+
+/* ============ scenes ============ */
+const scenes = [];
+function baseScene(bg){
+  const s = new THREE.Scene(); s.background = new THREE.Color(bg);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a7a68, 0.9); s.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+  sun.position.set(4.5, 7, 6); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024,1024); sun.shadow.camera.left=-7; sun.shadow.camera.right=7; sun.shadow.camera.top=7; sun.shadow.camera.bottom=-4;
+  s.add(sun);
+  return { s, hemi, sun };
+}
+
+/* ---- 1 · Bakery storefront ---- */
+function bakeryScene(){
+  const { s, hemi, sun } = baseScene(0xbfe0ee);
+  const g = new THREE.Group(); s.add(g);
+  const brick = M(0xffffff, { map: brickTex('#E9DFCE','#CBB99E'), rough:0.95 });
+  box(g, 15, 5.6, 0.3, brick, 0, 2.8, -0.15, false);                       // wall
+  box(g, 15, 0.5, 0.34, M(0x51606e), 0, 5.85, -0.15);                      // cornice
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(15, 6), M(0xffffff,{map:concreteTex, rough:1}));
+  ground.rotation.x = -Math.PI/2; ground.position.set(0, 0, 3); ground.receiveShadow = true; g.add(ground);
+  box(g, 15, 0.06, 1.6, M(0x5d6468,{rough:1}), 0, 0.03, 6.4, false);      // street
+  // shopfront: windows + door
+  const frame = M(0x2F3E46, { rough:0.5, metal:0.3 });
+  const winGlowMat = new THREE.MeshStandardMaterial({ color:0xFFD9A0, emissive:0xFFB45E, emissiveIntensity:0.35, roughness:0.25 });
+  const winPos = [[-3.6, 2.6], [-0.7, 2.6]];
+  for (const [wx, ww] of winPos){
+    box(g, ww+0.24, 2.5, 0.14, frame, wx, 1.45, 0.02);
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(ww, 2.3), winGlowMat);
+    win.position.set(wx, 1.45, 0.1); g.add(win);
+    box(g, 0.07, 2.3, 0.05, frame, wx, 1.45, 0.11, false);
+    box(g, ww, 0.07, 0.05, frame, wx, 1.45, 0.11, false);
+    // interior hints: counter + hanging lamps
+    box(g, ww*0.8, 0.55, 0.3, M(0x7A4A2B), wx, 0.45, -0.5, false);
+    for (let i=-1;i<=1;i++){ const lamp = ball(g, 0.09, M(0xFFC978,{emissive:0xFFB45E, ei:0.7}), wx + i*ww*0.28, 2.15, -0.4, 1); lamp.castShadow=false; }
+  }
+  box(g, 1.24, 2.9, 0.14, frame, 2.9, 1.45, 0.02);                        // door frame
+  const doorWin = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.7), winGlowMat);
+  doorWin.position.set(2.9, 1.85, 0.1); g.add(doorWin);
+  box(g, 1.0, 0.95, 0.06, M(0x3E6B5E), 2.9, 0.5, 0.1);                    // door lower
+  // awning
+  const awn = box(g, 7.6, 0.08, 1.7, M(0xffffff,{map:stripesTex('#B8452F','#F3E7D3'), rough:0.9}), -1.6, 3.06, 0.85);
+  awn.rotation.x = 0.32;
+  const awnSide = box(g, 7.6, 0.35, 0.06, M(0xffffff,{map:stripesTex('#B8452F','#F3E7D3'), rough:0.9}), -1.6, 2.78, 1.68); awnSide.rotation.x = 0.1;
+  // planters
+  for (const px of [-5.4, 4.6]){
+    box(g, 1.1, 0.55, 0.55, M(0x6B4A2F), px, 0.28, 0.7);
+    ball(g, 0.42, M(0x5C7A45,{rough:1}), px-0.2, 0.85, 0.7); ball(g, 0.34, M(0x6E8C52,{rough:1}), px+0.25, 0.78, 0.65);
+  }
+  // string bulbs under the awning
+  const bulbs = [];
+  for (let i=0;i<7;i++){ const b = ball(g, 0.045, M(0xFFD9A0,{emissive:0xFFC978, ei:0.15}), -4.9 + i*1.1, 2.62 - Math.sin(i/6*Math.PI)*0.12, 1.55, 1); b.castShadow=false; bulbs.push(b); }
+  const sign = makeSign('BAKERY', { size:0.62, depth:0.16, shell:0xA63D2A, face:0xFFF3D6, glow:0xFFB45E, ei:0.5, lightI:16 });
+  sign.position.set(-0.4, 3.95, 0.28); g.add(sign);
+  return { scene:s, cam:[0.6, 2.6, 8.6], tgt:[-0.3, 2.4, 0], title:'Bakery storefront', modes:['Day','Dusk'],
+    caption:{ Day:'Painted brick, striped awning, warm windows — your sign over the shop, the way customers will see it from the sidewalk.',
+              Dusk:'Same shop at dusk. The windows warm up, the string lights come on, and the sign becomes the brightest thing on the street.' },
+    apply(mode){
+      const dusk = mode === 'Dusk';
+      s.background.set(dusk ? 0x2E3A5C : 0xBFE0EE);
+      hemi.intensity = dusk ? 0.30 : 0.95; sun.intensity = dusk ? 0.22 : 2.4;
+      sun.color.set(dusk ? 0xFF9A5C : 0xFFF1D6); sun.position.set(dusk ? -5 : 4.5, dusk ? 2.2 : 7, 6);
+      winGlowMat.emissiveIntensity = dusk ? 1.5 : 0.35;
+      bulbs.forEach(b => b.material.emissiveIntensity = dusk ? 1.6 : 0.15);
+      signGlow(sign, dusk ? 1 : 0.25);
+    } };
+}
+
+/* ---- 2 · Living room ---- */
+function livingScene(){
+  const { s, hemi, sun } = baseScene(0xE8DFD2);
+  const g = new THREE.Group(); s.add(g);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(11, 8), M(0xffffff,{map:woodTex('#B0824F','#8A6136'), rough:0.8}));
+  floor.rotation.x = -Math.PI/2; floor.position.z = 2.5; floor.receiveShadow = true; g.add(floor);
+  box(g, 11, 4.4, 0.25, M(0xffffff,{map:plasterTex('#EFE6D8')}), 0, 2.2, -0.12, false);
+  box(g, 0.25, 4.4, 8, M(0xffffff,{map:plasterTex('#E4D8C6')}), -5.4, 2.2, 2.5, false);
+  // sofa
+  const sofa = M(0x7A9B76, { rough:0.95 });
+  box(g, 3.4, 0.75, 1.15, sofa, 0, 0.55, 0.85);
+  box(g, 3.4, 1.0, 0.3, sofa, 0, 1.25, 0.38);
+  box(g, 0.35, 0.55, 1.15, sofa, -1.7, 0.95, 0.85); box(g, 0.35, 0.55, 1.15, sofa, 1.7, 0.95, 0.85);
+  box(g, 1.5, 0.22, 0.95, M(0x86A982,{rough:0.95}), -0.8, 0.98, 0.92); box(g, 1.5, 0.22, 0.95, M(0x86A982,{rough:0.95}), 0.8, 0.98, 0.92);
+  box(g, 0.55, 0.55, 0.18, M(0xE8B04B,{rough:0.95}), -1.25, 1.35, 0.62).rotation.x = -0.15;
+  // rug + coffee table
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.6), M(0xffffff,{map:rugTex, rough:1}));
+  rug.rotation.x = -Math.PI/2; rug.position.set(0, 0.012, 2.6); rug.receiveShadow = true; g.add(rug);
+  box(g, 1.7, 0.09, 0.85, M(0x6B4A2F), 0, 0.42, 2.4);
+  box(g, 0.09, 0.4, 0.7, M(0x6B4A2F), -0.75, 0.2, 2.4); box(g, 0.09, 0.4, 0.7, M(0x6B4A2F), 0.75, 0.2, 2.4);
+  ball(g, 0.16, M(0x5C7A45), 0.4, 0.62, 2.4, 1.2);
+  // floor lamp
+  cyl(g, 0.16, 0.2, 0.05, M(0x33475B,{metal:0.4, rough:0.4}), -2.9, 0.03, 0.7);
+  cyl(g, 0.025, 0.025, 1.7, M(0x33475B,{metal:0.4, rough:0.4}), -2.9, 0.88, 0.7);
+  const shade = cyl(g, 0.3, 0.38, 0.42, M(0xFFE3B3,{emissive:0xFFC978, ei:0.25, rough:0.9}), -2.9, 1.85, 0.7); shade.castShadow=false;
+  const lampLight = new THREE.PointLight(0xFFC978, 3, 6, 1.8); lampLight.position.set(-2.9, 1.8, 0.9); g.add(lampLight);
+  // frames
+  for (const [fx, fw, col] of [[-3.3, 0.85, 0xC96F4A],[3.35, 0.7, 0x7A9B76]]){
+    box(g, fw+0.08, fw*1.25+0.08, 0.05, M(0x6B4A2F), fx, 2.5, 0.03);
+    box(g, fw, fw*1.25, 0.03, M(col,{rough:0.9}), fx, 2.5, 0.05, false);
+  }
+  const sign = makeSign('HOME', { size:0.42, depth:0.1, shell:0x6B4A2F, face:0xFFF6E0, glow:0xFFC978, ei:0.45, lightI:7 });
+  sign.position.set(0, 2.85, 0.12); g.add(sign);
+  return { scene:s, cam:[0.4, 1.9, 6.4], tgt:[0, 1.7, 0.4], title:'Living room', modes:['Day','Night'],
+    caption:{ Day:'A small sign over the sofa, at the size it will really be — warm wood, soft wall, daylight from the side.',
+              Night:'Evening in. The lamp takes over, everything drops away, and the sign glows over the sofa like a nightlight for the room.' },
+    apply(mode){
+      const night = mode === 'Night';
+      s.background.set(night ? 0x232A36 : 0xE8DFD2);
+      hemi.intensity = night ? 0.38 : 0.9; sun.intensity = night ? 0.15 : 2.2;
+      lampLight.intensity = night ? 13 : 3;
+      shade.material.emissiveIntensity = night ? 1.1 : 0.25;
+      signGlow(sign, night ? 1 : 0.2);
+    } };
+}
+
+/* ---- 3 · Bar / neon night ---- */
+function barScene(){
+  const { s, hemi, sun } = baseScene(0x14181F);
+  const g = new THREE.Group(); s.add(g);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(11, 8), M(0xffffff,{map:woodTex('#4A3220','#33220F'), rough:0.7}));
+  floor.rotation.x = -Math.PI/2; floor.position.z = 2.5; floor.receiveShadow = true; g.add(floor);
+  box(g, 11, 4.6, 0.25, M(0xffffff,{map:plasterTex('#1E2B26')}), 0, 2.3, -0.12, false);
+  // back-bar shelves + bottles
+  const shelfMat = M(0x2A1D12, { rough:0.6 });
+  const glassCols = [0x7FB069, 0xE0A526, 0x9B2226, 0x577590, 0xBC6C25, 0x606C38];
+  for (const sy of [1.15, 1.75]){
+    box(g, 5.6, 0.07, 0.42, shelfMat, 0, sy, 0.25);
+    for (let i=0;i<11;i++){
+      const bx = -2.55 + i*0.51 + (Math.sin(i*7.3)*0.05);
+      const bh = 0.26 + ((i*37)%10)/55;
+      cyl(g, 0.07, 0.082, bh, M(glassCols[i%6],{rough:0.15, metal:0.1, emissive:glassCols[i%6], ei:0.06}), bx, sy + bh/2 + 0.04, 0.25, 10);
+      cyl(g, 0.024, 0.024, 0.09, M(glassCols[(i+2)%6],{rough:0.15}), bx, sy + bh + 0.08, 0.25, 8);
+    }
+  }
+  // counter + stools
+  box(g, 6.2, 1.05, 0.8, M(0x241A10,{rough:0.55}), 0, 0.53, 1.7);
+  box(g, 6.5, 0.09, 1.0, M(0x8A6136,{rough:0.35}), 0, 1.1, 1.7);
+  for (const sx of [-2.2, -0.75, 0.75, 2.2]){
+    cyl(g, 0.3, 0.3, 0.09, M(0x7A2E2E,{rough:0.8}), sx, 0.78, 2.6);
+    cyl(g, 0.035, 0.035, 0.75, M(0x9AA3AB,{metal:0.7, rough:0.3}), sx, 0.38, 2.6);
+  }
+  // pendants
+  for (const px of [-1.8, 1.8]){
+    cyl(g, 0.012, 0.012, 0.8, M(0x111111), px, 3.9, 1.7, 6);
+    const sh = cyl(g, 0.09, 0.3, 0.28, M(0x1C1C1E,{metal:0.4, rough:0.4}), px, 3.45, 1.7); sh.castShadow=false;
+    const bulb = ball(g, 0.055, M(0xFFC978,{emissive:0xFFB45E, ei:1.2}), px, 3.32, 1.7, 1); bulb.castShadow=false;
+    const pl = new THREE.PointLight(0xFFB45E, 5, 5, 1.8); pl.position.set(px, 3.25, 1.7); g.add(pl);
+  }
+  const sign = makeSign('OPEN', { size:0.6, depth:0.07, shell:0xFF6B57, face:0xFFD9CF, glow:0xFF5A3C, ei:1.5, lightI:26 });
+  sign.position.set(0, 2.9, 0.18); g.add(sign);
+  sun.castShadow = false;
+  return { scene:s, cam:[0.5, 2.0, 6.8], tgt:[0, 1.9, 0.3], title:'Bar — neon night', modes:['Lights up','Night'],
+    caption:{ 'Lights up':'The bar with the house lights up — bottles, counter and stools read clearly, and the neon still holds its own.',
+              Night:'Lights down. The shelves go moody, the pendants pool warm light on the counter, and the sign runs the room.' },
+    apply(mode){
+      const night = mode === 'Night';
+      hemi.intensity = night ? 0.16 : 0.55; sun.intensity = night ? 0.05 : 0.7;
+      s.background.set(night ? 0x0E1116 : 0x232830);
+      signGlow(sign, night ? 1.15 : 0.75);
+    } };
+}
+
+/* ---- 4 · Kids / game room ---- */
+function playScene(){
+  const { s, hemi, sun } = baseScene(0xDDEEDF);
+  const g = new THREE.Group(); s.add(g);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(11, 8), M(0xffffff,{map:woodTex('#D9B98A','#B89468'), rough:0.85}));
+  floor.rotation.x = -Math.PI/2; floor.position.z = 2.5; floor.receiveShadow = true; g.add(floor);
+  box(g, 11, 4.4, 0.25, M(0xffffff,{map:plasterTex('#CFE8D8')}), 0, 2.2, -0.12, false);
+  box(g, 0.25, 4.4, 8, M(0xffffff,{map:plasterTex('#F6E3B4')}), 5.4, 2.2, 2.5, false);
+  // desk under the sign
+  box(g, 3.0, 0.09, 0.95, M(0xF2EFE9,{rough:0.5}), -0.9, 1.02, 0.55);
+  for (const [lx,lz] of [[-2.25,0.2],[-2.25,0.9],[0.45,0.2],[0.45,0.9]]) box(g, 0.08, 1.0, 0.08, M(0x9AA3AB,{metal:0.5, rough:0.4}), lx, 0.5, lz);
+  box(g, 0.85, 0.55, 0.04, M(0x2B3440,{rough:0.3}), -1.15, 1.42, 0.28).rotation.x = -0.06;   // monitor
+  box(g, 0.7, 0.03, 0.26, M(0xE8E4DC,{rough:0.5}), -1.1, 1.09, 0.62, false);                 // keyboard
+  box(g, 0.5, 0.09, 0.45, M(0xE4572E,{rough:0.9}), -0.55, 0.62, 1.35).rotation.y = 0.25;       // chair seat
+  box(g, 0.5, 0.55, 0.1, M(0xE4572E,{rough:0.9}), -0.63, 0.95, 1.16).rotation.y = 0.25;        // chair back
+  cyl(g, 0.035, 0.035, 0.6, M(0x9AA3AB,{metal:0.5, rough:0.4}), -0.55, 0.3, 1.35);             // chair post
+  // desk lamp
+  cyl(g, 0.03, 0.03, 0.5, M(0x33475B,{metal:0.4, rough:0.4}), -2.0, 1.3, 0.35);
+  const dShade = cyl(g, 0.07, 0.13, 0.16, M(0xFFC53D,{emissive:0xFFB45E, ei:0.3}), -1.88, 1.58, 0.42); dShade.rotation.z = -0.5;
+  const deskLight = new THREE.PointLight(0xFFC978, 2, 4, 1.8); deskLight.position.set(-1.8, 1.55, 0.6); g.add(deskLight);
+  // shelves with books/boxes
+  const cols = [0xE4572E, 0x2E7CF6, 0xFFC53D, 0x2FBF9B, 0x9B5DE5];
+  for (const sy of [1.7, 2.3]){
+    box(g, 1.9, 0.06, 0.34, M(0xF2EFE9,{rough:0.5}), 2.6, sy, 0.2);
+    for (let i=0;i<6;i++) box(g, 0.13, 0.34 + (i%3)*0.05, 0.22, M(cols[(i + (sy>2?2:0))%5],{rough:0.8}), 1.85 + i*0.26, sy + 0.2, 0.2, false);
+  }
+  // beanbag + ball
+  ball(g, 0.62, M(0x2E7CF6,{rough:1}), 2.4, 0.32, 2.2, 0.62);
+  ball(g, 0.2, M(0xFFC53D,{rough:0.7}), 1.2, 0.2, 2.9);
+  const sign = makeSign('PLAY', { size:0.5, depth:0.11, shell:0xFFFFFF, ei:0.4, lightI:9,
+    faceColors:[0xE4572E, 0x2E7CF6, 0xFFC53D, 0x2FBF9B], glow:0xFFD98A });
+  sign.position.set(-0.9, 2.75, 0.12); g.add(sign);
+  return { scene:s, cam:[0.6, 2.0, 6.6], tgt:[-0.2, 1.8, 0.4], title:'Kids / game room', modes:['Day','Night'],
+    caption:{ Day:'Over the desk where it will live — bright wall, homework-and-games desk under it, every letter a different colour.',
+              Night:'Bedtime mode: desk lamp on, room low, and PLAY still glowing soft over the desk.' },
+    apply(mode){
+      const night = mode === 'Night';
+      s.background.set(night ? 0x1F2733 : 0xDDEEDF);
+      hemi.intensity = night ? 0.25 : 0.95; sun.intensity = night ? 0.1 : 2.3;
+      deskLight.intensity = night ? 7 : 2; dShade.material.emissiveIntensity = night ? 1.2 : 0.3;
+      signGlow(sign, night ? 1 : 0.25);
+    } };
+}
+
+/* ============ boot / UI ============ */
+const fontJson = await (await fetch('../../app/node_modules/three/examples/fonts/helvetiker_bold.typeface.json')).json();
+font = new FontLoader().parse(fontJson);
+const built = [ bakeryScene(), livingScene(), barScene(), playScene() ];
+let cur = 0, modeIdx = 0;
+const nav = document.getElementById('scenes');
+const modeBtn = document.getElementById('modeBtn');
+const capTitle = document.getElementById('capTitle'), capText = document.getElementById('capText');
+built.forEach((b, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'chip'; btn.textContent = b.title; btn.setAttribute('aria-pressed', i===0 ? 'true':'false');
+  btn.onclick = () => select(i);
+  nav.appendChild(btn);
+});
+function select(i){
+  cur = i; modeIdx = 0;
+  built.forEach((b, j) => { b.scene.visible = j === i; nav.children[j].setAttribute('aria-pressed', j===i ? 'true':'false'); });
+  const b = built[i];
+  // Portrait phones have a narrow horizontal FOV: widen the lens and
+  // pull back so the whole set (and the sign as hero) fits the frame.
+  const aspect = innerWidth / innerHeight;
+  camera.fov = aspect < 1 ? 68 : 42;
+  const pull = aspect < 1 ? 1.3 : 1;
+  camera.position.set(
+    b.tgt[0] + (b.cam[0]-b.tgt[0]) * pull,
+    b.tgt[1] + (b.cam[1]-b.tgt[1]) * pull,
+    b.tgt[2] + (b.cam[2]-b.tgt[2]) * pull,
+  );
+  camera.updateProjectionMatrix();
+  controls.target.set(...b.tgt); controls.update();
+  applyMode();
+}
+function applyMode(){
+  const b = built[cur]; const mode = b.modes[modeIdx];
+  b.apply(mode);
+  modeBtn.textContent = (modeIdx===0 ? '☀ ' : '☾ ') + mode;
+  modeBtn.setAttribute('aria-pressed', modeIdx===0 ? 'false':'true');
+  capTitle.textContent = b.title + ' — ' + b.signText;
+  capText.textContent = b.caption[mode];
+}
+built.forEach((b,i)=>{ b.signText = ['BAKERY','HOME','OPEN','PLAY'][i]; b.scene.visible = i===0; document.body.appendChild; });
+const root = new THREE.Group(); // scenes attach to renderer via a holder scene swap
+// (scenes are rendered directly: we keep an array and render the visible one)
+modeBtn.onclick = () => { modeIdx = (modeIdx + 1) % built[cur].modes.length; applyMode(); };
+select(0);
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(built[cur].scene, camera); });
+</script>
+</body>
+</html>

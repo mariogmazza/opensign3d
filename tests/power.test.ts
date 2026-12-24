@@ -55,7 +55,7 @@ function ledResult(
 }
 
 const BOUNDS = { minX: 0, minY: 0, widthMm: 400, heightMm: 150 };
-const STRIP = ledProduct('strip-8mm-60'); // 12 V, 9.6 W/m
+const STRIP = ledProduct('strip-10mm-60'); // 12 V, 14.4 W/m (dossier R1)
 
 describe('fuse sizing (R11: every branch fused)', () => {
   it('picks the smallest fuse that carries the branch at ≤80%', () => {
@@ -101,17 +101,19 @@ describe('branch plan (parallel, never series)', () => {
   });
 
   it('a long hungry branch earns injection points before it dims', () => {
-    // 8.3 A branch, supply 3 m away (remote): even AWG 16 can't hold
-    // 3% on one feed — the plan must add feeds, not accept the dim end.
+    // 8.3 A on a 6 m run: even AWG 16 on the R9 feed count can't
+    // hold 3% at the real loop resistance (dossier R2 — the old
+    // half-resistance model passed this easily) — the plan must
+    // add feeds, not accept the dim end.
     const g = glyph({
       glyphIndex: 0,
       char: 'W',
-      fittedLengthMm: 1200,
-      totalLengthMm: 1200,
+      fittedLengthMm: 6000,
+      totalLengthMm: 6000,
       watts: 100,
-      wireHole: { x: 3000, y: 75, diameterMm: 6 },
+      wireHole: { x: 300, y: 75, diameterMm: 6 },
     });
-    const led = ledResult([g], 150, [160, 98, 42]);
+    const led = ledResult([g], 150, [159, 97, 30]);
     const power = planPower({
       product: STRIP,
       led,
@@ -133,10 +135,10 @@ describe('branch plan (parallel, never series)', () => {
       char: 'M',
       fittedLengthMm: 12000,
       totalLengthMm: 12000,
-      watts: 24, // 2 A — drop is a non-issue at this current
+      watts: 12, // 1 A — drop is a non-issue at this current
       wireHole: { x: 60, y: 75, diameterMm: 6 },
     });
-    const led = ledResult([g], 36, [100, 48, 28]);
+    const led = ledResult([g], 35, [99, 82, 30]);
     const power = planPower({
       product: STRIP,
       led,
