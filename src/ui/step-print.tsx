@@ -197,7 +197,7 @@ export function StepPrint() {
       : null;
   const buildSpec: SceneSpec | null = partsScene
     ? {
-        key: `build-${partsScene.buildKey}-k${anchor ? 'all' : k}-d${Math.round(dropT * 24)}`,
+        key: `build-${partsScene.buildKey}-a${anchorKey ?? 'none'}-k${anchor ? 'all' : k}-d${Math.round(dropT * 24)}`,
         glyphs: 'all',
         view: anchor ? anchor.view : 'three-quarter',
         parts: partsScene,
