@@ -3120,11 +3120,23 @@ function buildGreenery(sign: SignBuild): PresentBuildResult {
 
 /** The build key: everything that changes what the presented sign
  *  looks like. Mode / preset / spin are NOT in it (in-place writes). */
+const displayGenerations = new WeakMap<object, number>();
+let nextDisplayGeneration = 0;
+function displayGeneration(display: object | null | undefined): number {
+  if (!display) return 0;
+  let id = displayGenerations.get(display);
+  if (id === undefined) {
+    id = ++nextDisplayGeneration;
+    displayGenerations.set(display, id);
+  }
+  return id;
+}
+
 export function presentBuildKey(scene: PresentSceneId): string {
   const p = project.value;
   const layout = currentLayout.value;
   return [
-    scene, p.text, p.fontId, p.letterHeightMm, p.depthMm,
+    scene, displayGeneration(currentDisplay.value), p.text, p.fontId, p.letterHeightMm, p.depthMm,
     p.colors.face, p.colors.shell, p.colors.base,
     p.lightingMode, p.ledProductId, p.material,
     Math.round(layout?.widthMm ?? 0), Math.round(layout?.heightMm ?? 0),
