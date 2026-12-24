@@ -741,6 +741,10 @@ function buildGroup(spec: SceneSpec): THREE.Group | null {
     controls.maxDistance = 6000;
   }
   if (spec.present) return buildPresentRoot(spec);
+  if (camera && camera.fov !== 42) {
+    camera.fov = 42;
+    camera.updateProjectionMatrix();
+  }
   const colors = project.value.colors;
   const group = new THREE.Group();
   const wanted = display
