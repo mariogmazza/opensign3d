@@ -20,6 +20,19 @@ import {
   wireOutRun,
 } from '../viewport/scene-data';
 
+const lightDisplayGenerations = new WeakMap<object, number>();
+let nextLightDisplayGeneration = 0;
+function lightDisplayGeneration(display: object | null | undefined): number {
+  if (!display) return 0;
+  let generation = lightDisplayGenerations.get(display);
+  if (generation === undefined) {
+    generation = ++nextLightDisplayGeneration;
+    lightDisplayGenerations.set(display, generation);
+  }
+  return generation;
+}
+
+
 type Mode = 'front' | 'halo' | 'sides' | 'front-sides' | 'neon' | 'none';
 
 const MODES: Array<{ id: Mode; name: string; sub: string }> = [
@@ -267,7 +280,9 @@ export function StepLight() {
 
   /* ---- Wave 7 stages: friendly 3D samples for the selections ---- */
   const baseMm = mat.adhesion.baseMinMm;
-  const displayReady = !!currentDisplay.value && !building.value;
+  const display = currentDisplay.value;
+  const displayReady = !!display && !building.value;
+  const generation = lightDisplayGeneration(display);
   const wall = CONTEXTS.find((c) => c.id === ctx)!;
   const mode = p.lightingMode;
   const showDots =
@@ -286,7 +301,7 @@ export function StepLight() {
     : null;
   const glowSpec: SceneSpec | null = displayReady
     ? {
-        key: `glow-${mode}-${product.id}-${glowNight}-${ctx}-${p.qualityTarget}-${led?.diffusion.verdict ?? ''}-${p.depthMm}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
+        key: `glow-${generation}-${mode}-${product.id}-${glowNight}-${ctx}-${p.qualityTarget}-${led?.diffusion.verdict ?? ''}-${p.depthMm}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
         glyphs: 'all',
         view: 'front',
         night: glowNight,
@@ -313,7 +328,7 @@ export function StepLight() {
   const insideSpec: SceneSpec | null =
     displayReady && featured && featuredGlyph
       ? {
-          key: `inside-${featured.glyphIndex}-${product.id}-${p.depthMm}-${night}-${p.colors.face}-${p.colors.shell}`,
+          key: `inside-${generation}-${featured.glyphIndex}-${product.id}-${p.depthMm}-${night}-${p.colors.face}-${p.colors.shell}`,
           glyphs: [featured.glyphIndex],
           view: 'closeup',
           night,
