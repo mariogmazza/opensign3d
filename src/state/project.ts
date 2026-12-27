@@ -100,7 +100,13 @@ export function clampDepth(mm: number): number {
   return Math.min(120, Math.max(24, stepped));
 }
 
-export const project = signal<SignProject>(defaultProject());
+// Keep migration defaults stable. The beginner kit fits a compact bed
+// and uses the 12 V strip to limit voltage drop across OPEN.
+export function starterProject(): SignProject {
+  return { ...defaultProject(), printerId: 'a1-mini', ledProductId: 'strip-10mm-60', voltage: 12 };
+}
+
+export const project = signal<SignProject>(starterProject());
 
 export function updateProject(patch: Partial<SignProject>): void {
   project.value = {

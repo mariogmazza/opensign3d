@@ -107,7 +107,7 @@ try {
   await phone.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(phone);
   await phone.evaluate(() => window.__os3d.updateProject({ text: 'BAKERY' }));
-  await phone.getByRole('button', { name: /Start my sign/ }).click();
+  await phone.getByRole('button', { name: /I want to customize everything/ }).click();
   await settle(phone, 600);
 
   // §1.2 depth: stepper tap → side view + live depth line.
@@ -293,7 +293,7 @@ try {
   await tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(tablet);
   await tablet.evaluate(() => window.__os3d.updateProject({ text: 'BAKERY', fontId: 'archivo-black' }));
-  await tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await tablet.getByRole('button', { name: /I want to customize everything/ }).click();
   await settle(tablet, 600);
   await tablet.getByRole('button', { name: /^2 Size$/ }).click();
   await settle(tablet, 800);

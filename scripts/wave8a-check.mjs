@@ -100,7 +100,7 @@ try {
   await phone.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(phone);
   await phone.evaluate(() => window.__os3d.updateProject({ text: 'BAKERY' }));
-  await phone.getByRole('button', { name: /Start my sign/ }).click();
+  await phone.getByRole('button', { name: /I want to customize everything/ }).click();
   await phone.waitForTimeout(600);
   await phone.getByRole('button', { name: /^5 Look$/ }).click();
   await phone.waitForFunction(
@@ -235,7 +235,7 @@ try {
   await tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(tablet);
   await tablet.evaluate(() => window.__os3d.updateProject({ text: 'BAKERY' }));
-  await tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await tablet.getByRole('button', { name: /I want to customize everything/ }).click();
   await tablet.waitForTimeout(500);
   await tablet.getByRole('button', { name: /^6 Print$/ }).click();
   await tablet.waitForFunction(

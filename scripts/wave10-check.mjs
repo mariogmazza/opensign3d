@@ -654,6 +654,7 @@ try {
   await fc.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
   await setProject(fc, { text: 'Sophia', fontId: 'sacramento' });
   await fc.waitForTimeout(600);
+  await fc.getByRole("button",{name:"More styles"}).click();
   const gridText = await fc.locator('.font-grid').textContent();
   check('font grid offers both script faces', /Wedding Script/.test(gridText ?? '') && /Skinny Script/.test(gridText ?? ''), (gridText ?? '').replace(/\s+/g, ' ').slice(0, 140));
   /* Round 8 (critic, font cards): THREE cards ellipsised the

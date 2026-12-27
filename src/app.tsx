@@ -15,7 +15,7 @@ function Editor() {
 export function App() {
   const v = view.value;
   return (
-    <div class={`app-frame ${v === 'landing' ? 'no-stepbar' : ''}`}>
+    <div class={`app-frame ${v !== 'wizard' ? 'no-stepbar' : ''}`}>
       <header class="topbar">
         <div class="logo" aria-hidden="true">
           S
@@ -25,7 +25,7 @@ export function App() {
           <small>Make a light-up sign</small>
         </div>
       </header>
-      {v === 'landing' ? <Landing /> : <Editor />}
+      {v !== 'wizard' ? <Landing /> : <Editor />}
     </div>
   );
 }

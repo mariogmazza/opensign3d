@@ -216,7 +216,7 @@ export function StepPlace() {
         'Material switched to ASA for you — PLA is blocked in open weather (sun softens it). ASA is the outdoor material: UV-stable and heat-tough.',
       );
     } else {
-      updateProject({ environment: env });
+      updateProject({ environment: env,material:env==='indoor'?'petg':'asa' });
       setEnvNote(null);
     }
   };
@@ -286,7 +286,7 @@ export function StepPlace() {
                 disabled={plaBlocked}
                 onClick={() => updateProject({ material: id })}
               >
-                <span class="mode-name">{m.name}</span>
+                <span class="mode-name">{m.name}{id===(p.environment==='indoor'?'petg':'asa')?' · Recommended':''}</span>
                 <span class="finish-line">
                   <FinishStrip materialId={id} />
                 </span>
@@ -306,7 +306,7 @@ export function StepPlace() {
         </div>
       </Card>
 
-      {outdoor && weather && (
+<details><summary>Technical details · power, wiring & weather</summary>      {outdoor && weather && (
         <Card>
           <h2 class="question" style={{ fontSize: 22 }}>
             What the weather kit changed
@@ -479,7 +479,7 @@ export function StepPlace() {
             The full buy list (supply, fuses, wire, gland, sealant) is in the print kit at Step 6.
           </p>
         </Card>
-      )}
+      )}</details>
 
       <Card>
         <h2 class="question" style={{ fontSize: 22 }}>

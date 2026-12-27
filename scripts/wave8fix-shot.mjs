@@ -44,7 +44,7 @@ try {
   await page.waitForFunction(() => document.body.textContent?.includes('Check passed'), { timeout: 30000 });
   await page.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
   await page.evaluate(() => window.__os3d.updateProject({ text: 'BAKERY' }));
-  await page.getByRole('button', { name: /Start my sign/ }).click();
+  await page.getByRole('button', { name: /I want to customize everything/ }).click();
   await page.waitForTimeout(600);
   await page.getByRole('button', { name: /^2 Size$/ }).click();
   await page.waitForTimeout(800);

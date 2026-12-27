@@ -16,8 +16,8 @@ export default defineConfig({
         short_name: 'OpenSign3D',
         description:
           'Design a 3D-printed LED sign on your phone, guided step by step.',
-        theme_color: '#121212',
-        background_color: '#121212',
+        theme_color: '#FDF8F3',
+        background_color: '#FDF8F3',
         display: 'standalone',
         start_url: './',
         scope: './',

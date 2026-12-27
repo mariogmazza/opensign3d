@@ -1,3 +1,4 @@
+import {Scale} from './scale'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { project, updateProject, clampLetterHeight } from '../state/project';
 import {
@@ -249,7 +250,7 @@ export function StepSize() {
               aria-pressed={p.letterHeightMm === s.mm}
               onClick={() => pickSize(s.mm)}
             >
-              <span class="size-name">{s.label}</span>
+              <Scale kind={s.label}/><span class="size-name">{s.label}</span>
               <span class="size-mm">{s.mm} mm letters</span>
               <span class="size-sub">{s.sub}</span>
             </button>
@@ -279,8 +280,8 @@ export function StepSize() {
       </Card>
 
       <Card>
-        <h2 class="question">What's your printer?</h2>
-        <p class="lede">Pick it once — we remember it. The badge is the real piece count on that bed.</p>
+        <h2 class="question">Printer fit</h2>
+<p>{p.printerId==='a1-mini'?'Any modern printer · 180 mm bed':printer.name} · Automatic splitting</p><details><summary>I know my exact printer</summary>        <p class="lede">Pick it once — we remember it. The badge is the real piece count on that bed.</p>
         <div class="printer-grid">
           {PRINTERS.map((pr) => {
             const pieces = badgeByPrinter.get(pr.id);
@@ -347,7 +348,7 @@ export function StepSize() {
           >
             See the back of the sign
           </button>
-        )}
+        )}</details>
       </Card>
 
       <Card>

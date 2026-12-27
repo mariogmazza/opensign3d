@@ -168,7 +168,6 @@ export function StepLight() {
   const [ctx, setCtx] = useState<'dark' | 'living' | 'outside'>('dark');
   const [depthSheet, setDepthSheet] = useState(false);
   const verdicts = assessStep3(p, led);
-  const firstChar = (p.text.trim() || 'O').charAt(0).toUpperCase();
 
   const featured: GlyphLedLayout | null = led
     ? (led.glyphs[led.narrowest?.glyphIndex ?? 0] ?? led.glyphs[0] ?? null)
@@ -375,9 +374,9 @@ export function StepLight() {
     <>
       <Card>
         <h2 class="question">Pick the glow</h2>
-        <p class="lede">One decision: how the light lives in your letters. Everything else follows from it.</p>
+        <p class="lede">Choose a light effect to see it on your sign.</p>
         <div class="mode-grid">
-          {MODES.map((m) => (
+          {MODES.map((m,i) => (
             <button
               key={m.id}
               type="button"
@@ -385,7 +384,7 @@ export function StepLight() {
               aria-pressed={p.lightingMode === m.id}
               onClick={() => pickMode(m.id)}
             >
-              <ModeGlyph mode={m.id} char={firstChar} />
+              <span aria-hidden="true" class="lit-demo" style={{backgroundPosition: `${i%3*50}% ${i<3?0:100}%`}} />
               <span class="mode-name">{m.name}</span>
               <span class="mode-sub">{m.sub}</span>
             </button>
@@ -447,7 +446,7 @@ export function StepLight() {
 
       {p.lightingMode !== 'none' && (
         <Card>
-          <h2 class="question" style={{ fontSize: 22 }}>
+<details><summary>Recommended LED strip</summary>          <h2 class="question" style={{ fontSize: 22 }}>
             Which light goes inside?
           </h2>
           <p class="lede">
@@ -496,13 +495,13 @@ export function StepLight() {
             >
               Dots are fine
             </button>
-          </div>
+          </div></details>
         </Card>
       )}
 
       {p.lightingMode !== 'none' && (
         <Card>
-          <h2 class="question" style={{ fontSize: 22 }}>
+<details><summary>Inside the letter</summary>          <h2 class="question" style={{ fontSize: 22 }}>
             Inside your narrowest letter
           </h2>
           <p class="lede">
@@ -576,7 +575,7 @@ export function StepLight() {
           ) : (
             <p class="lede">Type your words in Step 1 and your letter will appear here, opened up.</p>
           )}
-          {layout && <span hidden>{layout.glyphCount}</span>}
+          {layout && <span hidden>{layout.glyphCount}</span>}</details>
         </Card>
       )}
 

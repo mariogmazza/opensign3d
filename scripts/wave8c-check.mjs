@@ -320,7 +320,7 @@ try {
   await rm.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(rm);
   await rm.evaluate(() => window.__os3d.updateProject({ text: 'CAFE' }));
-  await rm.getByRole('button', { name: /Start my sign/ }).click();
+  await rm.getByRole('button', { name: /I want to customize everything/ }).click();
   await settle(rm, 600);
   await rm.getByRole('button', { name: /^4 Place$/ }).click();
   await settle(rm, 900);
@@ -334,7 +334,7 @@ try {
   await tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(tablet);
   await tablet.evaluate(() => window.__os3d.updateProject({ text: 'CAFE' }));
-  await tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await tablet.getByRole('button', { name: /I want to customize everything/ }).click();
   await settle(tablet, 600);
   await tablet.getByRole('button', { name: /^4 Place$/ }).click();
   await settle(tablet, 900);

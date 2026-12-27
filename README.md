@@ -1057,3 +1057,9 @@ To remove a font, switch to another face first and open the library.
 
 For interface changes use the three guides in docs/design/web-design-skills.md.
 Follow Remotion guidance for timed visual aids and provide a still alternative.
+
+### First sign
+
+Choose **Make my sign in 60 seconds**, review the card, then **Looks good — finish it** and **Download full print kit (ZIP)**. The OPEN starter uses 150 mm letters, PETG, indoor placement, a 12 V strip and a 180 × 180 mm bed. If your usable bed differs, use **Change something → Size → I know my exact printer**. Review the wiring diagram and print the first piece to check the fit before printing the rest.
+
+The six lighting examples illustrate the effect. Drag the live sign to see your geometry. Existing projects keep their saved settings. To check the mobile path after building, run `node scripts/check-magic.mjs` with Playwright Chromium installed.

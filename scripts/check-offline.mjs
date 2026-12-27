@@ -43,7 +43,7 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.textContent?.includes("Check passed"), null, { timeout: 30000 });
   await page.getByRole('button', { name: 'Install OpenSign3D' }).waitFor({ state: 'visible' });
-  await page.getByRole('button', {name:/Start my sign/}).click();
+  await page.getByRole('button', {name:/I want to customize everything/}).click();
   await page.getByRole('button', {name:/Browse 3,000/}).click();
   await page.getByPlaceholder('Try Pacifico or bold').fill('Pacifico');
   await page.locator('.font-results button').filter({hasText:/Pacifico/}).first().waitFor();

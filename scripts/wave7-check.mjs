@@ -83,7 +83,7 @@ try {
   const phone = await newPage(browser, 390, 844);
   await phone.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(phone);
-  await phone.getByRole('button', { name: /Start my sign/ }).click();
+  await phone.getByRole('button', { name: /I want to customize everything/ }).click();
   await phone.waitForSelector('.viewport-box canvas', { timeout: 20000 });
   await phone.waitForTimeout(900);
   await shot(phone, 'wave7-step1-phone.png', 'Measured, like a drawing');
@@ -153,7 +153,7 @@ try {
   const tablet = await newPage(browser, 820, 1180);
   await tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(tablet);
-  await tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await tablet.getByRole('button', { name: /I want to customize everything/ }).click();
   await tablet.waitForTimeout(400);
   await tablet.getByRole('button', { name: /^3 Light$/ }).click();
   await tablet.waitForFunction(

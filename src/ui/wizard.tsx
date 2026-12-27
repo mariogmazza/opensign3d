@@ -1,10 +1,11 @@
+import {Showcase} from './showcase'
 import { FontPicker } from './font-picker';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   project,
   updateProject,
   clampLetterHeight,
-  clampDepth,
+  clampDepth, starterProject,
 } from '../state/project';
 import { currentLayout, currentLed, building, buildError } from '../state/derived';
 import { FONTS, fontDef, fontSample } from '../text-layout/fonts';
@@ -77,6 +78,7 @@ function Viewport3DLazy() {
 
 export function Wizard() {
   const s = step.value;
+  useEffect(()=>{window.scrollTo(0,0)},[s]);
   const lastStepRef = useRef(1);
   // Wave 8 §0.2: stage focus never leaks across steps.
   useEffect(() => {
@@ -85,7 +87,7 @@ export function Wizard() {
   }, [s]);
   return (
     <>
-      <div class="chip-row" role="navigation" aria-label="Steps" style={{ marginBottom: 16 }}>
+      <div class="journey" role="navigation" aria-label="Steps" style={{ marginBottom: 16 }}>
         {STEP_NAMES.map((name, i) => (
           <button
             key={name}
@@ -121,8 +123,15 @@ export function Wizard() {
       <StepBar
         step={s}
         onBack={() => (s === 1 ? backToLanding() : goToStep(s - 1))}
-        onNext={() => (s === 6 ? backToLanding() : goToStep(s + 1))}
-        nextLabel={s === 6 ? 'Done — back to start' : undefined}
+        onNext={() => {
+          if (s < 6) return goToStep(s + 1);
+          if (!confirm('Start another sign? This will replace the current autosaved design.')) return;
+          history.replaceState(null, '', location.pathname);
+          project.value = starterProject();
+          backToLanding();
+          window.scrollTo(0, 0);
+        }}
+        nextLabel={s === 6 ? 'Done — start another sign' : undefined}
         isLast={s === 6}
       />
       {presentOpen.value && <PresentLazy />}
@@ -197,6 +206,7 @@ function StepWords() {
   const led = currentLed.value;
   const def = fontDef(p.fontId);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [expanded,expand]=useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
   // Shrink-to-fit for the font-card samples (see fitFontSamples):
   // run once the webfonts are usable (a fallback face measures
@@ -207,7 +217,7 @@ function StepWords() {
     void document.fonts.ready.then(fit);
     window.addEventListener('resize', fit);
     return () => { live = false; window.removeEventListener('resize', fit); };
-  }, [p.text,p.fontId,layout]);
+  }, [p.text,p.fontId,layout,expanded]);
   // §1.2: changing depth steers the stage to the side (profile) view
   // so the channel change is visible; the chip under the stage
   // restores the front three-quarter view.
@@ -237,9 +247,9 @@ function StepWords() {
           style={{ textAlign: 'left' }}
           onInput={(e) => updateProject({ text: (e.target as HTMLInputElement).value })}
         />
-        <FontPicker />
+        <Showcase/>
         <div class="font-grid" style={{ marginTop: 14 }} ref={gridRef}>
-          {FONTS.filter(f=>f.file || f.id===p.fontId).map((f) => {
+          {FONTS.filter((f,i)=>i<3 || expanded && f.file || f.id===p.fontId).map((f) => {
             const fs = fontSample(p.text);
             return (
               <button
@@ -266,8 +276,10 @@ function StepWords() {
             );
           })}
         </div>
+        <button class="quiet" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Fewer styles':'More styles'}</button>
+        <FontPicker />
       </Card>
-
+      <details><summary>Inspect the hollow letters & dimensions</summary>
       <Card className="viewport-card">
         <Viewport3DLazy />
         {buildError.value ? (
@@ -362,7 +374,7 @@ function StepWords() {
             </>
           )}
         </div>
-      </Card>
+      </Card></details>
 
       <StepperSheet
         open={sheetOpen}

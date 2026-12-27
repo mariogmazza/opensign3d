@@ -24,7 +24,7 @@ try {
   await page.goto(base, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.body.textContent.includes('Check passed'), null, { timeout: 60000 });
   await page.evaluate(() => window.__os3d.updateProject({ text: 'BAKERY', letterHeightMm: 250, printerId: 'a1-mini', manualCuts: [] }));
-  await page.getByRole('button', { name: /Start my sign/ }).click();
+  await page.getByRole('button', { name: /I want to customize everything/ }).click();
   await page.getByRole('button', { name: /^2 Size$/ }).click();
   await page.waitForFunction(() => window.__os3d.plan()?.cuts.some(cut => cut.glyphIndex === 0), null, { timeout: 60000 });
   await page.getByRole('button', { name: 'Adjust the cuts' }).click();

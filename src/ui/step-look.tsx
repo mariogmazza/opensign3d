@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { project, updateProject } from '../state/project';
-import { currentAssessment, currentLayout, currentLed, currentParts, building } from '../state/derived';
+import { currentPermit,currentAssessment, currentLayout, currentLed, currentParts, building } from '../state/derived';
 import { stageFocus, stageNight } from '../state/preview';
 import {
   buildPartsScene,
@@ -163,7 +163,7 @@ export function StepLook() {
     <>
       <Card>
         <h2 class="question">Pick the colours</h2>
-        <p class="lede">Live — watch the sign above as you tap.</p>
+        <p class="lede">Tap a colour to try it on your sign.</p>
         <p class="try-label" style={{ marginTop: 0 }}>Front face</p>
         <div class="swatch-row">
           {FACE_SWATCHES.map((c) => (
@@ -267,7 +267,7 @@ export function StepLook() {
         </div>
       </Card>
 
-      <Card>
+<p class={currentPermit.value?"soft":"heads-up"}>{currentPermit.value?'✓ Everything is ready':assessment?.verdicts.find(v=>v.level==='error')?.message??'Checking the pieces…'}</p><details><summary>Show print pieces & inspection</summary>      <Card>
         <h2 class="question" style={{ fontSize: 22 }}>
           The guided inspection
         </h2>
@@ -340,7 +340,7 @@ export function StepLook() {
             </p>
           )}
         </div>
-      </Card>
+      </Card></details>
     </>
   );
 }

@@ -86,7 +86,7 @@ try {
   );
   console.log(`landing: ${await audit(page, 'landing')} interactive elements`);
 
-  await page.getByRole('button', { name: /Start my sign/ }).click();
+  await page.getByRole('button', { name: /I want to customize everything/ }).click();
   await page.waitForTimeout(500);
   const steps = [/^1 Words$/, /^2 Size$/, /^3 Light$/, /^4 Place$/, /^5 Look$/, /^6 Print$/];
   for (const [i, name] of steps.entries()) {
