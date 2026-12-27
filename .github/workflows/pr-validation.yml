@@ -1,0 +1,47 @@
+name: Validate release candidate
+on:
+  pull_request:
+  push:
+    branches: [integration/handoff-release-candidate]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: validate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Enforce entry bundle budget
+        run: |
+          bytes=$(gzip -9c dist/assets/index-*.js | wc -c)
+          echo "Entry bundle: $bytes bytes gzip-9 (limit 125000)"
+          test "$bytes" -le 125000
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/wave9-check.mjs
+      - run: node scripts/wave10-check.mjs
+      - run: npm run test:offline
+      - run: node scripts/passed-guard.mjs
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-evidence-${{ github.sha }}
+          path: ../shots/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-pwa-${{ github.sha }}
+          path: dist/

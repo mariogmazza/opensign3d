@@ -4,6 +4,7 @@ import { currentLayout, currentLed, currentDisplay, building } from '../state/de
 import { assessStep3, type LedVerdict } from '../checks/step3';
 import {
   LED_PRODUCTS,
+  PSU_MAX_LOAD_PCT,
   ledProduct,
   productsForMode,
   type LedProduct,
@@ -453,6 +454,9 @@ export function StepLight() {
             Real products, real sizes — the checks below use these exact numbers. Picking one locks
             the whole sign to its voltage ({product.voltage} V), so nothing can mismatch.
           </p>
+          {product.id !== p.ledProductId && (
+            <p class="check-row error" role="alert">Saved light is retired or unknown. Preview only — select a current product below to unlock fabrication.</p>
+          )}
           <div class="mode-grid">
             {products.map((prod) => (
               <button
@@ -597,8 +601,8 @@ export function StepLight() {
                 </li>
               ))}
               <li>
-                <b>{led.totalWatts.toFixed(1)} W</b> total — the app fits a{' '}
-                <b>{led.psu.watts} W supply</b> (running at {Math.round(led.psu.loadPct)}%,{' '}
+                <b>{led.totalWatts.toFixed(1)} W</b> total — {led.psu.loadPct > PSU_MAX_LOAD_PCT ? 'rejected: ' : 'proposed: '}
+                <b>{led.psu.watts} W supply</b> (running at {led.psu.loadPct.toFixed(1)}%,{' '}
                 {led.psu.dims.join(' × ')} mm)
               </li>
               <li>

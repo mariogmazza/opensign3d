@@ -298,8 +298,8 @@ try {
    * as part of its run (Round 5 found 6 of them overwritten when
    * the restore lived only in `finally`). The finally call stays
    * as a backstop for the error paths. */
-  restorePassedFrames();
-  process.exit(failures.length === 0 ? 0 : 1);
+  if (!restorePassedFrames()) failures.push('passed-frame integrity');
+  process.exitCode = failures.length === 0 ? 0 : 1;
 } finally {
   server.kill();
   restorePassedFrames();

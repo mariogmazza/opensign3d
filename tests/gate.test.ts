@@ -180,6 +180,10 @@ describe('the checks gate + exporters (Phase 4)', () => {
       expect(typeof ap.faceDown).toBe('boolean');
     }
 
+    const wiring = JSON.parse(strFromU8(zip['assembly.json']!)).wiring;
+    const product = ledProduct(p.ledProductId);
+    expect(wiring.buyList.filter((i: { label: string }) => i.label === product.name)).toHaveLength(1);
+
     // The 3MF parses back: every part is a named object.
     const mf = unzipSync(build3mf(permit!));
     const model = strFromU8(mf['3D/3dmodel.model']!);

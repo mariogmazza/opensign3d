@@ -1,3 +1,4 @@
+import { PSU_MAX_LOAD_PCT } from '../led/products';
 import type { SignProject } from '../state/project';
 import type { LedLayoutResult } from '../led/layout';
 import type { PowerPlan } from '../led/power';
@@ -55,7 +56,7 @@ export function assessStep4(args: {
         level: 'warning',
         message: `The hungriest branch drops ${power.worstDropPct.toFixed(1)}% of its voltage (we aim for 3% or less). The plan already feeds it extra points — expect a slightly softer far end.`,
       });
-    } else if (power.branches.length > 0) {
+    } else if (power.branches.length > 0 && power.psu.loadPct <= PSU_MAX_LOAD_PCT) {
       out.push({
         id: 'PW-01',
         level: 'ready',

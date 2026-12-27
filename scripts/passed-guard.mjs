@@ -14,13 +14,13 @@
 // frame overwritten. Run standalone (`node scripts/passed-guard.mjs`)
 // to restore + verify on demand; exit code is non-zero on any
 // mismatch, including a corrupt backup.
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const shotsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../project/shots');
-const passedDir = path.join(shotsDir, 'passed');
+const shotsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../shots');
+const passedDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../project/shots/passed');
 const manifestPath = path.join(passedDir, 'MANIFEST.md5');
 
 function md5(file) {
@@ -32,6 +32,7 @@ export function restorePassedFrames() {
     console.log('passed-guard: FAIL — missing shots/passed/MANIFEST.md5');
     return false;
   }
+  mkdirSync(shotsDir, { recursive: true });
   let ok = true;
   for (const line of readFileSync(manifestPath, 'utf8').split('\n')) {
     const m = line.trim().match(/^([0-9a-f]{32})\s+\*?(.+)$/);

@@ -19,6 +19,7 @@
 import type { LedLayoutResult } from './layout';
 import {
   LOOP_OHM_PER_M,
+  PSU_MAX_LOAD_PCT,
   defaultController,
   injectionIntervalMm,
   type LedProduct,
@@ -89,6 +90,7 @@ export interface BuyItem {
   label: string;
   qty: string;
   note?: string;
+  kind?: 'light';
 }
 
 export interface PowerPlan {
@@ -234,6 +236,14 @@ export function planPower(args: {
   const partsList: BuyItem[] = [];
   if (lit) {
     partsList.push({
+      kind: 'light',
+      label: product.name,
+      qty: product.kind === 'module' ? String(led.moduleCount) : `${(led.fittedLengthMm / 1000).toFixed(2)} m`,
+      note: product.kind === 'module'
+        ? `${product.voltage} V · ${product.wattsPerModule} W/module`
+        : `Cut every ${product.cutEveryMm} mm — fitted length, allow extra for offcuts.`,
+    });
+    if (led.psu.loadPct <= PSU_MAX_LOAD_PCT) partsList.push({
       label: `${led.psu.watts} W ${voltage} V power supply`,
       qty: '1',
       note:

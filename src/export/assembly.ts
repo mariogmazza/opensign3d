@@ -191,7 +191,7 @@ export function buildAssemblyData(permit: ExportPermit): AssemblyData {
         dropPct: Math.round(b.dropPct * 10) / 10,
         injectionPoints: b.injectionPoints,
       })),
-      buyList: power.partsList.map((i) => ({ ...i })),
+      buyList: power.partsList.map(({ label, qty, note }) => ({ label, qty, note })),
     };
     const wireStep =
       `Wire every letter as its OWN fused branch from the supply (see the wiring page) — parallel branches, never letter-to-letter in series. Fuse each branch at the supply end: ${power.branches.map((b) => `${b.char} = ${b.fuseA} A`).join(', ')}.`;

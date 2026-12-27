@@ -200,7 +200,7 @@ try {
     if (want('studio')) {
       await setProject(phone, {
         text: 'LUMI', fontId: 'poppins-bold', letterHeightMm: 300,
-        lightingMode: 'front', ledProductId: 'strip-5mm-120',
+        lightingMode: 'front', ledProductId: 'strip-10mm-120', voltage: 12,
         colors: { shell: '#B08D3E', base: '#6B5320', face: '#D9B45B' },
       });
       await openPresent(phone);
@@ -322,7 +322,7 @@ try {
     await tablet.waitForTimeout(700);
     await setProject(tablet, {
       text: 'LUMI', fontId: 'poppins-bold', letterHeightMm: 300,
-      lightingMode: 'front', ledProductId: 'strip-5mm-120',
+      lightingMode: 'front', ledProductId: 'strip-10mm-120', voltage: 12,
       colors: { shell: '#B08D3E', base: '#6B5320', face: '#D9B45B' },
     });
     await openPresent(tablet);

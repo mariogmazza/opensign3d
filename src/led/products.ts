@@ -194,8 +194,16 @@ export const LED_PRODUCTS: LedProduct[] = [
   },
 ];
 
+/** Retired 12 V hardware gets a same-voltage preview, never a silent
+ *  replacement. The saved ID stays intact until the user picks a real
+ *  product; Step 3 blocks fabrication until that explicit choice. */
 export function ledProduct(id: string): LedProduct {
-  return LED_PRODUCTS.find((p) => p.id === id) ?? LED_PRODUCTS[0]!;
+  const previewId = id === 'strip-5mm-60' || id === 'strip-8mm-60'
+    ? 'strip-10mm-60'
+    : id === 'strip-8mm-120' || id === 'strip-5mm-120'
+      ? 'strip-10mm-120'
+      : id;
+  return LED_PRODUCTS.find((p) => p.id === previewId) ?? LED_PRODUCTS[0]!;
 }
 
 /** Products that make sense for a lighting mode's picker. */
@@ -249,7 +257,8 @@ export interface PsuPlan {
   overridden: boolean;
 }
 
-/** Smallest stocked supply that carries `loadW` with the headroom. */
+/** Smallest stocked supply with headroom, or largest for a rejected preview.
+ *  A load above the catalog is blocked by EL-04, never export-approved. */
 export function autoPsu(loadW: number): PsuSize {
   const need = loadW * PSU_HEADROOM;
   return PSU_SIZES.find((s) => s.watts >= need) ?? PSU_SIZES[PSU_SIZES.length - 1]!;

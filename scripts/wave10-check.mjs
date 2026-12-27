@@ -18,13 +18,14 @@
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-import { readFileSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, statSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { restorePassedFrames } from './passed-guard.mjs';
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const outDir = path.join(appDir, '..', 'shots');
+mkdirSync(outDir, { recursive: true });
 const PORT = process.argv[2] ?? '4317';
 const BASE = `http://127.0.0.1:${PORT}/`;
 const EXECUTABLE = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
@@ -392,7 +393,7 @@ try {
   // ---- B: beauty studio, dimensional gold letters ----
   await setProject(phone, {
     text: 'LUMI', fontId: 'poppins-bold', letterHeightMm: 300,
-    lightingMode: 'front', ledProductId: 'strip-5mm-120',
+    lightingMode: 'front', ledProductId: 'strip-10mm-120', voltage: 12,
     colors: { shell: '#B08D3E', base: '#6B5320', face: '#D9B45B' },
   });
   await openPresent(phone);
@@ -613,7 +614,7 @@ try {
   await tablet.waitForTimeout(500);
   await setProject(tablet, {
     text: 'LUMI', fontId: 'poppins-bold', letterHeightMm: 300,
-    lightingMode: 'front', ledProductId: 'strip-5mm-120',
+    lightingMode: 'front', ledProductId: 'strip-10mm-120', voltage: 12,
     colors: { shell: '#B08D3E', base: '#6B5320', face: '#D9B45B' },
   });
   await openPresent(tablet);
@@ -721,7 +722,7 @@ try {
 
   await browser.close();
 } finally {
-  restorePassedFrames();
+  if (!restorePassedFrames()) failures++;
   server.kill();
 }
 /* ---- COPY-VERSUS-FRAME AUDIT, Round 6 (root cause I) ----

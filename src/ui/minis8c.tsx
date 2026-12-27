@@ -5,7 +5,6 @@ import { galleryCaptionWidthMm } from '../viewport/scene-data';
 import { reducedMotion } from '../state/preview';
 import { updateProject } from '../state/project';
 import { buyItemAnchor, type BuyAnchorCtx, type BuyItemKey } from '../viewport/scene-data';
-import { ledProduct } from '../led/products';
 import type { ExportPermit } from '../checks/assess';
 import { startWizard } from '../state/ui';
 
@@ -378,7 +377,6 @@ export function BuyRows(props: {
   onToggle: (k: BuyItemKey) => void;
 }) {
   const permit = props.permit;
-  const product = ledProduct(permit.project.ledProductId);
   const bossSeams = permit.kernel.connectorOutcomes.filter(
     (o) => o.connector === 'boss' && o.applied,
   ).length;
@@ -390,15 +388,9 @@ export function BuyRows(props: {
         label: i.label,
         qty: i.qty,
         note: i.note,
-        anchor: l.includes('power supply') ? 'psu' : l.includes('fuse') || l.includes('wire') ? 'fuses' : undefined,
+        anchor: i.kind === 'light' ? 'strip' : l.includes('power supply') ? 'psu' : l.includes('fuse') || l.includes('wire') ? 'fuses' : undefined,
       };
     }),
-    {
-      label: `LED strip — ${product.name}`,
-      qty: `${(permit.led.fittedLengthMm / 1000).toFixed(2)} m`,
-      note: `Cut every ${product.cutEveryMm} mm — fitted inside your letters in Step 3`,
-      anchor: 'strip',
-    },
     ...(props.env !== 'indoor' && permit.weather.glandGlyphIndex != null
       ? [
           {

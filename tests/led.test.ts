@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseFont, layoutText, type GlyphLayout } from '../src/text-layout/layout';
 import { layoutLeds, diffusionVerdict } from '../src/led/layout';
-import { ledProduct, autoPsu, estimateDrop, LED_PRODUCTS } from '../src/led/products';
+import { ledProduct, autoPsu, psuPlan, estimateDrop, LED_PRODUCTS } from '../src/led/products';
 import { assessStep3 } from '../src/checks/step3';
 import { defaultProject, type SignProject } from '../src/state/project';
 import { scoreSeam } from '../src/splitting/planner';
@@ -183,6 +183,21 @@ describe('power: PSU + voltage drop (ENG §3.4, R9)', () => {
     expect(autoPsu(10).watts).toBe(35);
     expect(autoPsu(40).watts).toBe(50);
     expect(autoPsu(100).watts).toBe(150);
+  });
+
+  it('blocks automatic catalog overloads, but not the exact 80% boundary', () => {
+    const p = projectWith({ ledProductId: 'strip-10mm-60', voltage: 12 });
+    const led = layoutLeds([frameGlyph(30)], { ...BASE, product: ledProduct(p.ledProductId) });
+    for (const load of [160, 160.01, 180, 501]) {
+      const plan = psuPlan(load);
+      expect(plan.overridden).toBe(false);
+      const verdict = assessStep3(p, { ...led, psu: plan }).find((v) => v.id === 'EL-04');
+      if (load === 160) expect(verdict).toBeUndefined();
+      else {
+        expect(verdict?.level).toBe('error');
+        expect(verdict?.fix).toBeUndefined();
+      }
+    }
   });
 
   it('a manual override loaded past 80% blocks (EL-04)', () => {

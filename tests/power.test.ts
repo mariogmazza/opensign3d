@@ -100,6 +100,16 @@ describe('branch plan (parallel, never series)', () => {
     expect(power.partsList.some((i) => i.label.includes('fuse'))).toBe(true);
   });
 
+  it('includes the selected light once and excludes an undersized power supply from the buy list', () => {
+    const g = glyph({ glyphIndex: 0, char: 'O', watts: 180, fittedLengthMm: 12500 });
+    const led = ledResult([g], 200, [215, 115, 30]);
+    const power = planPower({ product: STRIP, led, holes: [g.wireHole], bounds: BOUNDS, psuLocation: 'external', depthMm: 40 });
+    expect(power.partsList.filter(i => i.kind === 'light')).toEqual([
+      expect.objectContaining({ label: STRIP.name, qty: '12.50 m' }),
+    ]);
+    expect(power.partsList.some(i => i.label.includes('power supply'))).toBe(false);
+  });
+
   it('a long hungry branch earns injection points before it dims', () => {
     // 8.3 A on a 6 m run: even AWG 16 on the R9 feed count can't
     // hold 3% at the real loop resistance (dossier R2 — the old
