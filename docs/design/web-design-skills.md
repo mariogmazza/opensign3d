@@ -100,3 +100,15 @@ If the project is not React, rebuild the idea in its own stack.
 - Body 16px or more, line height about 1.5, lines 45-75 characters.
 - Experimental fonts are for large display text only.
 - Confirm the font has every character needed, including numbers, degree and prime marks for survey work.
+## OpenSign3D motion workflow
+
+Use the [GiveMotion skill](https://github.com/givemotion/givemotion/blob/main/skills/givemotion/SKILL.md)
+and its UI demo recipe for visual aids in the editor and the later landing-page pass.
+Keep the actual controls usable without motion. Show one action at a time,
+let the user start and pause the example, and keep the instructions readable
+without video. Review the phone layout and desktop layout before release.
+
+The first example is motion/cut.html, authored with GiveMotion 0.1.9. Run
+`npx givemotion@0.1.9 review motion/cut.html` and render to a temporary
+MP4 outside public/. Copy the approved clip to public/cut-guide.mp4 and
+transcode the WebM fallback with FFmpeg VP9. Keep both in the offline cache.
