@@ -4,6 +4,7 @@ import { currentLayout, currentPlan } from '../state/derived';
 import { cutEditorOpen } from '../state/ui';
 import { ringsToSvgPath } from '../text-layout/layout';
 import { CONNECTORS, type ManualCut } from '../splitting/planner';
+import { clampCutPosition, pinManualCut } from '../splitting/edit-cut';
 import { BigButton, Card } from './components';
 
 /**
@@ -31,7 +32,11 @@ export function CutEditor() {
   const p = project.value;
   const [glyphIndex, setGlyphIndex] = useState(0);
   const [drag, setDrag] = useState<DragState | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const dragStart = useRef(0);
   const [selected, setSelected] = useState<DragState | null>(null);
+  const guide = useRef<HTMLVideoElement>(null);
+  const [watching, watch] = useState(false);
   const penActive = useRef(false);
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -68,95 +73,105 @@ export function CutEditor() {
     return { x: loc.x, y: glyph.heightMm - loc.y };
   };
 
-  const commitDrag = (d: DragState) => {
-    const local = d.axis === 'x' ? d.atAbs - glyph.minX : d.atAbs - glyph.minY;
-    const clamped = Math.min(
-      (d.axis === 'x' ? glyph.widthMm : glyph.heightMm) - 12,
-      Math.max(12, local),
-    );
-    const cuts: ManualCut[] = [...p.manualCuts];
-    if (d.kind === 'manual' && d.manualIndex !== undefined) {
-      // Keep any connector override pinned to this cut (Phase 8).
-      cuts[d.manualIndex] = { ...cuts[d.manualIndex]!, glyphIndex: gi, axis: d.axis, atMm: clamped };
-    } else {
-      cuts.push({ glyphIndex: gi, axis: d.axis, atMm: clamped });
-    }
-    updateProject({ manualCuts: cuts });
+  const commitCut = (d: DragState, connector?: ManualCut['connector'], changeConnector = false) => {
+    const min = d.axis === 'x' ? glyph.minX : glyph.minY;
+    const desired: ManualCut = {
+      glyphIndex: gi, axis: d.axis, atMm: d.atAbs - min,
+      ...(changeConnector ? { connector } : {}),
+    };
+    const result = pinManualCut(project.value.manualCuts, desired, d.axis === 'x' ? glyph.widthMm : glyph.heightMm,
+      d.kind === 'manual' ? d.manualIndex : undefined);
+    if (!result) return;
+    updateProject({ manualCuts: result.cuts });
+    setSelected({ ...d, kind: 'manual', manualIndex: result.index, atAbs: min + result.cut.atMm });
   };
 
   const onPointerDown = (e: PointerEvent, d: Omit<DragState, 'pointerId'>) => {
-    if (e.pointerType === 'pen') penActive.current = true;
-    // Palm rejection: a resting palm (touch) never moves a cut while the
-    // pen is down.
     if (e.pointerType === 'touch' && penActive.current) return;
-    (e.target as Element).setPointerCapture(e.pointerId);
+    if (dragRef.current) {
+      if (e.pointerType !== 'pen') return;
+      // A pen can supersede a resting touch without saving that touch.
+    }
+    if (e.pointerType === 'pen') penActive.current = true;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
     const nd = { ...d, pointerId: e.pointerId };
+    dragStart.current = nd.atAbs;
+    dragRef.current = nd;
     setDrag(nd);
     setSelected(nd);
   };
+
   const onPointerMove = (e: PointerEvent) => {
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    if (e.pointerType === 'touch' && penActive.current && drag.pointerId !== e.pointerId) return;
+    const d = dragRef.current;
+    if (!d || e.pointerId !== d.pointerId) return;
     const mm = toMm(e);
     if (!mm) return;
-    const atAbs = drag.axis === 'x' ? glyph.minX + mm.x : glyph.minY + mm.y;
-    setDrag({ ...drag, atAbs });
-  };
-  const onPointerUp = (e: PointerEvent) => {
-    if (e.pointerType === 'pen') penActive.current = false;
-    if (drag && e.pointerId === drag.pointerId) {
-      commitDrag(drag);
-      setSelected(drag);
-      setDrag(null);
-    }
+    const local = clampCutPosition(d.axis === 'x' ? mm.x : mm.y,
+      d.axis === 'x' ? glyph.widthMm : glyph.heightMm);
+    if (local === null) return;
+    const atAbs = (d.axis === 'x' ? glyph.minX : glyph.minY) + local;
+    dragRef.current = { ...d, atAbs };
+    setDrag(dragRef.current);
   };
 
-  const liveAt = (kind: 'auto' | 'manual', cutId?: number, manualIndex?: number, fallback = 0) => {
-    if (
-      drag &&
-      drag.kind === kind &&
-      (kind === 'auto' ? drag.cutId === cutId : drag.manualIndex === manualIndex)
-    ) {
-      return drag.atAbs;
-    }
-    return fallback;
+  const endDrag = (e: PointerEvent, cancelled = false) => {
+    const d = dragRef.current;
+    if (!d || e.pointerId !== d.pointerId) return;
+    if (e.pointerType === 'pen') penActive.current = false;
+    // Tap selects; only genuine movement pins. Cancellation never saves.
+    if (!cancelled && Math.abs(d.atAbs - dragStart.current) >= 0.6) commitCut(d);
+    dragRef.current = null;
+    setDrag(null);
+  };
+
+  const cutSelection = (cut: (typeof glyphCuts)[number]): Omit<DragState, 'pointerId'> => {
+    const local = cut.atMm - (cut.axis === 'x' ? glyph.minX : glyph.minY);
+    const pinned = manualForGlyph.find(({ mc }) => mc.axis === cut.axis && Math.abs(mc.atMm - local) < 0.6);
+    return { kind: pinned ? 'manual' : 'auto', cutId: cut.id, manualIndex: pinned?.i,
+      axis: cut.axis, glyphIndex: gi, atAbs: cut.atMm };
   };
 
   const sel = selected;
-  const selLocal =
-    sel && sel.glyphIndex === gi
-      ? Math.round(sel.axis === 'x' ? sel.atAbs - glyph.minX : sel.atAbs - glyph.minY)
-      : null;
+  const selLocal = sel && sel.glyphIndex === gi
+    ? sel.atAbs - (sel.axis === 'x' ? glyph.minX : glyph.minY) : null;
 
   const nudgeSelected = (delta: number) => {
     if (!sel || selLocal === null) return;
-    const at = Math.min(
-      (sel.axis === 'x' ? glyph.widthMm : glyph.heightMm) - 12,
-      Math.max(12, selLocal + delta),
-    );
-    const cuts: ManualCut[] = [...p.manualCuts];
-    if (sel.kind === 'manual' && sel.manualIndex !== undefined) {
-      cuts[sel.manualIndex] = { ...cuts[sel.manualIndex]!, glyphIndex: gi, axis: sel.axis, atMm: at };
-    } else {
-      cuts.push({ glyphIndex: gi, axis: sel.axis, atMm: at });
-      setSelected({ ...sel, kind: 'manual', manualIndex: cuts.length - 1 });
-    }
-    updateProject({ manualCuts: cuts });
-    setSelected((s) =>
-      s ? { ...s, atAbs: (s.axis === 'x' ? glyph.minX : glyph.minY) + at } : s,
-    );
+    commitCut({ ...sel, atAbs: sel.atAbs + delta });
   };
 
-  const hitMm = Math.max(12, glyph.widthMm * 0.09); // ≥48px on phone widths
+  const addCut = (axis: 'x' | 'y') => {
+    const min = axis === 'x' ? glyph.minX : glyph.minY;
+    const size = axis === 'x' ? glyph.widthMm : glyph.heightMm;
+    commitCut({ kind: 'auto', axis, glyphIndex: gi, atAbs: min + size / 2, pointerId: -1 });
+  };
 
   return (
     <div class="cut-editor" role="dialog" aria-label="Adjust the cuts">
       <Card>
         <h2 class="question">Adjust the cuts</h2>
         <p class="lede">
-          Drag a dashed cut with a finger or your pen. Your palm can rest — while the pen is
-          down, touches are ignored. Pinning a cut makes it yours; the planner works around it.
+          Tap a cut to select it, then drag or use the position buttons. Amber cuts are automatic;
+          moving one pins it in green. The planner still checks every piece against your printer.
         </p>
+        <details class="cut-help" onToggle={e=>{
+          if(!e.currentTarget.open) guide.current?.pause();
+          else guide.current?.parentElement?.scrollIntoView({block:'start',behavior:'instant'});
+        }}>
+          <summary>How do I move a cut?</summary>
+          <video ref={guide} muted playsInline preload="metadata"
+            aria-label="Sample letter H. Touch the amber line, drag it, then release to pin it in green."
+            onPlay={()=>watch(true)} onPause={()=>watch(false)} onEnded={()=>watch(false)}>
+            <source src={import.meta.env.BASE_URL+'cut-guide.webm'} type="video/webm" />
+            <source src={import.meta.env.BASE_URL+'cut-guide.mp4'} type="video/mp4" />
+          </video>
+          <button type="button" class="chip" onClick={()=>{
+            const video=guide.current;
+            if(video?.paused) void video.play().catch(()=>watch(false));
+            else video?.pause();
+          }}>{watching?'Pause example':'Play example · 5 sec'}</button>
+          <p>Tap a cut position below the drawing. Use − or + for 1 mm steps.</p>
+        </details>
         <div class="chip-row" style={{ marginBottom: 12 }}>
           {layout.glyphs.map((g, i) => (
             <button
@@ -176,16 +191,17 @@ export function CutEditor() {
 
         <div class="plate">
           <div class="plate-head">
-            <span>FIG. 3 — CUT EDITOR · LETTER {glyph.char}</span>
-            <span>Units: MM</span>
+            <span>Move the cut — letter {glyph.char}</span>
+            <span>to scale</span>
           </div>
           <svg
             ref={svgRef}
             viewBox={`0 0 ${glyph.widthMm} ${glyph.heightMm}`}
             style={{ touchAction: 'none', width: '100%' }}
             onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
+            onPointerUp={(e) => endDrag(e)}
+            onPointerCancel={(e) => endDrag(e, true)}
+            onLostPointerCapture={(e) => endDrag(e, true)}
             role="img"
             aria-label={`Letter ${glyph.char} with ${glyphCuts.length} cuts`}
           >
@@ -198,66 +214,51 @@ export function CutEditor() {
                 })),
                 glyph.heightMm,
               )}
-              fill="rgba(234,244,255,0.10)"
+              fill="rgba(46,124,246,0.08)"
               fill-rule="evenodd"
-              stroke="#3FD6FF"
+              stroke="#2E7CF6"
               stroke-width={Math.max(0.8, glyph.heightMm * 0.008)}
             />
             {glyphCuts.map((cut) => {
-              const atAbs = liveAt('auto', cut.id, undefined, cut.atMm);
+              const selection = cutSelection(cut);
+              const atAbs = drag?.cutId === cut.id ? drag.atAbs : cut.atMm;
               const local = cut.axis === 'x' ? atAbs - glyph.minX : atAbs - glyph.minY;
-              const isManual = manualForGlyph.some(
-                ({ mc }) => mc.axis === cut.axis && Math.abs(mc.atMm - (cut.atMm - (cut.axis === 'x' ? glyph.minX : glyph.minY))) < 0.6,
-              );
+              const isManual = selection.kind === 'manual';
               const common = {
-                onPointerDown: (e: PointerEvent) =>
-                  onPointerDown(e, {
-                    kind: isManual ? 'manual' : 'auto',
-                    cutId: cut.id,
-                    manualIndex: isManual
-                      ? manualForGlyph.find(
-                          ({ mc }) =>
-                            mc.axis === cut.axis &&
-                            Math.abs(mc.atMm - (cut.atMm - (cut.axis === 'x' ? glyph.minX : glyph.minY))) < 0.6,
-                        )?.i
-                      : undefined,
-                    axis: cut.axis,
-                    glyphIndex: gi,
-                    atAbs,
-                  }),
+                onPointerDown: (e: PointerEvent) => onPointerDown(e, selection),
                 style: { touchAction: 'none' as const, cursor: 'grab' },
               };
               return cut.axis === 'x' ? (
                 <g key={cut.id} {...common}>
-                  <line x1={local} y1={0} x2={local} y2={glyph.heightMm} stroke="transparent" stroke-width={hitMm} />
+                  <line x1={local} y1={0} x2={local} y2={glyph.heightMm} stroke="transparent" vector-effect="non-scaling-stroke" stroke-width={48} />
                   <line
                     x1={local}
                     y1={0}
                     x2={local}
                     y2={glyph.heightMm}
-                    stroke={isManual ? '#5DF0A5' : '#FFD98A'}
+                    stroke={isManual ? '#1FA97A' : '#E8A100'}
                     stroke-width={Math.max(1.4, glyph.heightMm * 0.012)}
                     stroke-dasharray={`${glyph.heightMm * 0.05} ${glyph.heightMm * 0.035}`}
                   />
-                  <circle cx={local} cy={glyph.heightMm / 2} r={Math.max(6, glyph.heightMm * 0.05)} fill="#0A2C63" stroke={isManual ? '#5DF0A5' : '#FFD98A'} />
-                  <text x={local} y={glyph.heightMm / 2 + 3} text-anchor="middle" font-size={Math.max(7, glyph.heightMm * 0.045)} fill="#EAF4FF" font-family="var(--font-mono)">
+                  <circle cx={local} cy={glyph.heightMm / 2} r={Math.max(6, glyph.heightMm * 0.05)} fill="#FFF3D6" stroke={isManual ? '#1FA97A' : '#E8A100'} />
+                  <text x={local} y={glyph.heightMm / 2 + 3} text-anchor="middle" font-size={Math.max(7, glyph.heightMm * 0.045)} fill="#21303E" font-family="var(--font-mono)">
                     {CONNECTORS[cut.connector].code}
                   </text>
                 </g>
               ) : (
                 <g key={cut.id} {...common}>
-                  <line x1={0} y1={glyph.heightMm - local} x2={glyph.widthMm} y2={glyph.heightMm - local} stroke="transparent" stroke-width={hitMm} />
+                  <line x1={0} y1={glyph.heightMm - local} x2={glyph.widthMm} y2={glyph.heightMm - local} stroke="transparent" vector-effect="non-scaling-stroke" stroke-width={48} />
                   <line
                     x1={0}
                     y1={glyph.heightMm - local}
                     x2={glyph.widthMm}
                     y2={glyph.heightMm - local}
-                    stroke={isManual ? '#5DF0A5' : '#FFD98A'}
+                    stroke={isManual ? '#1FA97A' : '#E8A100'}
                     stroke-width={Math.max(1.4, glyph.heightMm * 0.012)}
                     stroke-dasharray={`${glyph.heightMm * 0.05} ${glyph.heightMm * 0.035}`}
                   />
-                  <circle cx={glyph.widthMm / 2} cy={glyph.heightMm - local} r={Math.max(6, glyph.heightMm * 0.05)} fill="#0A2C63" stroke={isManual ? '#5DF0A5' : '#FFD98A'} />
-                  <text x={glyph.widthMm / 2} y={glyph.heightMm - local + 3} text-anchor="middle" font-size={Math.max(7, glyph.heightMm * 0.045)} fill="#EAF4FF" font-family="var(--font-mono)">
+                  <circle cx={glyph.widthMm / 2} cy={glyph.heightMm - local} r={Math.max(6, glyph.heightMm * 0.05)} fill="#FFF3D6" stroke={isManual ? '#1FA97A' : '#E8A100'} />
+                  <text x={glyph.widthMm / 2} y={glyph.heightMm - local + 3} text-anchor="middle" font-size={Math.max(7, glyph.heightMm * 0.045)} fill="#21303E" font-family="var(--font-mono)">
                     {CONNECTORS[cut.connector].code}
                   </text>
                 </g>
@@ -270,30 +271,27 @@ export function CutEditor() {
           </p>
         </div>
 
+        {glyphCuts.length > 0 && <div class="chip-row" style={{ marginTop: 10 }} role="group" aria-label="Select a cut">
+          {glyphCuts.map((cut) => <button type="button" class="chip" key={cut.id}
+            aria-pressed={sel?.axis === cut.axis && Math.abs(sel.atAbs - cut.atMm) < 0.6}
+            onClick={() => setSelected({ ...cutSelection(cut), pointerId: -1 })}>
+            {cut.axis === 'x' ? 'Vertical' : 'Horizontal'} · {Math.round(cut.atMm - (cut.axis === 'x' ? glyph.minX : glyph.minY))} mm
+          </button>)}
+        </div>}
         <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
           <button
             type="button"
             class="ghost-button"
-            onClick={() => {
-              const cuts = [
-                ...p.manualCuts,
-                { glyphIndex: gi, axis: 'x' as const, atMm: Math.round(glyph.widthMm / 2) },
-              ];
-              updateProject({ manualCuts: cuts });
-            }}
+            disabled={glyph.widthMm <= 24}
+            onClick={() => addCut('x')}
           >
             + Add a vertical cut
           </button>
           <button
             type="button"
             class="ghost-button"
-            onClick={() => {
-              const cuts = [
-                ...p.manualCuts,
-                { glyphIndex: gi, axis: 'y' as const, atMm: Math.round(glyph.heightMm / 2) },
-              ];
-              updateProject({ manualCuts: cuts });
-            }}
+            disabled={glyph.heightMm <= 24}
+            onClick={() => addCut('y')}
           >
             + Add a horizontal cut
           </button>
@@ -301,7 +299,7 @@ export function CutEditor() {
             <button
               type="button"
               class="ghost-button"
-              onClick={() => updateProject({ manualCuts: [] })}
+              onClick={() => { updateProject({ manualCuts: [] }); setSelected(null); }}
             >
               Clear my cuts
             </button>
@@ -312,7 +310,7 @@ export function CutEditor() {
       {sel && selLocal !== null && (
         <div class="sheet cut-sheet" role="dialog" aria-label="Cut position">
           <h3>
-            Cut at {selLocal} mm ({sel.axis === 'x' ? 'vertical' : 'horizontal'})
+            Cut at {Math.round(selLocal)} mm ({sel.axis === 'x' ? 'vertical' : 'horizontal'})
           </h3>
           <p class="sheet-sub">Nudge it exactly, or drag it on the drawing.</p>
           <div class="sheet-steppers">
@@ -334,22 +332,7 @@ export function CutEditor() {
             const choice = override ?? 'auto';
             const setConnector = (next: string) => {
               if (selLocal === null) return;
-              const entry: ManualCut = {
-                glyphIndex: gi,
-                axis: sel.axis,
-                atMm: selLocal,
-                ...(next !== 'auto'
-                  ? { connector: next as ManualCut['connector'] }
-                  : {}),
-              };
-              const cuts: ManualCut[] = [...p.manualCuts];
-              if (sel.kind === 'manual' && sel.manualIndex !== undefined) {
-                cuts[sel.manualIndex] = entry;
-              } else {
-                cuts.push(entry);
-                setSelected({ ...sel, kind: 'manual', manualIndex: cuts.length - 1 });
-              }
-              updateProject({ manualCuts: cuts });
+              commitCut(sel, next === 'auto' ? undefined : next as ManualCut['connector'], true);
             };
             const options: Array<{ id: string; label: string }> = [
               {

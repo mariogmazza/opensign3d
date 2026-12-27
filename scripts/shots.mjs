@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { restorePassedFrames } from './passed-guard.mjs';
 
 const appDir = path.dirname(fileURLToPath(import.meta.url)) + '/..';
 const outDir = path.resolve(appDir, '../shots');
@@ -58,7 +59,7 @@ async function newPage(browser, width, height) {
 
 async function waitForPlate(page) {
   await page.waitForFunction(
-    () => document.body.textContent?.includes("Drafter's check passed"),
+    () => document.body.textContent?.includes("Check passed"),
     { timeout: 30000 },
   );
 }
@@ -79,7 +80,8 @@ try {
   console.log('shot: wave1-phone.png (landing, 390x844)');
 
   // --- Phone Step 1: type a word, wait for real 3D + plate ---
-  await phone.getByRole('button', { name: /Start my sign/ }).click();
+  await phone.getByRole('button', { name: /I want to customize everything/ }).click();
+  await phone.getByText('Inspect the hollow letters & dimensions', { exact: true }).click();
   await phone.waitForSelector('.viewport-box canvas', { timeout: 20000 });
   const input = phone.locator('.card .word-input').first();
   await input.fill('CAFE');
@@ -119,7 +121,7 @@ try {
     const os = window.__os3d;
     os.updateProject({ text: 'BAKERY', letterHeightMm: 250, printerId: 'a1-mini' });
   });
-  await w2phone.getByRole('button', { name: /Start my sign/ }).click();
+  await w2phone.getByRole('button', { name: /I want to customize everything/ }).click();
   await w2phone.waitForTimeout(400);
   await w2phone.getByRole('button', { name: /^2 Size$/ }).click();
   await w2phone.waitForFunction(
@@ -138,7 +140,7 @@ try {
   // --- Wave 2, phone: cut editor open on the oversize letter ---
   await w2phone.getByRole('button', { name: /Adjust the cuts/ }).click();
   await w2phone.waitForFunction(
-    () => document.body.textContent?.includes('CUT EDITOR'),
+    () => document.body.textContent?.includes('Move the cut'),
     { timeout: 20000 },
   );
   await w2phone.evaluate(() => window.scrollTo(0, 0));
@@ -151,7 +153,7 @@ try {
   const w2tablet = await newPage(browser, 820, 1180);
   await w2tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitForPlate(w2tablet);
-  await w2tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await w2tablet.getByRole('button', { name: /I want to customize everything/ }).click();
   await w2tablet.waitForTimeout(400);
   await w2tablet.getByRole('button', { name: /^2 Size$/ }).click();
   await w2tablet.waitForFunction(
@@ -176,18 +178,18 @@ try {
   await w3phone.evaluate(() => {
     window.__os3d.updateProject({ text: 'CAFE', depthMm: 20 });
   });
-  await w3phone.getByRole('button', { name: /Start my sign/ }).click();
+  await w3phone.getByRole('button', { name: /I want to customize everything/ }).click();
   await w3phone.waitForTimeout(400);
   await w3phone.getByRole('button', { name: /^3 Light$/ }).click();
   await w3phone.waitForFunction(
-    () => document.body.textContent?.includes('FIG. 3 — SECTION'),
+    () => document.body.textContent?.includes('Inside your narrowest letter'),
     { timeout: 30000 },
   );
   await w3phone.getByRole('button', { name: /Night/ }).click();
   await w3phone.waitForTimeout(500);
   await w3phone.evaluate(() => {
     const el = [...document.querySelectorAll('.plate-head')].find((n) =>
-      n.textContent?.includes('FIG. 3'),
+      n.textContent?.includes('Inside your narrowest'),
     );
     el?.closest('.card')?.scrollIntoView({ block: 'start' });
   });
@@ -200,17 +202,17 @@ try {
   const w3tablet = await newPage(browser, 820, 1180);
   await w3tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitForPlate(w3tablet);
-  await w3tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await w3tablet.getByRole('button', { name: /I want to customize everything/ }).click();
   await w3tablet.waitForTimeout(400);
   await w3tablet.getByRole('button', { name: /^3 Light$/ }).click();
   await w3tablet.waitForFunction(
-    () => document.body.textContent?.includes('FIG. 3 — SECTION'),
+    () => document.body.textContent?.includes('Inside your narrowest letter'),
     { timeout: 30000 },
   );
   await w3tablet.waitForTimeout(600);
   await w3tablet.evaluate(() => {
     const el = [...document.querySelectorAll('.plate-head')].find((n) =>
-      n.textContent?.includes('FIG. 3'),
+      n.textContent?.includes('Inside your narrowest'),
     );
     el?.closest('.card')?.scrollIntoView({ block: 'start' });
   });
@@ -226,7 +228,7 @@ try {
   await w3step2.evaluate(() => {
     window.__os3d.updateProject({ text: 'BAKERY', letterHeightMm: 250, printerId: 'a1-mini' });
   });
-  await w3step2.getByRole('button', { name: /Start my sign/ }).click();
+  await w3step2.getByRole('button', { name: /I want to customize everything/ }).click();
   await w3step2.waitForTimeout(400);
   await w3step2.getByRole('button', { name: /^2 Size$/ }).click();
   await w3step2.waitForFunction(
@@ -246,7 +248,7 @@ try {
   const w4phone = await newPage(browser, 390, 844);
   await w4phone.goto(BASE, { waitUntil: 'networkidle' });
   await waitForPlate(w4phone);
-  await w4phone.getByRole('button', { name: /Start my sign/ }).click();
+  await w4phone.getByRole('button', { name: /I want to customize everything/ }).click();
   await w4phone.waitForTimeout(400);
   await w4phone.getByRole('button', { name: /^6 Print$/ }).click();
   await w4phone.waitForFunction(
@@ -264,7 +266,7 @@ try {
   const w4tablet = await newPage(browser, 820, 1180);
   await w4tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitForPlate(w4tablet);
-  await w4tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await w4tablet.getByRole('button', { name: /I want to customize everything/ }).click();
   await w4tablet.waitForTimeout(400);
   await w4tablet.getByRole('button', { name: /^5 Look$/ }).click();
   await w4tablet.waitForFunction(
@@ -287,7 +289,8 @@ try {
   const w4shell = await newPage(browser, 390, 844);
   await w4shell.goto(BASE, { waitUntil: 'networkidle' });
   await waitForPlate(w4shell);
-  await w4shell.getByRole('button', { name: /Start my sign/ }).click();
+  await w4shell.getByRole('button', { name: /I want to customize everything/ }).click();
+  await w4shell.getByText('Inspect the hollow letters & dimensions', { exact: true }).click();
   await w4shell.waitForSelector('.viewport-box canvas', { timeout: 20000 });
   await w4shell.getByRole('button', { name: /Lift the faces/ }).click();
   await w4shell.waitForTimeout(1200); // parts rebuild + a settled 3D frame
@@ -306,7 +309,7 @@ try {
   await w5phone.evaluate(() => {
     window.__os3d.updateProject({ text: 'CAFE', environment: 'exposed', material: 'asa' });
   });
-  await w5phone.getByRole('button', { name: /Start my sign/ }).click();
+  await w5phone.getByRole('button', { name: /I want to customize everything/ }).click();
   await w5phone.waitForTimeout(400);
   await w5phone.getByRole('button', { name: /^4 Place$/ }).click();
   await w5phone.waitForFunction(
@@ -332,7 +335,7 @@ try {
   await w5tablet.evaluate(() => {
     window.__os3d.updateProject({ text: 'CAFE', environment: 'exposed', material: 'asa' });
   });
-  await w5tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await w5tablet.getByRole('button', { name: /I want to customize everything/ }).click();
   await w5tablet.waitForTimeout(400);
   await w5tablet.getByRole('button', { name: /^4 Place$/ }).click();
   await w5tablet.waitForFunction(
@@ -358,7 +361,7 @@ try {
   await w5kit.evaluate(() => {
     window.__os3d.updateProject({ text: 'CAFE', environment: 'exposed', material: 'asa' });
   });
-  await w5kit.getByRole('button', { name: /Start my sign/ }).click();
+  await w5kit.getByRole('button', { name: /I want to customize everything/ }).click();
   await w5kit.waitForTimeout(400);
   await w5kit.getByRole('button', { name: /^6 Print$/ }).click();
   await w5kit.waitForFunction(
@@ -385,7 +388,7 @@ try {
   const w6tablet = await newPage(browser, 820, 1180);
   await w6tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitForPlate(w6tablet);
-  await w6tablet.getByRole('button', { name: /Start my sign/ }).click();
+  await w6tablet.getByRole('button', { name: /I want to customize everything/ }).click();
   await w6tablet.waitForTimeout(400);
   await w6tablet.getByRole('button', { name: /^6 Print$/ }).click();
   await w6tablet.waitForFunction(
@@ -408,7 +411,7 @@ try {
   const w6step5 = await newPage(browser, 390, 844);
   await w6step5.goto(BASE, { waitUntil: 'networkidle' });
   await waitForPlate(w6step5);
-  await w6step5.getByRole('button', { name: /Start my sign/ }).click();
+  await w6step5.getByRole('button', { name: /I want to customize everything/ }).click();
   await w6step5.waitForTimeout(400);
   await w6step5.getByRole('button', { name: /^5 Look$/ }).click();
   await w6step5.waitForFunction(
@@ -431,7 +434,8 @@ try {
   const w6desk = await newPage(browser, 1280, 900);
   await w6desk.goto(BASE, { waitUntil: 'networkidle' });
   await waitForPlate(w6desk);
-  await w6desk.getByRole('button', { name: /Start my sign/ }).click();
+  await w6desk.getByRole('button', { name: /I want to customize everything/ }).click();
+  await w6desk.getByText('Inspect the hollow letters & dimensions', { exact: true }).click();
   await w6desk.waitForSelector('.viewport-box canvas', { timeout: 20000 });
   await w6desk.waitForTimeout(800);
   console.log('desktop 1280 sanity: landing + Step 1 3D rendered, errors counted globally');
@@ -441,6 +445,8 @@ try {
 } finally {
   server.kill('SIGTERM');
 }
+
+restorePassedFrames();
 
 for (const w of warnings) console.warn('warning:', w);
 if (errors.length > 0) {

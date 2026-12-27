@@ -81,12 +81,12 @@ try {
 
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForFunction(
-    () => document.body.textContent?.includes("Drafter's check passed"),
+    () => document.body.textContent?.includes("Check passed"),
     { timeout: 30000 },
   );
   console.log(`landing: ${await audit(page, 'landing')} interactive elements`);
 
-  await page.getByRole('button', { name: /Start my sign/ }).click();
+  await page.getByRole('button', { name: /I want to customize everything/ }).click();
   await page.waitForTimeout(500);
   const steps = [/^1 Words$/, /^2 Size$/, /^3 Light$/, /^4 Place$/, /^5 Look$/, /^6 Print$/];
   for (const [i, name] of steps.entries()) {
@@ -108,7 +108,7 @@ try {
   await page.waitForTimeout(800);
   await page.getByRole('button', { name: /Adjust the cuts/ }).click();
   await page.waitForFunction(
-    () => document.body.textContent?.includes('CUT EDITOR'),
+    () => document.body.textContent?.includes('Move the cut'),
     { timeout: 20000 },
   );
   console.log(`cut editor: ${await audit(page, 'cut editor')} interactive elements`);

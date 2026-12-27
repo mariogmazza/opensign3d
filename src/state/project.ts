@@ -25,7 +25,7 @@ export interface SignProject {
   // Step 3 — light
   lightingMode: 'front' | 'halo' | 'sides' | 'front-sides' | 'neon' | 'none';
   ledProductId: string;
-  voltage: 12 | 24;
+  voltage: 5 | 12 | 24;
   qualityTarget: 'even' | 'standard';
   // Step 4 — place & power
   environment: 'indoor' | 'sheltered' | 'exposed';
@@ -73,8 +73,8 @@ export function defaultProject(text = 'OPEN'): SignProject {
     depthMm: 40,
     printerId: 'voron-350',
     lightingMode: 'front',
-    ledProductId: 'strip-8mm-60',
-    voltage: 12,
+    ledProductId: 'strip-10mm-60-5v',
+    voltage: 5,
     qualityTarget: 'even',
     environment: 'indoor',
     material: 'petg',
@@ -100,7 +100,13 @@ export function clampDepth(mm: number): number {
   return Math.min(120, Math.max(24, stepped));
 }
 
-export const project = signal<SignProject>(defaultProject());
+// Keep migration defaults stable. The beginner kit fits a compact bed
+// and uses the 12 V strip to limit voltage drop across OPEN.
+export function starterProject(): SignProject {
+  return { ...defaultProject(), printerId: 'a1-mini', ledProductId: 'strip-10mm-60', voltage: 12 };
+}
+
+export const project = signal<SignProject>(starterProject());
 
 export function updateProject(patch: Partial<SignProject>): void {
   project.value = {

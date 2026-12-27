@@ -180,6 +180,10 @@ describe('the checks gate + exporters (Phase 4)', () => {
       expect(typeof ap.faceDown).toBe('boolean');
     }
 
+    const wiring = JSON.parse(strFromU8(zip['assembly.json']!)).wiring;
+    const product = ledProduct(p.ledProductId);
+    expect(wiring.buyList.filter((i: { label: string }) => i.label === product.name)).toHaveLength(1);
+
     // The 3MF parses back: every part is a named object.
     const mf = unzipSync(build3mf(permit!));
     const model = strFromU8(mf['3D/3dmodel.model']!);
@@ -223,10 +227,16 @@ describe('the checks gate + exporters (Phase 4)', () => {
   }, 60000);
 
   it('an oversize word splits, and its seams carry bridge plates in the kit', async () => {
+    /* A 250 mm BAKERY is a big sign: on the 5 V maker strip the
+     * real loop resistance (dossier R2) puts its far end ~39% down
+     * — the DROP block is the app being right. A sign this size is
+     * specced 24 V in the real world, so the fixture does that. */
     const p = {
       ...defaultProject('BAKERY'),
       letterHeightMm: 250,
       printerId: 'a1-mini',
+      ledProductId: 'strip-10mm-120-24v',
+      voltage: 24 as const,
     };
     const { plan, parts, assessment, permit } = await runPipeline(p);
     expect(plan.oversize).toBe(true);

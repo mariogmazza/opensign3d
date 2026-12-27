@@ -1,33 +1,45 @@
-import { useEffect } from 'preact/hooks';
+import { Scale } from './scale';
+import { Showcase } from './showcase';
+import { view, goToStep } from '../state/ui';
+import { currentPermit, currentAssessment, buildError } from '../state/derived';
+import { printerById } from '../data/printers';
+import { useEffect, useState } from 'preact/hooks';
 import { project, updateProject } from '../state/project';
-import { currentLayout, building } from '../state/derived';
+import { currentLayout } from '../state/derived';
 import { fontDef } from '../text-layout/fonts';
-import { BigButton, Card, DimensionPlate } from './components';
+import { Card } from './components';
 import { startWizard } from '../state/ui';
 
-/**
- * ui-landing (TECH-PLAN §2, module 13; Phase 8 full build per UX §5) —
- * the landing is step 0, inside the app. Bright Studio layout; the hero
- * is the user's own word, glowing; under it the same word as a Blueprint
- * Atelier front-elevation plate. No WebGL up here: the hero glow is
- * CSS/SVG from the real font pipeline, so the first screen is fast and
- * safe on any phone. Hand-off is a deep link: ?words=… (or #words=…)
- * lands here with the words already in the hero, and Start carries the
- * same project straight into Step 1 — the landing IS step 0.
- */
-const SAMPLES = ['OPEN', 'CAFE', 'BAKERY', 'PIZZA'];
+declare module 'preact' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'os3d-install': JSX.HTMLAttributes<HTMLElement>;
+    }
+  }
+}
 
-const HOW_IT_WORKS: Array<[string, string]> = [
-  ['Words', 'Type your words, pick a lettering style.'],
-  ['Size', 'Set the height and your printer — too big is fine, we split it.'],
-  ['Light', 'Choose how it glows; the strip is fitted inside your letters on screen.'],
-  ['Place', 'Indoors or out, and where the power comes from.'],
-  ['Look', 'Colours, then a guided inspection of every piece.'],
-  ['Print', 'One kit download: pieces, assembly map and build cards in order.'],
-];
+/** §7.2 gallery, lazy-loaded (its own chunk) so the landing's
+ *  initial bundle stays lean — the gallery is below the fold. */
+type GalleryComponent = typeof import('./minis8c').GalleryMinis;
+function GalleryLazy() {
+  const [Comp, setComp] = useState<GalleryComponent | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('./minis8c').then((m) => {
+      if (live) setComp(() => m.GalleryMinis);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!Comp)
+    return <p class="lede">Previews — tap one to make it yours; the glow is drawn properly in Step 3.</p>;
+  return <Comp />;
+}
 
 export function Landing() {
   const p = project.value;
+
   const def = fontDef(p.fontId);
   const layout = currentLayout.value;
 
@@ -45,150 +57,101 @@ export function Landing() {
 
   // A design in progress (created earlier, edited since) earns a quiet
   // resume chip — autosave means it is exactly where they left it.
-  const hasDraft = p.updatedAt > p.createdAt && p.text.trim().length > 0;
 
+  const magic = view.value === 'magic',
+    ready = currentPermit.value;
+  const issue = currentAssessment.value?.verdicts.find((v) => v.level === 'error');
+  const printer = printerById(p.printerId);
+  const begin = () => {
+    startWizard();
+    window.scrollTo(0, 0);
+  };
   return (
-    <>
-      <Card>
-        <div class="hero-plaque">
-          <span class="glow-word" style={{ fontFamily: `'${def.cssFamily}', sans-serif` }}>
-            {p.text.trim() || 'OPEN'}
-          </span>
-          <p class="hero-sub">
-            Your words, glowing — printed at home, lit with <b>real LEDs</b>
-          </p>
-        </div>
-
-        <p class="try-label">Try it — type your words</p>
-        <input
-          class="word-input"
-          type="text"
-          value={p.text}
-          maxLength={24}
-          aria-label="Your words"
-          onInput={(e) => updateProject({ text: (e.target as HTMLInputElement).value })}
-        />
-        <div class="chip-row" style={{ marginTop: 10 }}>
-          {SAMPLES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              class="chip"
-              aria-pressed={p.text.toUpperCase() === s}
-              onClick={() => updateProject({ text: s })}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-
-        <div class="promise-row">
-          <div class="promise">
-            <b>6 steps</b>That's all. Really.
-          </div>
-          <div class="promise">
-            <b>No skills</b>We check every fit
-          </div>
-          <div class="promise">
-            <b>Any printer</b>Big sign? We split it
-          </div>
-        </div>
-
-        <BigButton onClick={startWizard}>Start my sign →</BigButton>
-        {hasDraft && (
+    <main class="welcome" key={String(magic)}>
+      {magic && <h1>Meet your sign</h1>}
+      <Showcase />
+      {!magic ? (
+        <>
+          <h1>Your words, glowing — printed at home, lit with real LEDs</h1>
           <button
-            type="button"
-            class="chip"
-            style={{ width: '100%', marginTop: 10 }}
-            onClick={startWizard}
+            class="big-button pulse"
+            onClick={() => {
+              view.value = 'magic';
+              window.scrollTo(0, 0);
+            }}
           >
-            Continue your last sign — “{p.text.trim()}” (autosaved on this device)
+            Make my sign in 60 seconds →
           </button>
-        )}
-        <p style={{ textAlign: 'center', color: 'var(--muted)', fontWeight: 700, fontSize: 13.5, margin: '12px 0 0' }}>
-          Free to design · No account · Works on your phone
-        </p>
-      </Card>
-
-      <Card>
-        <h2 class="question" style={{ fontSize: 22 }}>
-          How it works
-        </h2>
-        <p class="lede">Six steps, five real decisions. Everything else is checked for you.</p>
-        <ol class="num-list">
-          {HOW_IT_WORKS.map(([name, line], i) => (
-            <li key={name}>
-              <b>
-                {i + 1}. {name}
-              </b>{' '}
-              — {line}
-            </li>
-          ))}
-        </ol>
-      </Card>
-
-      <Card>
-        <h2 class="question" style={{ fontSize: 22 }}>
-          Your sign, drawn to scale
-        </h2>
-        <p class="lede">
-          The same word as a drawing — tap a measurement in the wizard to change it.
-        </p>
-        <DimensionPlate
-          figLabel="FIG. 1 — FRONT ELEVATION"
-          layout={layout}
-          letterHeightMm={p.letterHeightMm}
-          fallbackText={p.text}
-          fontFamily={`'${def.cssFamily}', sans-serif`}
-          note={
-            building.value ? (
-              <>Drafter is redrawing…</>
-            ) : layout ? (
-              <>
-                <b>✓ Drafter's check passed</b> — drawn from your real letter outlines,{' '}
-                {Math.round(layout.widthMm)} × {Math.round(layout.heightMm)} mm.
-              </>
-            ) : (
-              <>Drafter is warming up…</>
-            )
-          }
-        />
-      </Card>
-
-      <Card>
-        <h2 class="question" style={{ fontSize: 22 }}>
-          What we check — and what we can't promise
-        </h2>
-        <p class="lede">
-          No sign leaves this app on a hope. Before any download unlocks, the design has
-          passed the same checks a careful maker would run by hand:
-        </p>
-        <ul class="num-list">
-          <li>
-            <b>Every piece fits your printer</b> — or the sign is split into numbered pieces
-            with real connectors, and piece 1 is a fit-test piece.
-          </li>
-          <li>
-            <b>The light is fitted, not guessed</b> — the LED strip is laid out inside your
-            actual letters, the power supply is sized with headroom, and the wiring plan
-            keeps the voltage drop in bounds.
-          </li>
-          <li>
-            <b>Nothing prints in the air</b> — pieces are shaped to print without supports,
-            or the export stays locked and the fix is a button.
-          </li>
-          <li>
-            <b>Outdoor signs are designed for weather</b> — drains at the low points, a
-            cable gland, a face gasket and sealed seams are built into the shapes. That is
-            a design intent, not a certified IP rating: no lab has tested your printed
-            sign, and printed plastic is only as waterproof as the print itself.
-          </li>
-          <li>
-            <b>Your design stays yours</b> — everything runs on your phone or tablet, works
-            fully offline, and there is no account and no upload.
-          </li>
-        </ul>
-      </Card>
-    </>
+          <button class="quiet" onClick={begin}>
+            I want to customize everything
+          </button>
+          <div class="benefits">
+            <span>Automatic fit</span>
+            <span>Wiring plan</span>
+            <span>Print-ready files</span>
+          </div>
+          <Card>
+            <h2>How it works</h2>
+            <p>
+              Choose your words and glow.
+              <br />
+              We check the fit and plan the wiring.
+              <br />
+              Download your kit and print the first piece.
+            </p>
+            <os3d-install />
+          </Card>
+          <GalleryLazy />
+          <small>{layout ? 'Check passed · Letter outlines measured' : 'Measuring letters…'}</small>
+          <p>Free to design · No account · Works on your phone</p>
+        </>
+      ) : (
+        <>
+          <div class="summary">
+            <b>
+              {p.text} · {def.cardName}
+            </b>
+            <span>
+              {p.letterHeightMm === 150 && <Scale kind="Wall" />}
+              {p.letterHeightMm === 150 ? 'Wall · ' : ''}
+              {p.letterHeightMm} mm letters
+            </span>
+            <span>{p.lightingMode === 'front' ? 'Glowing front' : p.lightingMode}</span>
+            <span>
+              {p.environment === 'indoor' ? 'Indoors' : p.environment} · {p.material.toUpperCase()}
+              {p.environment === 'indoor' && p.material === 'petg' ? ' (recommended)' : ''}
+            </span>
+          </div>
+          <p>
+            {p.printerId === 'a1-mini'
+              ? 'Any modern printer · assumes a 180 × 180 mm bed'
+              : (printer?.name ?? 'Custom printer')}
+            <br />
+            We split oversized letters automatically.
+          </p>
+          {ready ? (
+            <button
+              class="big-button"
+              onClick={() => {
+                begin();
+                goToStep(6);
+              }}
+            >
+              Looks good — finish it
+            </button>
+          ) : (
+            <p role="status">
+              {buildError.value || issue?.message || 'Checking your print fit and lighting…'}
+            </p>
+          )}
+          <button class="big-button blue" onClick={begin}>
+            Change something
+          </button>
+          <button class="quiet" onClick={() => (view.value = 'landing')}>
+            Back
+          </button>
+        </>
+      )}
+    </main>
   );
 }

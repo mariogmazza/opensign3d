@@ -20,6 +20,7 @@ import {
   ledPitchMm,
   psuPlan,
   estimateDrop,
+  injectionIntervalMm,
   type LedProduct,
   type PsuPlan,
   type DropEstimate,
@@ -619,7 +620,7 @@ export function layoutLeds(
     longestFeedMm: longestFeed,
     diffusion: { dMm, pMm, ratio, verdict },
     psu: psuPlan(totalWatts, opts.psuOverrideW),
-    drop: estimateDrop(totalWatts, product.voltage, longestFeed),
+    drop: estimateDrop(totalWatts, product.voltage, longestFeed, injectionIntervalMm(product)),
     narrowest,
   };
 }
