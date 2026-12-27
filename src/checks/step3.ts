@@ -29,6 +29,14 @@ export function assessStep3(p: SignProject, led: LedLayoutResult | null): LedVer
   }
   const product = ledProduct(p.ledProductId);
 
+  if (product.id !== p.ledProductId) {
+    return [{
+      id: 'R7',
+      level: 'error',
+      message: 'Your saved LED selection is no longer in the catalog. Choose a current product in Step 3 before building or buying hardware.',
+    }];
+  }
+
   // R7 — one voltage, locked. The picker enforces this; a hand-edited or
   // old file that disagrees gets stopped here, not at the workbench.
   if (product.voltage !== p.voltage) {
@@ -124,14 +132,14 @@ export function assessStep3(p: SignProject, led: LedLayoutResult | null): LedVer
     }
   }
 
-  // EL-04 — PSU capacity. Auto-sizing always fits; only a manual
-  // override can starve the sign, and >80 % load blocks (ENG §3.6).
-  if (led.psu.overridden && led.psu.loadPct > PSU_MAX_LOAD_PCT) {
+  // EL-04 applies to both automatic and overridden supplies. Never
+  // approve an undersized catalog fallback or suggest an impossible fix.
+  if (led.psu.loadPct > PSU_MAX_LOAD_PCT) {
     out.push({
       id: 'EL-04',
       level: 'error',
-      message: `Your ${led.psu.watts} W supply would run at ${Math.round(led.psu.loadPct)}% — a supply past ${PSU_MAX_LOAD_PCT}% runs hot and dies young. Let the app size it instead: it picks one with room to spare.`,
-      fix: 'auto-psu',
+      message: `The ${led.psu.watts} W supply would run at ${led.psu.loadPct.toFixed(1)}% (limit ${PSU_MAX_LOAD_PCT}%). ${led.psu.overridden ? 'Remove the manual override to check available supplies.' : 'No catalog supply has enough capacity. Reduce the load or have a larger supply system professionally specified.'}`,
+      ...(led.psu.overridden ? { fix: 'auto-psu' as const } : {}),
     });
   }
 

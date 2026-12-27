@@ -1,26 +1,35 @@
-/* OpenSign3D v2 design tokens — the B×C mix.
-   Base experience: Bright Studio (warm paper, big soft cards, coral + blue).
-   Technical views: Blueprint Atelier plates (deep blue, line work, mono).
-   Mobile first: every rule below is written for a 390px phone first;
-   tablet adapts up at 760px, desktop last at 1100px. */
+/* OpenSign3D v2 design tokens.
+   Direction A "Stage Dark" (Mario, 2026-12-22, from the Canva
+   research in docs/CANVA-IDEAS-2026-12-22.md §2): layered
+   charcoals, never one flat black — #121212 app ground, #1E1E1E
+   cards, #2D2D2D elevated chrome, #0C0C0D the Present stage deep.
+   The accent is the product itself: lit previews, gallery thumbs
+   and Present frames glow against the ladder the way they glow
+   on a real wall at night. Beige/cream ("Bright Studio") is
+   retired — warm-on-warm fought every sign colour the app sells.
+   Technical views keep the Blueprint Atelier plates (deep blue,
+   line work, mono). Mobile first: every rule is written for a
+   390px phone first; tablet adapts up at 760px, desktop at 1100px. */
 
 :root {
-  /* Bright Studio palette */
-  --paper: #fff9f1;
-  --surface: #ffffff;
-  --ink: #21303e;
-  --muted: #71808e;
-  --blue: #2e7cf6;
-  --blue-dark: #1b5fd9;
-  --blue-wash: #e7f1ff;
+  /* Direction A — Stage Dark palette */
+  --paper: #121212;
+  --stage-deep: #0c0c0d;
+  --surface: #1e1e1e;
+  --surface-2: #2d2d2d;
+  --ink: #e8e8ea;
+  --muted: #9aa2ad;
+  --blue: #4c93ff;
+  --blue-dark: #8fb6ff;
+  --blue-wash: #1c2b45;
   --coral: #ff6b57;
-  --coral-dark: #e04a38;
-  --coral-wash: #ffe9e4;
+  --coral-dark: #ff9a8a;
+  --coral-wash: #3d2320;
   --sun: #ffc53d;
   --mint: #2fbf9b;
-  --mint-wash: #e2f7f0;
-  --hairline: #f0e7db;
-  --shadow: 0 10px 30px rgba(33, 48, 62, 0.08), 0 2px 6px rgba(33, 48, 62, 0.05);
+  --mint-wash: #14332b;
+  --hairline: #3a3a3f;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
 
   /* Blueprint Atelier plate palette */
   --plate-deep: #06204a;
@@ -35,8 +44,23 @@
 
   --radius: 24px;
   --radius-small: 16px;
-  --font-ui: 'Nunito', ui-rounded, 'SF Pro Rounded', 'Segoe UI', system-ui, sans-serif;
-  --font-display: 'Fredoka', 'Nunito', ui-rounded, system-ui, sans-serif;
+  /* UI type (Mario, 2026-12-22): ONE family with a point of view —
+     Space Grotesk for display and UI alike, paired by weight and
+     tracking (display 600/700 tight, UI 400/500). Fredoka + Nunito
+     retired. IBM Plex Mono remains the data face. */
+  --font-ui: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  /* Motion tokens (Canva pass 2, docs/CANVA-IDEAS-2-MOTION-AND-STOCK.md
+     §2.3): one scale, used by every transition in the app. Fast =
+     feedback, medium = navigation, slow = atmosphere. Nothing in
+     the UI moves longer than ~650 ms. */
+  --dur-feedback: 120ms;
+  --dur-fast: 200ms;
+  --dur-med: 320ms;
+  --dur-slow: 520ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
   --stepbar-h: 76px;

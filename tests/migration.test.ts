@@ -1,3 +1,5 @@
+import { ledProduct } from '../src/led/products';
+import { assessStep3 } from '../src/checks/step3';
 import { describe, it, expect } from 'vitest';
 import { defaultProject, project, updateProject } from '../src/state/project';
 import { migrateProject, CURRENT_SCHEMA } from '../src/state/migrate';
@@ -25,6 +27,27 @@ describe('project migration (TECH-PLAN §3.2)', () => {
       // …and its saved values are NOT re-defaulted.
       expect(r.project.letterHeightMm).toBe(150);
     }
+  });
+
+  it.each(['strip-5mm-60', 'strip-8mm-60', 'strip-8mm-120'])(
+    'preserves retired %s and requires an explicit 12 V product choice', (id) => {
+      const saved = { ...defaultProject(), ledProductId: id, voltage: 12 as const };
+      const result = migrateProject(saved);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.project.ledProductId).toBe(id);
+      expect(result.project.voltage).toBe(12);
+      const preview = ledProduct(id);
+      expect(preview.voltage).toBe(12);
+      expect(preview.id).not.toBe(id);
+      expect(assessStep3(result.project, null)).toContainEqual(expect.objectContaining({ id: 'R7', level: 'error' }));
+      expect(assessStep3({ ...result.project, ledProductId: preview.id }, null).some(v => v.level === 'error')).toBe(false);
+    },
+  );
+
+  it('blocks an unknown hardware ID rather than quietly buying the default', () => {
+    const p = { ...defaultProject(), ledProductId: 'unknown-saved-strip' };
+    expect(assessStep3(p, null).some(v => v.id === 'R7' && v.level === 'error')).toBe(true);
   });
 
   it('a file from a newer version is refused, not mangled', () => {

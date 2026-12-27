@@ -1,6 +1,16 @@
 import { view } from './state/ui';
 import { Landing } from './ui/landing';
-import { Wizard } from './ui/wizard';
+import { useEffect, useState } from 'preact/hooks';
+
+function Editor() {
+  const [Wizard, setWizard] = useState<typeof import('./ui/wizard').Wizard>();
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    void import('./ui/wizard').then(m => setWizard(() => m.Wizard)).catch(() => fail(true));
+  }, []);
+  if (failed) return <button class="chip" onClick={() => location.reload()}>Reload the editor</button>;
+  return Wizard ? <Wizard /> : <p role="status">Opening your sign…</p>;
+}
 
 export function App() {
   const v = view.value;
@@ -15,7 +25,7 @@ export function App() {
           <small>Make a light-up sign</small>
         </div>
       </header>
-      {v === 'landing' ? <Landing /> : <Wizard />}
+      {v === 'landing' ? <Landing /> : <Editor />}
     </div>
   );
 }

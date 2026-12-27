@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenSign3D v2 — Blueprint Atelier (Direction C)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bp-deep:#06204a; --bp:#0a2c63; --bp-panel:#0d3577; --bp-panel2:#0b2a5c;
+    --line:#eaf4ff; --cyan:#3fd6ff; --cyan-dim:rgba(63,214,255,.55);
+    --grid:rgba(130,185,255,.16); --grid-strong:rgba(130,185,255,.30);
+    --ink-soft:#b9d6f7; --amber:#ffd98a; --red:#ff7a7a; --green:#5df0a5;
+    --mono:'IBM Plex Mono',ui-monospace,monospace; --sans:'Archivo',system-ui,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{background:#04122e;font-family:var(--sans);color:var(--line);min-height:100vh;
+    background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:28px 28px;display:flex;flex-direction:column;align-items:center;padding:18px 10px 30px}
+  /* ---------- outer chrome ---------- */
+  .page-head{text-align:center;margin-bottom:14px}
+  .page-head .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.32em;color:var(--cyan);text-transform:uppercase}
+  .page-head h1{font-size:22px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;margin-top:4px}
+  .page-head p{font-size:12.5px;color:var(--ink-soft);margin-top:4px}
+  .frame-toggle{display:flex;gap:8px;margin-bottom:14px}
+  .frame-toggle button{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+    background:transparent;color:var(--ink-soft);border:1.5px solid var(--cyan-dim);border-radius:999px;
+    padding:0 20px;height:48px;cursor:pointer}
+  .frame-toggle button.on{background:var(--cyan);color:#04203f;border-color:var(--cyan);font-weight:600}
+  /* ---------- device frame ---------- */
+  #frame{width:390px;height:844px;border:3px solid #2c5ea8;border-radius:34px;overflow:hidden;position:relative;
+    background:var(--bp-deep);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 0 0 1px rgba(63,214,255,.25);flex:none;
+    transition:width .35s ease,height .35s ease}
+  #frame.tablet{width:820px;height:1180px;border-radius:26px}
+  #frame .screenwash{position:absolute;inset:0;pointer-events:none;
+    background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:24px 24px}
+  /* ---------- app header ---------- */
+  .app-head{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;
+    padding:16px 18px 10px;border-bottom:1.5px solid var(--cyan-dim)}
+  .app-head .brand{font-weight:800;letter-spacing:.18em;font-size:14px;text-transform:uppercase}
+  .app-head .brand span{color:var(--cyan)}
+  .app-head .sheet{font-family:var(--mono);font-size:10.5px;color:var(--ink-soft);letter-spacing:.12em;text-align:right;line-height:1.5}
+  /* ---------- screens ---------- */
+  .screen{display:none;position:relative;z-index:2;height:calc(100% - 118px);overflow-y:auto;padding:18px 18px 26px;scrollbar-width:none}
+  .screen::-webkit-scrollbar{display:none}
+  .screen.on{display:block}
+  #frame.tablet .screen{padding:26px 34px 34px}
+  .slabel{font-family:var(--mono);font-size:10.5px;letter-spacing:.3em;color:var(--cyan);text-transform:uppercase}
+  h2.stitle{font-size:27px;font-weight:800;letter-spacing:.02em;line-height:1.12;margin:6px 0 6px;text-transform:uppercase}
+  .shelp{font-size:14px;line-height:1.5;color:var(--ink-soft);max-width:46ch}
+  /* drawing plate */
+  .plate{margin-top:16px;border:1.5px solid var(--cyan-dim);border-radius:10px;background:
+    linear-gradient(rgba(16,58,124,.55),rgba(9,38,84,.55));
+    background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:20px 20px;padding:14px 12px 10px;position:relative}
+  .plate .corner{position:absolute;font-family:var(--mono);font-size:9.5px;color:var(--ink-soft);letter-spacing:.14em}
+  .plate .c-tl{top:6px;left:10px}.plate .c-tr{top:6px;right:10px}
+  svg{display:block;width:100%;height:auto}
+  .dimtext{font-family:var(--mono);fill:var(--cyan)}
+  /* buttons */
+  .bigbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:60px;margin-top:18px;
+    background:var(--cyan);color:#032441;border:none;border-radius:12px;font-family:var(--sans);
+    font-size:17px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;
+    box-shadow:0 0 0 1.5px rgba(63,214,255,.4),0 10px 26px rgba(63,214,255,.22)}
+  .bigbtn:active{transform:translateY(1px)}
+  .ghostbtn{display:flex;align-items:center;justify-content:center;height:52px;padding:0 18px;background:transparent;
+    color:var(--line);border:1.5px solid var(--cyan-dim);border-radius:12px;font-size:14px;font-weight:700;
+    letter-spacing:.08em;text-transform:uppercase;cursor:pointer;font-family:var(--sans)}
+  /* inputs */
+  .words-in{width:100%;height:60px;margin-top:14px;background:rgba(4,24,54,.65);border:1.5px solid var(--cyan-dim);
+    border-radius:12px;color:var(--line);font-family:var(--mono);font-size:21px;letter-spacing:.14em;
+    padding:0 16px;text-transform:uppercase;outline:none}
+  .words-in:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(63,214,255,.18)}
+  .hintline{font-family:var(--mono);font-size:11px;color:var(--ink-soft);margin-top:8px;letter-spacing:.06em}
+  /* font plates */
+  .plates{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+  #frame.tablet .plates{grid-template-columns:1fr 1fr 1fr}
+  .fplate{border:1.5px solid var(--cyan-dim);border-radius:10px;padding:14px 12px 10px;cursor:pointer;background:rgba(7,32,74,.5);min-height:96px;text-align:left;color:var(--line)}
+  .fplate.sel{border-color:var(--cyan);background:rgba(63,214,255,.10);box-shadow:inset 0 0 0 1px var(--cyan)}
+  .fplate .sample{font-size:30px;font-weight:800;letter-spacing:.04em;line-height:1}
+  .fplate .fname{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--cyan);text-transform:uppercase;margin-top:8px}
+  .fplate .fnote{font-size:11.5px;color:var(--ink-soft);margin-top:2px;line-height:1.35}
+  /* chips / option rows */
+  .optrow{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .opt{flex:1;min-width:100px;height:56px;border:1.5px solid var(--cyan-dim);border-radius:12px;background:rgba(7,32,74,.5);
+    color:var(--line);cursor:pointer;font-family:var(--sans);padding:6px 10px;text-align:left}
+  .opt.sel{border-color:var(--cyan);background:rgba(63,214,255,.12)}
+  .opt b{display:block;font-size:14.5px;letter-spacing:.03em}
+  .opt i{display:block;font-style:normal;font-family:var(--mono);font-size:10.5px;color:var(--ink-soft);margin-top:2px}
+  /* callouts */
+  .callout{margin-top:14px;border:1.5px dashed var(--cyan);border-radius:10px;padding:12px 14px;background:rgba(63,214,255,.07)}
+  .callout.warn{border-color:var(--amber);background:rgba(255,217,138,.07)}
+  .callout b{font-size:13.5px;letter-spacing:.06em;text-transform:uppercase}
+  .callout p{font-size:13px;color:var(--ink-soft);line-height:1.5;margin-top:3px}
+  .callout .fix{margin-top:10px;height:48px;padding:0 18px;border-radius:10px;border:none;background:var(--amber);
+    color:#3a2a00;font-weight:800;font-size:13.5px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;font-family:var(--sans)}
+  /* dimension stepper popover */
+  .stepper{display:none;margin-top:12px;border:1.5px solid var(--cyan);border-radius:12px;padding:12px 14px;background:rgba(4,24,54,.8);align-items:center;justify-content:space-between;gap:10px}
+  .stepper.open{display:flex}
+  .stepper .lab{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--cyan);text-transform:uppercase}
+  .stepper .val{font-family:var(--mono);font-size:22px;font-weight:600}
+  .stepper button{width:52px;height:52px;border-radius:10px;border:1.5px solid var(--cyan-dim);background:transparent;color:var(--line);font-size:24px;cursor:pointer}
+  /* day/night */
+  .dn-toggle{display:flex;border:1.5px solid var(--cyan-dim);border-radius:999px;overflow:hidden;margin-top:14px}
+  .dn-toggle button{flex:1;height:52px;background:transparent;border:none;color:var(--ink-soft);font-family:var(--mono);
+    font-size:12.5px;letter-spacing:.18em;text-transform:uppercase;cursor:pointer}
+  .dn-toggle button.on{background:var(--cyan);color:#032441;font-weight:600}
+  .plate.night{background:linear-gradient(rgba(2,10,28,.88),rgba(2,10,28,.88))}
+  /* drawing index table */
+  .idx{margin-top:16px;border:1.5px solid var(--cyan-dim);border-radius:10px;overflow:hidden}
+  .idx table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px}
+  .idx th{font-size:10px;letter-spacing:.18em;color:var(--cyan);text-transform:uppercase;text-align:left;
+    padding:10px 12px;border-bottom:1.5px solid var(--cyan-dim);background:rgba(63,214,255,.06)}
+  .idx td{padding:11px 12px;border-bottom:1px solid rgba(130,185,255,.18);color:var(--line);vertical-align:top}
+  .idx tr:last-child td{border-bottom:none}
+  .idx td.n{color:var(--cyan);font-weight:600}
+  /* build cards */
+  .buildcards{margin-top:16px;display:grid;gap:12px}
+  #frame.tablet .buildcards{grid-template-columns:1fr 1fr}
+  .bcard{display:flex;gap:14px;border:1.5px solid var(--cyan-dim);border-radius:12px;padding:14px;background:rgba(7,32,74,.5);align-items:flex-start;text-align:left;color:var(--line);cursor:pointer;width:100%;font-family:var(--sans)}
+  .bcard .no{font-family:var(--mono);font-size:20px;font-weight:600;color:var(--cyan);border:1.5px solid var(--cyan-dim);
+    border-radius:50%;width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center}
+  .bcard b{font-size:15.5px;letter-spacing:.03em;display:block}
+  .bcard p{font-size:12.5px;color:var(--ink-soft);line-height:1.45;margin-top:2px}
+  .bcard.done{border-color:var(--green)} .bcard.done .no{color:var(--green);border-color:var(--green)}
+  /* ---------- bottom step bar ---------- */
+  .stepbar{position:absolute;left:0;right:0;bottom:0;z-index:5;background:rgba(5,22,50,.96);
+    border-top:1.5px solid var(--cyan-dim);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+  .steps{display:flex;gap:6px}
+  .step{flex:1;height:56px;border-radius:10px;border:1.5px solid transparent;background:transparent;color:var(--ink-soft);
+    cursor:pointer;font-family:var(--sans);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px}
+  .step .n{font-family:var(--mono);font-size:13px;font-weight:600;border:1.5px solid var(--cyan-dim);border-radius:50%;
+    width:26px;height:26px;display:flex;align-items:center;justify-content:center}
+  .step .t{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+  .step.on{color:var(--line)} .step.on .n{background:var(--cyan);color:#032441;border-color:var(--cyan)}
+  .step.done .n{border-color:var(--green);color:var(--green)}
+  .navrow{display:flex;gap:10px;margin-top:10px}
+  .navrow .ghostbtn{flex:1}
+  .navrow .next{flex:2;height:52px;border:none;border-radius:12px;background:var(--cyan);color:#032441;
+    font-family:var(--sans);font-weight:800;font-size:15px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+  .tapdim{cursor:pointer}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-family:var(--mono);font-size:10.5px;color:var(--ink-soft);letter-spacing:.06em}
+  .legend span::before{content:"— ";color:var(--cyan)}
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <div class="kicker">Design Direction C</div>
+  <h1>Blueprint Atelier</h1>
+  <p>OpenSign3D v2 · the maker's drafting table · tap a sheet, tap a dimension</p>
+</div>
+
+<div class="frame-toggle">
+  <button id="btnPhone" class="on" onclick="setFrame('phone')">▯ Phone 390 × 844</button>
+  <button id="btnTablet" onclick="setFrame('tablet')">▭ Tablet 820 × 1180</button>
+</div>
+
+<div id="frame">
+  <div class="screenwash"></div>
+
+  <div class="app-head">
+    <div class="brand">Open<span>Sign</span>3D · Atelier</div>
+    <div class="sheet">DWG NO. OS3D-2026-C<br>SCALE — AS NOTED · REV C</div>
+  </div>
+
+  <!-- ============ LANDING ============ -->
+  <section class="screen on" id="scr-landing">
+    <div class="slabel">Sheet 0 · Start</div>
+    <h2 class="stitle">Every great sign<br>starts as a drawing.</h2>
+    <p class="shelp">Type your words. We draw them to scale, light them, and cut them to fit your printer — you just follow the sheets.</p>
+
+    <div class="plate">
+      <span class="corner c-tl">FIG. 1 — FRONT ELEVATION</span><span class="corner c-tr">UNITS: MM</span>
+      <svg viewBox="0 0 340 168" role="img" aria-label="Dimensioned drawing of the word SIGN">
+        <!-- height dimension (left) -->
+        <line x1="26" y1="34" x2="26" y2="118" stroke="#3fd6ff" stroke-width="1.2"/>
+        <path d="M26 34 l-4 8 h8 z" fill="#3fd6ff"/><path d="M26 118 l4 -8 h-8 z" fill="#3fd6ff"/>
+        <line x1="14" y1="34" x2="34" y2="34" stroke="#3fd6ff" stroke-width=".7" stroke-dasharray="3 3"/>
+        <line x1="14" y1="118" x2="34" y2="118" stroke="#3fd6ff" stroke-width=".7" stroke-dasharray="3 3"/>
+        <text x="10" y="80" class="dimtext" font-size="11" transform="rotate(-90 12 78)" text-anchor="middle">150</text>
+        <!-- the word -->
+        <text id="heroWord" x="182" y="112" text-anchor="middle" font-family="Archivo,sans-serif" font-weight="800"
+          font-size="76" letter-spacing="3" fill="rgba(63,214,255,.16)" stroke="#eaf4ff" stroke-width="1.6">SIGN</text>
+        <text id="heroGlow" x="182" y="112" text-anchor="middle" font-family="Archivo,sans-serif" font-weight="800"
+          font-size="76" letter-spacing="3" fill="#ffd98a" opacity=".28" style="filter:blur(7px)">SIGN</text>
+        <!-- width dimension (bottom) -->
+        <line x1="58" y1="140" x2="306" y2="140" stroke="#3fd6ff" stroke-width="1.2"/>
+        <path d="M58 140 l8 -4 v8 z" fill="#3fd6ff"/><path d="M306 140 l-8 -4 v8 z" fill="#3fd6ff"/>
+        <line x1="58" y1="122" x2="58" y2="148" stroke="#3fd6ff" stroke-width=".7" stroke-dasharray="3 3"/>
+        <line x1="306" y1="122" x2="306" y2="148" stroke="#3fd6ff" stroke-width=".7" stroke-dasharray="3 3"/>
+        <rect x="146" y="131" width="72" height="18" fill="#0a2c63"/>
+        <text id="heroWidth" x="182" y="144.5" text-anchor="middle" class="dimtext" font-size="12.5">486 MM</text>
+      </svg>
+    </div>
+
+    <input class="words-in" id="landingWords" maxlength="12" value="SIGN" aria-label="Your words"
+      oninput="setWords(this.value)">
+    <div class="hintline">↑ TYPE — THE DRAWING REDRAWS ITSELF, TO SCALE.</div>
+
+    <button class="bigbtn" onclick="go('step1')">Draft your sign →</button>
+    <div class="legend"><span>6 sheets, start to finished sign</span><span>no account</span><span>works offline</span></div>
+  </section>
+
+  <!-- ============ STEP 1 · WORDS ============ -->
+  <section class="screen" id="scr-step1">
+    <div class="slabel">Sheet 1 of 6 · Words</div>
+    <h2 class="stitle">Your words,<br>drawn to scale.</h2>
+    <p class="shelp">Pick a lettering plate. Bold plates are pre-checked — their strokes are wide enough to hold a light strip.</p>
+
+    <input class="words-in" id="step1Words" maxlength="12" value="SIGN" aria-label="Your words"
+      oninput="setWords(this.value)">
+
+    <div class="plates">
+      <button class="fplate sel" onclick="pickFont(this,'Archivo,sans-serif',800)">
+        <div class="sample" style="font-family:Archivo,sans-serif;font-weight:800">Sign</div>
+        <div class="fname">Plate A · Workshop Bold</div><div class="fnote">Stroke 14 mm — fits any light strip.</div>
+      </button>
+      <button class="fplate" onclick="pickFont(this,'Georgia,serif',700)">
+        <div class="sample" style="font-family:Georgia,serif;font-weight:700">Sign</div>
+        <div class="fname">Plate B · Heritage Serif</div><div class="fnote">Stroke 11 mm — fits slim strips.</div>
+      </button>
+      <button class="fplate" onclick="pickFont(this,'Verdana,sans-serif',700)">
+        <div class="sample" style="font-family:Verdana,sans-serif;font-weight:700">Sign</div>
+        <div class="fname">Plate C · Roundhouse</div><div class="fnote">Soft corners — kind to printers.</div>
+      </button>
+      <button class="fplate" onclick="pickFont(this,'Courier New,monospace',700)">
+        <div class="sample" style="font-family:'Courier New',monospace;font-weight:700">Sign</div>
+        <div class="fname">Plate D · Draft Mono</div><div class="fnote">Even strokes — easiest wiring run.</div>
+      </button>
+    </div>
+
+    <div class="callout">
+      <b>✓ Drafter's check passed</b>
+      <p id="strokeNote">Narrowest stroke on this plate: <span style="font-family:var(--mono)">14 MM</span> — a standard 10 mm light strip fits with room to spare.</p>
+    </div>
+  </section>
+
+  <!-- ============ STEP 2 · SIZE & PRINTER ============ -->
+  <section class="screen" id="scr-step2">
+    <div class="slabel">Sheet 2 of 6 · Size &amp; Printer</div>
+    <h2 class="stitle">Drawn on<br>your printer bed.</h2>
+    <p class="shelp">Tap any blue dimension on the drawing to change it. The bed plate below is your real printer — nothing is drawn bigger than it can print.</p>
+
+    <div class="optrow">
+      <button class="opt sel" onclick="pickOpt(this)"><b>Workshop 330</b><i>BED 330 × 330 MM</i></button>
+      <button class="opt" onclick="pickOpt(this)"><b>Bench 256</b><i>BED 256 × 256 MM</i></button>
+      <button class="opt" onclick="pickOpt(this)"><b>Mini 180</b><i>BED 180 × 180 MM</i></button>
+    </div>
+
+    <div class="plate">
+      <span class="corner c-tl">FIG. 2 — BED PLATE, TOP VIEW</span><span class="corner c-tr">BED 330²</span>
+      <svg viewBox="0 0 340 252" role="img" aria-label="Sign drawn on printer bed with cut lines">
+        <rect x="45" y="18" width="250" height="196" fill="none" stroke="#eaf4ff" stroke-width="1.4"/>
+        <rect x="45" y="18" width="250" height="196" fill="none" stroke="#3fd6ff" stroke-width=".6" stroke-dasharray="2 6" transform="translate(5 5)"/>
+        <!-- sign outline spanning past the bed -->
+        <text id="bedWord" x="170" y="128" text-anchor="middle" font-family="Archivo,sans-serif" font-weight="800"
+          font-size="64" letter-spacing="2" fill="rgba(63,214,255,.13)" stroke="#eaf4ff" stroke-width="1.4">SIGN</text>
+        <!-- dashed cut lines -->
+        <line x1="128" y1="52" x2="128" y2="152" stroke="#ffd98a" stroke-width="1.6" stroke-dasharray="7 5"/>
+        <line x1="216" y1="52" x2="216" y2="152" stroke="#ffd98a" stroke-width="1.6" stroke-dasharray="7 5"/>
+        <line x1="58" y1="102" x2="282" y2="102" stroke="#ffd98a" stroke-width="1.6" stroke-dasharray="7 5"/>
+        <!-- connector symbols on seams -->
+        <g fill="#0a2c63" stroke="#3fd6ff" stroke-width="1.3">
+          <path d="M122 96 h5 v-4 l7 7 -7 7 v-4 h-5 z"/><path d="M210 96 h5 v-4 l7 7 -7 7 v-4 h-5 z"/>
+          <path d="M164 46 h5 v-4 l7 7 -7 7 v-4 h-5 z" transform="rotate(90 170 52)"/>
+        </g>
+        <!-- numbered pieces -->
+        <g font-family="IBM Plex Mono,monospace" font-size="11" font-weight="600">
+          <circle cx="86" cy="76" r="10" fill="#0a2c63" stroke="#3fd6ff"/><text x="86" y="80" fill="#3fd6ff" text-anchor="middle" stroke="none">1</text>
+          <circle cx="170" cy="76" r="10" fill="#0a2c63" stroke="#3fd6ff"/><text x="170" y="80" fill="#3fd6ff" text-anchor="middle" stroke="none">2</text>
+          <circle cx="252" cy="76" r="10" fill="#0a2c63" stroke="#3fd6ff"/><text x="252" y="80" fill="#3fd6ff" text-anchor="middle" stroke="none">3</text>
+          <circle cx="86" cy="128" r="10" fill="#0a2c63" stroke="#3fd6ff"/><text x="86" y="132" fill="#3fd6ff" text-anchor="middle" stroke="none">4</text>
+          <circle cx="170" cy="128" r="10" fill="#0a2c63" stroke="#3fd6ff"/><text x="170" y="132" fill="#3fd6ff" text-anchor="middle" stroke="none">5</text>
+          <circle cx="252" cy="128" r="10" fill="#0a2c63" stroke="#3fd6ff"/><text x="252" y="132" fill="#3fd6ff" text-anchor="middle" stroke="none">6</text>
+        </g>
+        <!-- width dim -->
+        <line x1="45" y1="232" x2="295" y2="232" stroke="#3fd6ff" stroke-width="1.2"/>
+        <path d="M45 232 l8 -4 v8 z" fill="#3fd6ff"/><path d="M295 232 l-8 -4 v8 z" fill="#3fd6ff"/>
+        <rect x="128" y="223" width="84" height="18" fill="#0a2c63"/>
+        <text id="bedWidth" x="170" y="236.5" text-anchor="middle" class="dimtext" font-size="12">486 MM</text>
+        <!-- tappable height dim -->
+        <g class="tapdim" onclick="toggleStepper()">
+          <rect x="2" y="52" width="34" height="100" fill="rgba(63,214,255,.08)" stroke="#3fd6ff" stroke-dasharray="3 3"/>
+          <text id="bedHeight" x="19" y="106" class="dimtext" font-size="11.5" text-anchor="middle" transform="rotate(-90 19 102)">150 MM ✎</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="stepper" id="dimStepper">
+      <div><div class="lab">Letter height</div><div class="val"><span id="hVal">150</span> <small style="font-size:12px;color:var(--ink-soft)">MM</small></div></div>
+      <div style="display:flex;gap:8px">
+        <button onclick="bumpH(-10)" aria-label="smaller">−</button>
+        <button onclick="bumpH(10)" aria-label="bigger">+</button>
+      </div>
+    </div>
+
+    <div class="callout warn">
+      <b>⚠ Bigger than one bed — no problem</b>
+      <p>Your sign is <span style="font-family:var(--mono)">486 MM</span> wide; the bed is <span style="font-family:var(--mono)">330 MM</span>. The dashed lines are the cuts we chose — flat, straight seams with dovetail connectors (the little arrow marks). It prints as <b style="color:var(--line)">6 numbered pieces</b> and clicks back together in order.</p>
+      <button class="fix" onclick="go('step6')">See the pieces →</button>
+    </div>
+    <div class="legend"><span>- - - cut line</span><span>➤ dovetail connector</span><span>① piece number</span></div>
+  </section>
+
+  <!-- ============ STEP 3 · LIGHT ============ -->
+  <section class="screen" id="scr-step3">
+    <div class="slabel">Sheet 3 of 6 · Light</div>
+    <h2 class="stitle">Section view:<br>where the light lives.</h2>
+    <p class="shelp">This is one letter, sliced open. The strip sits on the back; the glow needs room to spread before it reaches the face — that gap is drawn for you.</p>
+
+    <div class="dn-toggle">
+      <button id="dnDay" class="on" onclick="setDN('day')">☀ Day · Drawing</button>
+      <button id="dnNight" onclick="setDN('night')">☾ Night · Lit</button>
+    </div>
+
+    <div class="plate" id="lightPlate">
+      <span class="corner c-tl">FIG. 3 — SECTION A–A′</span><span class="corner c-tr">DO NOT SCALE</span>
+      <svg viewBox="0 0 340 250" role="img" aria-label="Cutaway section of a channel letter">
+        <!-- letter shell section -->
+        <path d="M70 30 V200 H270 V30" fill="none" stroke="#eaf4ff" stroke-width="2"/>
+        <path d="M70 30 V200 H270 V30" fill="rgba(63,214,255,.05)" stroke="none"/>
+        <!-- face (top) -->
+        <rect x="58" y="18" width="224" height="12" rx="3" fill="rgba(234,244,255,.85)"/>
+        <text x="170" y="10" text-anchor="middle" class="dimtext" font-size="9.5" letter-spacing="2">FACE — TRANSLUCENT, 3 MM</text>
+        <!-- glow cone (night) -->
+        <path id="glowCone" d="M96 196 L150 32 H190 L244 196 Z" fill="#ffd98a" opacity="0"/>
+        <!-- LED strip on back -->
+        <rect x="92" y="188" width="156" height="10" rx="4" fill="#0d3577" stroke="#3fd6ff" stroke-width="1.3"/>
+        <g id="ledDots" fill="#ffd98a">
+          <circle cx="112" cy="193" r="4"/><circle cx="142" cy="193" r="4"/><circle cx="172" cy="193" r="4"/>
+          <circle cx="202" cy="193" r="4"/><circle cx="232" cy="193" r="4"/>
+        </g>
+        <text x="170" y="216" text-anchor="middle" class="dimtext" font-size="9.5" letter-spacing="2">LED STRIP — ON THE BACK, FACING UP</text>
+        <!-- light rays -->
+        <g stroke="#ffd98a" stroke-width="1" stroke-dasharray="4 4" opacity=".65">
+          <line x1="112" y1="188" x2="104" y2="34"/><line x1="172" y1="188" x2="172" y2="34"/><line x1="232" y1="188" x2="240" y2="34"/>
+        </g>
+        <!-- diffusion dimension (right) -->
+        <line x1="306" y1="30" x2="306" y2="198" stroke="#3fd6ff" stroke-width="1.2"/>
+        <path d="M306 30 l-4 8 h8 z" fill="#3fd6ff"/><path d="M306 198 l4 -8 h-8 z" fill="#3fd6ff"/>
+        <line x1="272" y1="30" x2="314" y2="30" stroke="#3fd6ff" stroke-width=".7" stroke-dasharray="3 3"/>
+        <line x1="250" y1="198" x2="314" y2="198" stroke="#3fd6ff" stroke-width=".7" stroke-dasharray="3 3"/>
+        <text x="322" y="118" class="dimtext" font-size="11" text-anchor="middle" transform="rotate(-90 322 114)">DIFFUSION 62 MM</text>
+        <!-- wire exit -->
+        <path d="M120 200 v14 h-26" fill="none" stroke="#3fd6ff" stroke-width="1.4"/>
+        <circle cx="94" cy="214" r="3.5" fill="none" stroke="#3fd6ff"/>
+        <text x="52" y="238" class="dimtext" font-size="9.5" letter-spacing="1.5">WIRE EXIT — SEALED GLAND</text>
+        <!-- section markers -->
+        <circle cx="70" cy="12" r="9" fill="#0a2c63" stroke="#eaf4ff"/><text x="70" y="16" font-family="IBM Plex Mono" font-size="10" fill="#eaf4ff" text-anchor="middle">A</text>
+        <circle cx="270" cy="12" r="9" fill="#0a2c63" stroke="#eaf4ff"/><text x="270" y="16" font-family="IBM Plex Mono" font-size="10" fill="#eaf4ff" text-anchor="middle">A′</text>
+      </svg>
+    </div>
+
+    <div class="optrow">
+      <button class="opt sel" onclick="pickOpt(this)"><b>Even glow</b><i>DEPTH 65 MM · NO HOT SPOTS</i></button>
+      <button class="opt" onclick="pickOpt(this)"><b>Slim</b><i>DEPTH 40 MM · GENTLE DOTS</i></button>
+    </div>
+
+    <div class="callout">
+      <b>✓ Drafter's check passed</b>
+      <p>Strip spacing <span style="font-family:var(--mono)">30 MM</span> vs. diffusion depth <span style="font-family:var(--mono)">62 MM</span> — the glow fully blends before the face. No bright dots. Flip to <b style="color:var(--line)">Night</b> to see it lit.</p>
+    </div>
+  </section>
+
+  <!-- ============ STEPS 4–5 placeholder ============ -->
+  <section class="screen" id="scr-soon">
+    <div class="slabel" id="soonLabel">Sheet 4 of 6</div>
+    <h2 class="stitle" id="soonTitle">Place &amp; power</h2>
+    <p class="shelp" id="soonHelp">This sheet is on the drafting board. In the full build it follows the same language: one decision, drawn — where the sign lives decides its materials, sealing and power run.</p>
+    <div class="plate">
+      <span class="corner c-tl">STATUS</span><span class="corner c-tr">IN DRAFT</span>
+      <svg viewBox="0 0 340 150">
+        <rect x="30" y="25" width="280" height="100" fill="none" stroke="#3fd6ff" stroke-dasharray="8 6"/>
+        <text x="170" y="72" text-anchor="middle" class="dimtext" font-size="13" letter-spacing="3">SHEET IN DRAFT</text>
+        <text x="170" y="96" text-anchor="middle" class="dimtext" font-size="10.5">SAME GRID · SAME RULES · ONE DECISION</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ STEP 6 · PRINT & BUILD ============ -->
+  <section class="screen" id="scr-step6">
+    <div class="slabel">Sheet 6 of 6 · Print &amp; Build</div>
+    <h2 class="stitle">The drawing index.<br>Print in order.</h2>
+    <p class="shelp">Every piece is numbered on the drawing and in this index — they can't be mixed up. Each part is posed flat on the bed: nothing prints in the air.</p>
+
+    <div class="idx">
+      <table>
+        <tr><th>Part</th><th>Description</th><th>Qty</th><th>Material</th></tr>
+        <tr><td class="n">01</td><td>Fit-test coupon — joint + strip check</td><td>1</td><td>PETG</td></tr>
+        <tr><td class="n">02</td><td>Letter shells ①–⑥, back-down</td><td>6</td><td>PETG</td></tr>
+        <tr><td class="n">03</td><td>Faces, face-down on smooth plate</td><td>6</td><td>PETG · white</td></tr>
+        <tr><td class="n">04</td><td>Dovetail keys + alignment pins</td><td>9</td><td>PETG</td></tr>
+        <tr><td class="n">05</td><td>Backs with wire glands fitted</td><td>6</td><td>PETG</td></tr>
+      </table>
+    </div>
+
+    <div class="buildcards">
+      <button class="bcard done"><span class="no">✓</span><span><b>Print the fit-test first</b><p>One small coupon proves the joints and strip fit before you commit filament.</p></span></button>
+      <button class="bcard"><span class="no">2</span><span><b>Print shells &amp; faces</b><p>In index order. Every pose is flat-on-bed — best layer adhesion, zero supports.</p></span></button>
+      <button class="bcard"><span class="no">3</span><span><b>Dry-fit, then wire</b><p>Click pieces ①–⑥ together, lay the strip along the drawn path, wire letters in parallel.</p></span></button>
+      <button class="bcard"><span class="no">4</span><span><b>Light it before you seal it</b><p>Bench-test the full word lit. Only then fit faces, seal, and mount.</p></span></button>
+    </div>
+
+    <button class="bigbtn" onclick="this.textContent='✓ Drawing pack saved'">Download the drawing pack</button>
+    <div class="hintline">3MF PER PIECE · ASSEMBLY DRAWING · PARTS LIST · WIRING DIAGRAM</div>
+  </section>
+
+  <!-- ============ bottom step bar ============ -->
+  <nav class="stepbar">
+    <div class="steps" id="stepChips">
+      <button class="step" data-go="step1"><span class="n">1</span><span class="t">Words</span></button>
+      <button class="step" data-go="step2"><span class="n">2</span><span class="t">Size</span></button>
+      <button class="step" data-go="step3"><span class="n">3</span><span class="t">Light</span></button>
+      <button class="step" data-go="soon4"><span class="n">4</span><span class="t">Place</span></button>
+      <button class="step" data-go="soon5"><span class="n">5</span><span class="t">Look</span></button>
+      <button class="step" data-go="step6"><span class="n">6</span><span class="t">Print</span></button>
+    </div>
+    <div class="navrow">
+      <button class="ghostbtn" onclick="navStep(-1)">← Back</button>
+      <button class="next" id="nextBtn" onclick="navStep(1)">Next →</button>
+    </div>
+  </nav>
+</div>
+
+<script>
+  const ORDER = ['landing','step1','step2','step3','soon4','soon5','step6'];
+  const STEPIDX = {landing:0, step1:0, step2:1, step3:2, soon4:3, soon5:4, step6:5};
+  const NEXTLBL = {landing:'Next →', step1:'Next · Size →', step2:'Next · Light →', step3:'Next · Place →', soon4:'Next · Look →', soon5:'Next · Print →', step6:'Done ✓'};
+  let cur = 'landing', H = 150;
+
+  function go(id){
+    cur = id;
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));
+    const el = document.getElementById('scr-'+(id.startsWith('soon')?'soon':id));
+    el.classList.add('on'); el.scrollTop = 0;
+    if(id==='soon4'){ setSoon('Sheet 4 of 6 · Place & Power','Place & power',
+      'One decision, drawn: indoors or outdoors. Outdoors redraws the whole sign — ASA bodies, sealed glands, drain holes at each letter\u2019s low point, and a power run sized with headroom.'); }
+    if(id==='soon5'){ setSoon('Sheet 5 of 6 · Look & Check','Look & final check',
+      'Colours as paint chips on the drawing, then the drafter walks you around the sign — explode, section, split map. Red checks stop you; each one names its fix.'); }
+    const idx = STEPIDX[id];
+    document.querySelectorAll('#stepChips .step').forEach((c,i)=>{
+      c.classList.toggle('on', i===idx && id!=='landing');
+      c.classList.toggle('done', i<idx);
+    });
+    document.getElementById('nextBtn').textContent = NEXTLBL[id];
+  }
+  function setSoon(l,t,h){ document.getElementById('soonLabel').textContent=l;
+    document.getElementById('soonTitle').innerHTML=t; document.getElementById('soonHelp').textContent=h; }
+  function navStep(d){ const i = ORDER.indexOf(cur); const n = Math.min(ORDER.length-1, Math.max(0, i+d)); go(ORDER[n]); }
+  document.querySelectorAll('#stepChips .step').forEach(c=>c.addEventListener('click',()=>go(c.dataset.go)));
+
+  function setFrame(kind){
+    const f = document.getElementById('frame');
+    f.classList.toggle('tablet', kind==='tablet');
+    document.getElementById('btnPhone').classList.toggle('on', kind==='phone');
+    document.getElementById('btnTablet').classList.toggle('on', kind==='tablet');
+  }
+  if(new URLSearchParams(location.search).get('frame')==='tablet') setFrame('tablet');
+
+  function setWords(v){
+    const w = (v||'SIGN').toUpperCase().slice(0,12) || 'SIGN';
+    ['heroWord','heroGlow','bedWord'].forEach(id=>{ const e=document.getElementById(id); if(e) e.textContent=w; });
+    ['landingWords','step1Words'].forEach(id=>{ const e=document.getElementById(id); if(e && e.value.toUpperCase()!==w) e.value=w; });
+    const mm = Math.round(w.replace(/\s/g,'').length * 121.5 * (H/150));
+    const t = mm + ' MM';
+    document.getElementById('heroWidth').textContent = t;
+    document.getElementById('bedWidth').textContent = t;
+  }
+  function pickFont(btn, fam, wt){
+    document.querySelectorAll('.fplate').forEach(p=>p.classList.remove('sel')); btn.classList.add('sel');
+    ['heroWord','heroGlow','bedWord'].forEach(id=>{ const e=document.getElementById(id);
+      e.setAttribute('font-family', fam); e.setAttribute('font-weight', wt); });
+    document.getElementById('strokeNote').innerHTML =
+      'Narrowest stroke on this plate: <span style="font-family:var(--mono)">14 MM</span> — a standard 10 mm light strip fits with room to spare.';
+  }
+  function pickOpt(btn){ const row = btn.parentElement; row.querySelectorAll('.opt').forEach(o=>o.classList.remove('sel')); btn.classList.add('sel'); }
+  function toggleStepper(){ document.getElementById('dimStepper').classList.toggle('open'); }
+  function bumpH(d){ H = Math.max(60, Math.min(400, H+d));
+    document.getElementById('hVal').textContent = H;
+    document.getElementById('bedHeight').textContent = H + ' MM ✎';
+    setWords(document.getElementById('landingWords').value); }
+  function setDN(mode){
+    document.getElementById('dnDay').classList.toggle('on', mode==='day');
+    document.getElementById('dnNight').classList.toggle('on', mode==='night');
+    document.getElementById('lightPlate').classList.toggle('night', mode==='night');
+    document.getElementById('glowCone').setAttribute('opacity', mode==='night' ? '.34' : '0');
+    document.getElementById('ledDots').setAttribute('fill', mode==='night' ? '#ffe9b0' : '#ffd98a');
+  }
+</script>
+</body>
+</html>

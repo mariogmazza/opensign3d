@@ -64,7 +64,7 @@ export function StepBar(props: {
 /* ---------------- DimensionPlate ---------------- */
 
 export interface DimensionPlateProps {
-  /** Drafting-style figure label, e.g. "FIG. 1 — FRONT ELEVATION". */
+  /** Friendly plate label, e.g. "Your sign, to scale". */
   figLabel: string;
   layout: TextLayoutResult | null;
   /** Used until the layout lands, and for the height value. */
@@ -90,13 +90,15 @@ export function DimensionPlate(props: DimensionPlateProps) {
   const totalH = padT + h + padB;
   const dimX = padL - 20;
   const dimY = padT + h + 24;
-  const fmt = (v: number) => `${Math.round(v)} MM`;
+  const fmt = (v: number) => `${Math.round(v)} mm`;
+  const hLabel = `↕ ${fmt(h)} — tap to change`;
+  const wLabel = `↔ ${fmt(w)}`;
 
   return (
     <div class="plate">
       <div class="plate-head">
         <span>{props.figLabel}</span>
-        <span>Units: MM</span>
+        <span>to scale</span>
       </div>
       <div class="plate-svg-wrap">
       <svg
@@ -109,9 +111,9 @@ export function DimensionPlate(props: DimensionPlateProps) {
           <path
             d={ringsToSvgPath(layout.rings, layout.heightMm)}
             transform={`translate(${padL} ${padT})`}
-            fill="#EAF4FF"
+            fill="#FFF3D6"
             fill-rule="evenodd"
-            stroke="#3FD6FF"
+            stroke="#2E7CF6"
             stroke-width={Math.max(1, h * 0.008)}
           />
         ) : (
@@ -121,8 +123,8 @@ export function DimensionPlate(props: DimensionPlateProps) {
             text-anchor="middle"
             font-family={props.fontFamily}
             font-size={h * 0.92}
-            fill="#EAF4FF"
-            stroke="#3FD6FF"
+            fill="#FFF3D6"
+            stroke="#2E7CF6"
             stroke-width={Math.max(0.6, h * 0.006)}
           >
             {props.fallbackText || 'OPEN'}
@@ -133,47 +135,68 @@ export function DimensionPlate(props: DimensionPlateProps) {
             overlay below, sized in px; this group is visual only */}
         <g class="dim-hit">
           <rect x={dimX - 22} y={padT - 6} width={40} height={h + 12} fill="transparent" />
-          <line x1={padL - 6} y1={padT} x2={dimX - 4} y2={padT} stroke="#3FD6FF" stroke-width="1" />
-          <line x1={padL - 6} y1={padT + h} x2={dimX - 4} y2={padT + h} stroke="#3FD6FF" stroke-width="1" />
-          <line x1={dimX} y1={padT} x2={dimX} y2={padT + h} stroke="#3FD6FF" stroke-width="1.4" />
-          <polygon points={`${dimX},${padT} ${dimX - 4},${padT + 9} ${dimX + 4},${padT + 9}`} fill="#3FD6FF" />
+          <line x1={padL - 6} y1={padT} x2={dimX - 4} y2={padT} stroke="#2E7CF6" stroke-width="1" />
+          <line x1={padL - 6} y1={padT + h} x2={dimX - 4} y2={padT + h} stroke="#2E7CF6" stroke-width="1" />
+          <line x1={dimX} y1={padT} x2={dimX} y2={padT + h} stroke="#2E7CF6" stroke-width="1.4" />
+          <polygon points={`${dimX},${padT} ${dimX - 4},${padT + 9} ${dimX + 4},${padT + 9}`} fill="#2E7CF6" />
           <polygon
             points={`${dimX},${padT + h} ${dimX - 4},${padT + h - 9} ${dimX + 4},${padT + h - 9}`}
-            fill="#3FD6FF"
+            fill="#2E7CF6"
+          />
+          <rect
+            x={dimX - 8 - (hLabel.length * Math.max(11, h * 0.085) * 0.62) / 2}
+            y={padT + h / 2 - Math.max(11, h * 0.085) * 0.85}
+            width={hLabel.length * Math.max(11, h * 0.085) * 0.62}
+            height={Math.max(11, h * 0.085) * 1.7}
+            rx={Math.max(11, h * 0.085) * 0.85}
+            fill="#E7F1FF"
+            transform={`rotate(-90 ${dimX - 8} ${padT + h / 2})`}
           />
           <text
             x={dimX - 8}
             y={padT + h / 2}
             transform={`rotate(-90 ${dimX - 8} ${padT + h / 2})`}
             text-anchor="middle"
-            font-family="var(--font-mono)"
+            dominant-baseline="middle"
+            font-family="var(--font-ui)"
+            font-weight="800"
             font-size={Math.max(11, h * 0.085)}
-            fill="#3FD6FF"
+            fill="#1B5FD9"
           >
-            {fmt(h)} ✎
+            {hLabel}
           </text>
         </g>
 
         {/* width dimension (below) — visual only, overlay taps */}
         <g class="dim-hit">
           <rect x={padL - 6} y={dimY - 20} width={w + 12} height={38} fill="transparent" />
-          <line x1={padL} y1={padT + h + 6} x2={padL} y2={dimY + 4} stroke="#3FD6FF" stroke-width="1" />
-          <line x1={padL + w} y1={padT + h + 6} x2={padL + w} y2={dimY + 4} stroke="#3FD6FF" stroke-width="1" />
-          <line x1={padL} y1={dimY} x2={padL + w} y2={dimY} stroke="#3FD6FF" stroke-width="1.4" />
-          <polygon points={`${padL},${dimY} ${padL + 9},${dimY - 4} ${padL + 9},${dimY + 4}`} fill="#3FD6FF" />
+          <line x1={padL} y1={padT + h + 6} x2={padL} y2={dimY + 4} stroke="#2E7CF6" stroke-width="1" />
+          <line x1={padL + w} y1={padT + h + 6} x2={padL + w} y2={dimY + 4} stroke="#2E7CF6" stroke-width="1" />
+          <line x1={padL} y1={dimY} x2={padL + w} y2={dimY} stroke="#2E7CF6" stroke-width="1.4" />
+          <polygon points={`${padL},${dimY} ${padL + 9},${dimY - 4} ${padL + 9},${dimY + 4}`} fill="#2E7CF6" />
           <polygon
             points={`${padL + w},${dimY} ${padL + w - 9},${dimY - 4} ${padL + w - 9},${dimY + 4}`}
-            fill="#3FD6FF"
+            fill="#2E7CF6"
+          />
+          <rect
+            x={padL + w / 2 - (wLabel.length * Math.max(11, h * 0.085) * 0.62) / 2}
+            y={dimY + Math.max(13, h * 0.1) - Math.max(11, h * 0.085) * 0.95}
+            width={wLabel.length * Math.max(11, h * 0.085) * 0.62}
+            height={Math.max(11, h * 0.085) * 1.7}
+            rx={Math.max(11, h * 0.085) * 0.85}
+            fill="#E7F1FF"
           />
           <text
             x={padL + w / 2}
             y={dimY + Math.max(13, h * 0.1)}
             text-anchor="middle"
-            font-family="var(--font-mono)"
+            dominant-baseline="middle"
+            font-family="var(--font-ui)"
+            font-weight="800"
             font-size={Math.max(11, h * 0.085)}
-            fill="#3FD6FF"
+            fill="#1B5FD9"
           >
-            {fmt(w)} ✎
+            {wLabel}
           </text>
         </g>
       </svg>

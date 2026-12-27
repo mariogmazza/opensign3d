@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>OpenSign3D v2 — Direction A: Neon Workshop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@500;600;700&family=Bebas+Neue&family=Pacifico&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0B0D10; --coal:#101318; --panel:#15181D; --panel2:#1B1F26; --line:#262B34;
+  --amber:#FFB02E; --amber-hot:#FF9E1B; --amber-soft:#FFD27A;
+  --cyan:#22D3EE; --cyan-hot:#00E5FF;
+  --warm:#FFF6E5; --dim:#9AA3AF; --dim2:#6B7280;
+  --green:#3DDC84; --red:#FF5A5A;
+  --r-lg:26px; --r-md:20px; --r-sm:14px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:'Inter',system-ui,sans-serif;color:var(--warm);
+  background:
+    radial-gradient(900px 600px at 50% -10%, rgba(255,158,27,.10), transparent 60%),
+    radial-gradient(800px 500px at 85% 110%, rgba(34,211,238,.07), transparent 60%),
+    #060708;
+  display:flex;align-items:center;justify-content:center;overflow:hidden;
+}
+/* ---------- device frame ---------- */
+.device{
+  position:relative;background:var(--ink);overflow:hidden;flex:none;
+  box-shadow:0 40px 120px rgba(0,0,0,.8), 0 0 0 1px #2A2F38, 0 0 90px rgba(255,158,27,.06);
+}
+.device.phone{width:390px;height:844px;border-radius:44px}
+.device.tablet{width:820px;height:1180px;border-radius:34px}
+.device::before{ /* pegboard workshop wall texture */
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background-image:radial-gradient(rgba(255,255,255,.045) 1px, transparent 1.6px);
+  background-size:22px 22px;
+}
+/* frame toggle (sits above frame, hidden edge-to-edge) */
+.frame-toggle{
+  position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99;
+  display:flex;gap:6px;background:rgba(21,24,29,.92);border:1px solid var(--line);
+  padding:5px;border-radius:999px;backdrop-filter:blur(8px);
+}
+.frame-toggle button{
+  border:0;cursor:pointer;font:600 13px 'Inter';color:var(--dim);
+  background:transparent;padding:9px 18px;border-radius:999px;min-height:40px;
+}
+.frame-toggle button.on{background:var(--amber);color:#1A1206}
+/* ---------- app chrome ---------- */
+.topbar{
+  position:absolute;top:0;left:0;right:0;z-index:30;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:16px 18px 10px;
+  background:linear-gradient(180deg, rgba(11,13,16,.96) 70%, transparent);
+}
+.logo{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:48px}
+.logo-badge{
+  width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+  background:#14100A;border:2px solid var(--amber);
+  font-family:'Anton';font-size:19px;color:var(--amber-soft);
+  text-shadow:0 0 8px rgba(255,176,46,.9),0 0 22px rgba(255,158,27,.55);
+  box-shadow:0 0 14px rgba(255,158,27,.35), inset 0 0 10px rgba(255,158,27,.18);
+}
+.logo-name{font-family:'Oswald';font-weight:700;letter-spacing:.14em;font-size:15px}
+.logo-name span{color:var(--amber)}
+.top-chip{
+  font:700 11px 'Inter';letter-spacing:.08em;color:var(--cyan);
+  border:1.5px solid rgba(34,211,238,.5);border-radius:999px;padding:8px 12px;
+  background:rgba(34,211,238,.07);text-shadow:0 0 8px rgba(34,211,238,.6);
+}
+/* screens */
+.screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:86px 18px 118px;display:none;scrollbar-width:none}
+.screen::-webkit-scrollbar{display:none}
+.screen.active{display:block;animation:fadeUp .28s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.device.tablet .screen{padding-left:34px;padding-right:34px}
+/* ---------- type ---------- */
+.kicker{font:700 11px 'Inter';letter-spacing:.22em;color:var(--cyan);text-transform:uppercase;text-shadow:0 0 10px rgba(34,211,238,.5)}
+h1.display{font-family:'Anton';font-weight:400;line-height:.98;letter-spacing:.01em}
+h2.step-title{font-family:'Oswald';font-weight:700;font-size:27px;letter-spacing:.02em;line-height:1.05}
+.sub{color:var(--dim);font-size:14.5px;line-height:1.45;margin-top:7px}
+.step-head{margin:4px 0 18px}
+.step-head .kicker{display:block;margin-bottom:8px}
+/* ---------- neon sign ---------- */
+.neon-wrap{display:flex;flex-direction:column;align-items:center;padding:10px 0 2px}
+.hangers{display:flex;gap:120px}
+.hangers i{display:block;width:2px;height:26px;background:linear-gradient(#3A3F47,#22262D)}
+.neon-sign{
+  border:3px solid var(--amber);border-radius:22px;padding:20px 30px 24px;text-align:center;
+  background:rgba(255,158,27,.04);
+  box-shadow:0 0 22px rgba(255,158,27,.45), 0 0 60px rgba(255,158,27,.18),
+             inset 0 0 18px rgba(255,158,27,.22), inset 0 0 46px rgba(255,158,27,.08);
+  max-width:100%;
+}
+.neon-word{
+  font-family:'Anton';font-size:64px;line-height:1;color:var(--warm);white-space:nowrap;
+  text-shadow:0 0 6px rgba(255,246,229,.9),0 0 14px rgba(255,176,46,.95),
+              0 0 34px rgba(255,158,27,.8),0 0 70px rgba(255,158,27,.5);
+  animation:flicker 7s infinite;
+}
+.device.tablet .neon-word{font-size:92px}
+@keyframes flicker{0%,100%{opacity:1}92%{opacity:1}93%{opacity:.55}94%{opacity:1}96%{opacity:.75}97%{opacity:1}}
+.neon-sub{
+  margin-top:8px;font-family:'Oswald';font-weight:600;letter-spacing:.42em;font-size:12px;color:var(--cyan);
+  text-shadow:0 0 8px rgba(34,211,238,.9),0 0 24px rgba(34,211,238,.55);text-transform:uppercase;
+}
+/* ---------- controls ---------- */
+.big-input{
+  width:100%;min-height:64px;border-radius:var(--r-md);border:2px solid var(--line);
+  background:var(--panel);color:var(--warm);font:700 22px 'Inter';
+  padding:14px 18px;outline:none;text-align:center;
+}
+.big-input:focus{border-color:var(--amber);box-shadow:0 0 0 4px rgba(255,176,46,.15), 0 0 24px rgba(255,158,27,.15)}
+.big-input::placeholder{color:var(--dim2);font-weight:600}
+.btn-primary{
+  width:100%;min-height:64px;border:0;border-radius:999px;cursor:pointer;
+  background:linear-gradient(180deg,var(--amber-soft),var(--amber) 55%,var(--amber-hot));
+  color:#221503;font:800 19px 'Inter';letter-spacing:.01em;
+  box-shadow:0 10px 30px rgba(255,158,27,.35), 0 0 26px rgba(255,158,27,.22), inset 0 1px 0 rgba(255,255,255,.5);
+  display:flex;align-items:center;justify-content:center;gap:10px;
+}
+.btn-primary:active{transform:scale(.985)}
+.btn-ghost{
+  min-height:52px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);
+  color:var(--warm);font:700 15px 'Inter';padding:0 20px;cursor:pointer;
+}
+.card{
+  background:linear-gradient(180deg,var(--panel2),var(--panel));
+  border:1px solid var(--line);border-radius:var(--r-lg);padding:18px;
+}
+.chip-row{display:flex;gap:9px;flex-wrap:wrap}
+.chip{
+  min-height:48px;padding:10px 16px;border-radius:999px;border:1.5px solid var(--line);
+  background:var(--panel);color:var(--dim);font:700 14px 'Inter';cursor:pointer;
+  display:flex;align-items:center;gap:8px;
+}
+.chip.on{border-color:var(--amber);color:var(--amber-soft);background:rgba(255,176,46,.09);box-shadow:0 0 16px rgba(255,158,27,.16)}
+.chip.cyan.on{border-color:var(--cyan);color:#BFF3FD;background:rgba(34,211,238,.08);box-shadow:0 0 16px rgba(34,211,238,.16)}
+label.lbl{display:block;font:700 12px 'Inter';letter-spacing:.14em;color:var(--dim);text-transform:uppercase;margin:20px 0 10px}
+/* ---------- landing ---------- */
+.hero{padding-top:16px;text-align:center}
+.hero h1.display{font-size:41px;margin:14px 6px 0}
+.hero h1.display .a{color:var(--amber-soft);text-shadow:0 0 18px rgba(255,158,27,.55)}
+.hero p{color:var(--dim);font-size:15px;line-height:1.5;margin:13px 8px 0}
+.try-label{margin:26px 0 10px;font:700 11px 'Inter';letter-spacing:.22em;color:var(--dim);text-transform:uppercase}
+.promise-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-top:20px}
+.promise{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);padding:13px 8px;text-align:center}
+.promise b{display:block;font-family:'Oswald';font-size:14px;letter-spacing:.04em;margin-top:6px}
+.promise span{font-size:11px;color:var(--dim);line-height:1.3;display:block;margin-top:3px}
+.promise .ic{font-size:19px}
+/* ---------- font cards ---------- */
+.font-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.device.tablet .font-grid{grid-template-columns:1fr 1fr 1fr 1fr}
+.font-card{
+  border:2px solid var(--line);background:var(--panel);border-radius:var(--r-md);
+  min-height:104px;padding:14px 10px;cursor:pointer;text-align:center;color:var(--warm);
+}
+.font-card.on{border-color:var(--amber);box-shadow:0 0 18px rgba(255,158,27,.22)}
+.font-card .prev{font-size:30px;line-height:1.15;color:var(--warm);white-space:nowrap;overflow:hidden;
+  text-shadow:0 0 6px rgba(255,246,229,.65),0 0 16px rgba(255,176,46,.75),0 0 34px rgba(255,158,27,.4)}
+.font-card .fname{margin-top:8px;font:700 11px 'Inter';letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
+.f-anton{font-family:'Anton'} .f-bebas{font-family:'Bebas Neue';letter-spacing:.03em}
+.f-oswald{font-family:'Oswald';font-weight:700} .f-pacifico{font-family:'Pacifico';font-size:24px!important}
+/* ---------- step 2 : printer bed ---------- */
+.bed-card{background:linear-gradient(180deg,#171B21,#101318);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px}
+.bed{
+  position:relative;border-radius:14px;height:252px;overflow:hidden;
+  background:
+    linear-gradient(rgba(34,211,238,.06),rgba(34,211,238,.02)),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 1px, transparent 1px 22px),
+    #0D1013;
+  border:1px solid #2C333D;
+}
+.device.tablet .bed{height:330px}
+.bed::after{content:"PRINT BED · 350 × 350";position:absolute;bottom:8px;right:10px;font:700 10px 'Inter';letter-spacing:.14em;color:var(--dim2)}
+.bed-sign{
+  position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);
+  font-family:'Anton';font-size:44px;letter-spacing:.02em;color:var(--warm);white-space:nowrap;
+  text-shadow:0 0 6px rgba(255,246,229,.8),0 0 16px rgba(255,176,46,.8),0 0 36px rgba(255,158,27,.45);
+}
+.bed-overflow{
+  position:absolute;top:0;bottom:0;right:0;width:21%;
+  background:repeating-linear-gradient(45deg, rgba(255,90,90,.14) 0 10px, transparent 10px 20px);
+  border-left:2px dashed var(--red);
+}
+.bed-overflow span{position:absolute;top:8px;right:8px;background:var(--red);color:#fff;font:800 10px 'Inter';padding:5px 8px;border-radius:999px;letter-spacing:.06em}
+.seam{position:absolute;top:12%;bottom:12%;width:0;border-left:2px dashed rgba(34,211,238,.75)}
+.piece-badge{
+  position:absolute;width:26px;height:26px;border-radius:50%;background:var(--cyan);color:#04222A;
+  font:800 13px 'Inter';display:grid;place-items:center;box-shadow:0 0 12px rgba(34,211,238,.6);
+}
+.callout{display:flex;gap:11px;align-items:flex-start;padding:13px 0;border-bottom:1px dashed var(--line)}
+.callout:last-child{border-bottom:0}
+.callout .n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--cyan);color:#04222A;font:800 13px 'Inter';display:grid;place-items:center}
+.callout b{font-size:14.5px}
+.callout p{color:var(--dim);font-size:13px;line-height:1.4;margin-top:2px}
+.warn-bar{
+  display:flex;gap:10px;align-items:center;background:rgba(255,176,46,.1);
+  border:1.5px solid rgba(255,176,46,.55);border-radius:var(--r-md);padding:13px 15px;margin-top:14px;
+  font-size:13.5px;line-height:1.4;
+}
+.warn-bar b{color:var(--amber-soft)}
+/* slider visual */
+.slider-row{display:flex;align-items:center;gap:14px;margin-top:6px}
+.slider-track{flex:1;height:14px;border-radius:999px;background:#23272F;position:relative}
+.slider-fill{position:absolute;left:0;top:0;bottom:0;width:62%;border-radius:999px;background:linear-gradient(90deg,var(--amber-hot),var(--amber))}
+.slider-thumb{position:absolute;left:62%;top:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:var(--warm);border:3px solid var(--amber);box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.size-val{font-family:'Oswald';font-weight:700;font-size:21px;min-width:86px;text-align:right}
+.size-val small{display:block;font-family:'Inter';font-weight:600;font-size:10.5px;color:var(--dim);letter-spacing:.06em}
+/* ---------- step 3 : cutaway ---------- */
+.mode-toggle{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px;gap:5px}
+.mode-toggle button{flex:1;min-height:48px;border:0;border-radius:999px;background:transparent;color:var(--dim);font:800 15px 'Inter';cursor:pointer}
+.mode-toggle button.on{background:var(--amber);color:#221503}
+.mode-toggle button.on.night{background:#1E2A38;color:var(--cyan);box-shadow:inset 0 0 0 1.5px rgba(34,211,238,.6)}
+.cut-card{border-radius:var(--r-lg);border:1px solid var(--line);padding:18px;margin-top:14px;transition:background .3s;background:linear-gradient(180deg,#1B1F26,#12151A)}
+.cut-card.night{background:linear-gradient(180deg,#0A0E14,#07090D)}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
+.legend .li{display:flex;gap:9px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-sm);padding:11px 12px;font-size:12.5px;color:var(--dim)}
+.dotkey{flex:none;width:14px;height:14px;border-radius:4px}
+.hotspot-note{margin-top:14px;display:flex;gap:10px;background:rgba(61,220,132,.09);border:1.5px solid rgba(61,220,132,.45);border-radius:var(--r-md);padding:13px 15px;font-size:13.5px;line-height:1.4}
+.hotspot-note b{color:var(--green)}
+/* ---------- steps 4/5 minis ---------- */
+.place-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.place-card{border:2px solid var(--line);background:var(--panel);border-radius:var(--r-md);padding:18px 14px;cursor:pointer;color:var(--warm);text-align:left;min-height:120px}
+.place-card.on{border-color:var(--cyan);box-shadow:0 0 18px rgba(34,211,238,.18)}
+.place-card .ic{font-size:26px}
+.place-card b{display:block;font-family:'Oswald';font-size:17px;margin-top:8px}
+.place-card p{color:var(--dim);font-size:12.5px;margin-top:4px;line-height:1.4}
+.check-row{display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-bottom:1px dashed var(--line)}
+.check-row:last-child{border:0}
+.check-ic{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;background:rgba(61,220,132,.14);color:var(--green);border:1.5px solid rgba(61,220,132,.5)}
+.check-row b{font-size:15px}.check-row p{color:var(--dim);font-size:13px;margin-top:2px;line-height:1.4}
+.swatches{display:flex;gap:12px;flex-wrap:wrap}
+.swatch{width:56px;height:56px;border-radius:18px;border:3px solid transparent;cursor:pointer}
+.swatch.on{border-color:#fff;transform:scale(1.06)}
+/* ---------- step 6 ---------- */
+.download-card{
+  border-radius:var(--r-lg);padding:20px;text-align:center;
+  background:linear-gradient(180deg, rgba(255,176,46,.14), rgba(255,176,46,.05));
+  border:1.5px solid rgba(255,176,46,.55);
+}
+.download-card .big{font-family:'Oswald';font-weight:700;font-size:22px;margin:6px 0 4px}
+.download-card p{color:var(--dim);font-size:13.5px;line-height:1.45}
+.build-list{display:flex;flex-direction:column;gap:11px;margin-top:16px}
+.build-card{display:flex;gap:14px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);padding:15px}
+.build-num{flex:none;width:44px;height:44px;border-radius:14px;background:#14100A;border:2px solid var(--amber);color:var(--amber-soft);font-family:'Anton';font-size:18px;display:grid;place-items:center;text-shadow:0 0 8px rgba(255,176,46,.7)}
+.build-card b{font-size:15.5px}
+.build-card p{color:var(--dim);font-size:13px;line-height:1.4;margin-top:2px}
+.build-card .tag{margin-left:auto;flex:none;font:800 10px 'Inter';letter-spacing:.08em;color:var(--cyan);border:1px solid rgba(34,211,238,.45);padding:5px 8px;border-radius:999px}
+/* ---------- bottom step bar ---------- */
+.stepbar{
+  position:absolute;left:0;right:0;bottom:0;z-index:40;
+  background:rgba(13,15,19,.97);border-top:1px solid var(--line);
+  padding:10px 10px calc(12px + env(safe-area-inset-bottom));
+  display:grid;grid-template-columns:repeat(6,1fr);gap:4px;
+}
+.stepbtn{
+  border:0;background:transparent;cursor:pointer;color:var(--dim2);
+  min-height:58px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  font:700 10.5px 'Inter';letter-spacing:.02em;padding:4px 2px;
+}
+.stepbtn .n{
+  width:27px;height:27px;border-radius:50%;display:grid;place-items:center;
+  border:2px solid #333A44;font:800 12.5px 'Inter';color:var(--dim);
+}
+.stepbtn.done .n{border-color:rgba(61,220,132,.6);color:var(--green)}
+.stepbtn.on{color:var(--amber-soft);background:rgba(255,176,46,.09)}
+.stepbtn.on .n{background:var(--amber);border-color:var(--amber);color:#221503;box-shadow:0 0 14px rgba(255,176,46,.55)}
+</style>
+</head>
+<body>
+
+<div class="frame-toggle" role="group" aria-label="Frame size">
+  <button id="ftPhone" class="on" onclick="setFrame('phone')">📱 Phone</button>
+  <button id="ftTablet" onclick="setFrame('tablet')">Tablet</button>
+</div>
+
+<div class="device phone" id="device">
+  <div class="topbar">
+    <div class="logo" onclick="go('landing')">
+      <div class="logo-badge">S</div>
+      <div class="logo-name">OPEN<span>SIGN</span>3D</div>
+    </div>
+    <div class="top-chip">WORKSHOP</div>
+  </div>
+
+  <!-- ============ LANDING ============ -->
+  <section class="screen active" id="scr-landing">
+    <div class="hero">
+      <div class="neon-wrap">
+        <div class="hangers"><i></i><i></i></div>
+        <div class="neon-sign">
+          <div class="neon-word" id="heroWord">OPEN</div>
+          <div class="neon-sub">Fresh · Hot · Lit</div>
+        </div>
+      </div>
+      <h1 class="display">MAKE A SIGN<br>THAT <span class="a">GLOWS.</span></h1>
+      <p>Design a real LED channel-letter sign on your phone, print it on your own 3D printer, and wire it up — guided at every step so it comes out right the first time.</p>
+      <div class="try-label">✎ Try it — type your words</div>
+      <input class="big-input" id="heroInput" maxlength="12" placeholder="Your words…" autocomplete="off">
+      <div style="height:14px"></div>
+      <button class="btn-primary" onclick="go('step1')">Make your sign →</button>
+      <div class="promise-row">
+        <div class="promise"><div class="ic">🧭</div><b>6 steps</b><span>One decision at a time</span></div>
+        <div class="promise"><div class="ic">💡</div><b>LEDs placed</b><span>You see the light first</span></div>
+        <div class="promise"><div class="ic">🧩</div><b>Big? Split it</b><span>Auto split + connectors</span></div>
+      </div>
+      <p style="margin-top:18px;font-size:12px;color:var(--dim2)">No account. No software to install. Your design stays on this device.</p>
+    </div>
+  </section>
+
+  <!-- ============ STEP 1 · WORDS ============ -->
+  <section class="screen" id="scr-step1">
+    <div class="step-head">
+      <span class="kicker">Step 1 of 6 · Words</span>
+      <h2 class="step-title">What does your sign say?</h2>
+      <p class="sub">Type it once. Every style card below shows <b style="color:var(--warm)">your</b> words, lit — pick the one that feels right.</p>
+    </div>
+    <input class="big-input" id="wordsInput" maxlength="12" value="BAKERY" autocomplete="off" style="text-align:left">
+    <label class="lbl">Lettering style</label>
+    <div class="font-grid">
+      <button class="font-card on" onclick="pickFont(this)"><div class="prev f-anton sign-prev">BAKERY</div><div class="fname">Bold Block</div></button>
+      <button class="font-card" onclick="pickFont(this)"><div class="prev f-bebas sign-prev">BAKERY</div><div class="fname">Tall Sign</div></button>
+      <button class="font-card" onclick="pickFont(this)"><div class="prev f-oswald sign-prev">BAKERY</div><div class="fname">Shopfront</div></button>
+      <button class="font-card" onclick="pickFont(this)"><div class="prev f-pacifico sign-prev">Bakery</div><div class="fname">Script Neon</div></button>
+    </div>
+    <div class="warn-bar">✅ <div><b>Good news:</b> these strokes are wide enough for LED strip. Thin script fonts get routed to neon-flex style automatically — you can't pick an unlightable letter.</div></div>
+    <div style="height:16px"></div>
+    <button class="btn-primary" onclick="go('step2')">Next: Size &amp; printer →</button>
+  </section>
+
+  <!-- ============ STEP 2 · SIZE & PRINTER ============ -->
+  <section class="screen" id="scr-step2">
+    <div class="step-head">
+      <span class="kicker">Step 2 of 6 · Size &amp; printer</span>
+      <h2 class="step-title">Your sign, on your printer bed</h2>
+      <p class="sub">This is your actual bed. If the sign outgrows it, we split it for you — right here, not at export time.</p>
+    </div>
+    <label class="lbl" style="margin-top:0">Your printer</label>
+    <div class="chip-row">
+      <button class="chip on">Voron 350</button>
+      <button class="chip">VzBot 330</button>
+      <button class="chip">Bambu A1 mini</button>
+      <button class="chip">Other…</button>
+    </div>
+    <label class="lbl">Letter height</label>
+    <div class="slider-row">
+      <div class="slider-track"><div class="slider-fill"></div><div class="slider-thumb"></div></div>
+      <div class="size-val">250<small>MILLIMETRES</small></div>
+    </div>
+    <div style="height:16px"></div>
+    <div class="bed-card">
+      <div class="bed">
+        <div class="bed-sign">BAKERY</div>
+        <div class="seam" style="left:38%"></div>
+        <div class="seam" style="left:66%"></div>
+        <div class="piece-badge" style="left:16%;top:16%">1</div>
+        <div class="piece-badge" style="left:47%;top:16%">2</div>
+        <div class="piece-badge" style="left:74%;top:16%">3</div>
+        <div class="bed-overflow"><span>TOO BIG</span></div>
+      </div>
+      <div class="warn-bar" style="margin-top:14px">🧩 <div><b>Too big for one print — no problem.</b> We split it into <b>3 pieces</b> through flat, strong sections. Nothing prints in the air.</div></div>
+      <div class="callout"><div class="n">1</div><div><b>Pieces 1–2 · Dovetail key</b><p>Slides together by hand, locks flat. Printed as part of both pieces — nothing extra to buy.</p></div></div>
+      <div class="callout"><div class="n">2</div><div><b>Pieces 2–3 · Two alignment pins</b><p>Ø4 pins, placed off-centre on purpose so the pieces can only join one way — the right way.</p></div></div>
+      <div class="callout"><div class="n">3</div><div><b>Print order</b><p>Piece 1 is a small fit-test first. If the joint feels wrong, you find out in 20 minutes — not after 3 big prints.</p></div></div>
+    </div>
+    <div style="height:16px"></div>
+    <button class="btn-primary" onclick="go('step3')">Next: Light →</button>
+  </section>
+
+  <!-- ============ STEP 3 · LIGHT ============ -->
+  <section class="screen" id="scr-step3">
+    <div class="step-head">
+      <span class="kicker">Step 3 of 6 · Light</span>
+      <h2 class="step-title">See the light before you print it</h2>
+      <p class="sub">This is one of your letters, cut open. The strip, the wire and the glow — exactly where they'll live.</p>
+    </div>
+    <div class="mode-toggle">
+      <button id="modeDay" class="on" onclick="setMode('day')">☀ Day</button>
+      <button id="modeNight" class="night" onclick="setMode('night')">🌙 Night</button>
+    </div>
+    <div class="cut-card" id="cutCard">
+      <svg viewBox="0 0 340 250" width="100%" role="img" aria-label="Cutaway of a channel letter showing the LED strip inside">
+        <!-- letter shell cross-section -->
+        <path d="M60 220 L120 40 Q124 26 138 26 L202 26 Q216 26 220 40 L280 220 L238 220 L226 168 L114 168 L102 220 Z"
+              fill="#1E242E" stroke="#3A4350" stroke-width="2.5"/>
+        <!-- inner channel -->
+        <path d="M84 206 L132 62 Q134 54 142 54 L198 54 Q206 54 208 62 L256 206 L232 206 L220 140 L120 140 L108 206 Z"
+              fill="#12161C"/>
+        <!-- LED strip along back plate -->
+        <rect x="98" y="196" width="144" height="9" rx="4.5" fill="#2A1503" stroke="#FFB02E" stroke-width="1.4"/>
+        <g fill="#FFD27A">
+          <circle cx="112" cy="200.5" r="4.2"/><circle cx="134" cy="200.5" r="4.2"/><circle cx="156" cy="200.5" r="4.2"/>
+          <circle cx="178" cy="200.5" r="4.2"/><circle cx="200" cy="200.5" r="4.2"/><circle cx="222" cy="200.5" r="4.2"/>
+        </g>
+        <g fill="#FFB02E" opacity=".28">
+          <circle cx="112" cy="200.5" r="10"/><circle cx="156" cy="200.5" r="10"/><circle cx="200" cy="200.5" r="10"/>
+        </g>
+        <!-- diffusion arrows -->
+        <g stroke="#22D3EE" stroke-width="2" opacity=".9">
+          <line x1="134" y1="188" x2="128" y2="86"/><line x1="170" y1="188" x2="170" y2="80"/><line x1="206" y1="188" x2="212" y2="86"/>
+        </g>
+        <g fill="#22D3EE">
+          <path d="M128 78 l-5 10 h10 Z"/><path d="M170 72 l-5 10 h10 Z"/><path d="M212 78 l-5 10 h10 Z"/>
+        </g>
+        <!-- diffuser face -->
+        <rect x="104" y="34" width="132" height="13" rx="6.5" fill="#FFF6E5" opacity=".92"/>
+        <rect x="104" y="34" width="132" height="13" rx="6.5" fill="none" stroke="#FFD27A" stroke-width="1.4"/>
+        <!-- wire exit -->
+        <path d="M170 205 v22" stroke="#22D3EE" stroke-width="3"/>
+        <circle cx="170" cy="205" r="4" fill="#22D3EE"/>
+        <text x="170" y="243" fill="#9AA3AF" font-size="10.5" font-family="Inter" font-weight="700" text-anchor="middle" letter-spacing="1.5">WIRE OUT THE BACK · SEALED GLAND</text>
+        <text x="288" y="120" fill="#22D3EE" font-size="10.5" font-family="Inter" font-weight="700">63 mm</text>
+        <text x="288" y="134" fill="#9AA3AF" font-size="9.5" font-family="Inter">of glow room</text>
+      </svg>
+      <div class="legend">
+        <div class="li"><span class="dotkey" style="background:#FFD27A;box-shadow:0 0 8px #FFB02E"></span>LED strip — glued to the back plate</div>
+        <div class="li"><span class="dotkey" style="background:#FFF6E5"></span>Diffuser face — light spreads here</div>
+        <div class="li"><span class="dotkey" style="background:#22D3EE"></span>63 mm depth = even glow, no dots</div>
+        <div class="li"><span class="dotkey" style="background:#1E242E;border:1px solid #3A4350"></span>Letter shell — prints face-down, flat</div>
+      </div>
+      <div class="hotspot-note">💡 <div><b>No hot spots.</b> Strip spacing is locked to your letter depth (about 1 strip-width per 63 mm), so the face glows evenly — the app does this maths, not you.</div></div>
+    </div>
+    <label class="lbl">Light style</label>
+    <div class="chip-row">
+      <button class="chip on">Glowing front</button>
+      <button class="chip cyan">Halo glow</button>
+      <button class="chip">Front + sides</button>
+    </div>
+    <div style="height:16px"></div>
+    <button class="btn-primary" onclick="go('step4')">Next: Place &amp; power →</button>
+  </section>
+
+  <!-- ============ STEP 4 · PLACE & POWER (mini) ============ -->
+  <section class="screen" id="scr-step4">
+    <div class="step-head">
+      <span class="kicker">Step 4 of 6 · Place &amp; power</span>
+      <h2 class="step-title">Where does it live?</h2>
+      <p class="sub">One answer sets the material, the sealing and the power supply. You can't pick a combination that rots outside.</p>
+    </div>
+    <div class="place-grid">
+      <button class="place-card"><div class="ic">🏠</div><b>Indoors</b><p>PLA or PETG, simple wiring, supply tucks behind the sign.</p></button>
+      <button class="place-card on"><div class="ic">🌧️</div><b>Outdoors</b><p>ASA shell, drain holes at each low point, sealed glands, outdoor-rated supply.</p></button>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <b style="font-family:'Oswald';letter-spacing:.03em">⚡ POWER, SIZED FOR YOU</b>
+      <p style="color:var(--dim);font-size:13.5px;line-height:1.5;margin-top:6px">Your letters need <b style="color:var(--warm)">38 W</b>. We spec a <b style="color:var(--warm)">60 W, 12 V outdoor supply</b> — running at 63%, never cooking at full load. One voltage, locked for the whole sign.</p>
+    </div>
+    <div style="height:16px"></div>
+    <button class="btn-primary" onclick="go('step5')">Next: Look &amp; check →</button>
+  </section>
+
+  <!-- ============ STEP 5 · LOOK & CHECK (mini) ============ -->
+  <section class="screen" id="scr-step5">
+    <div class="step-head">
+      <span class="kicker">Step 5 of 6 · Look &amp; check</span>
+      <h2 class="step-title">Pick colours. We run the checks.</h2>
+      <p class="sub">Face colour first — then the app inspects every piece. Red stops you, with the fix named. No surprises at the printer.</p>
+    </div>
+    <label class="lbl" style="margin-top:0">Face colour</label>
+    <div class="swatches">
+      <div class="swatch on" style="background:linear-gradient(135deg,#FFF6E5,#FFE9BC)"></div>
+      <div class="swatch" style="background:linear-gradient(135deg,#FFB02E,#FF7A1B)"></div>
+      <div class="swatch" style="background:linear-gradient(135deg,#22D3EE,#2563EB)"></div>
+      <div class="swatch" style="background:linear-gradient(135deg,#FF5A8A,#C2185B)"></div>
+      <div class="swatch" style="background:linear-gradient(135deg,#3DDC84,#0E7A4F)"></div>
+    </div>
+    <label class="lbl">Final check · 12 points</label>
+    <div class="card">
+      <div class="check-row"><div class="check-ic">✓</div><div><b>Nothing prints in the air</b><p>Every piece sits flat on the bed. Worst overhang 41° — inside PETG's 50° limit.</p></div></div>
+      <div class="check-row"><div class="check-ic">✓</div><div><b>LEDs fit every stroke</b><p>Narrowest stroke leaves 2 mm spare around the 8 mm strip.</p></div></div>
+      <div class="check-row"><div class="check-ic">✓</div><div><b>Power supply fits &amp; breathes</b><p>60 W brick clears the deepest letter by 9 mm, vent slots kept clear.</p></div></div>
+      <div class="check-row"><div class="check-ic">✓</div><div><b>Rain has a way out</b><p>Drain hole at the true low point of all 6 letters. Entries only from below.</p></div></div>
+    </div>
+    <div style="height:16px"></div>
+    <button class="btn-primary" onclick="go('step6')">Next: Print &amp; build →</button>
+  </section>
+
+  <!-- ============ STEP 6 · PRINT & BUILD ============ -->
+  <section class="screen" id="scr-step6">
+    <div class="step-head">
+      <span class="kicker">Step 6 of 6 · Print &amp; build</span>
+      <h2 class="step-title">Everything in one download</h2>
+      <p class="sub">Pieces, the assembly map, the shopping list and the build order — all generated from the plan you just checked.</p>
+    </div>
+    <div class="download-card">
+      <div style="font-size:34px">📦</div>
+      <div class="big">BAKERY-sign.zip</div>
+      <p>81 print files · assembly map · parts list<br>3MF + STL, sliced-ready orientation</p>
+      <div style="height:14px"></div>
+      <button class="btn-primary">⬇ Download print files</button>
+      <p style="margin-top:10px;font-size:12px">Shopping list: 12 V LED strip ×2 m · 60 W supply · Ø4 pins · neutral-cure silicone</p>
+    </div>
+    <label class="lbl">Build order — do it in this sequence</label>
+    <div class="build-list">
+      <div class="build-card"><div class="build-num">1</div><div><b>Print the fit-test piece</b><p>One small joint piece first. Check the dovetail feels snug before printing anything big.</p></div><span class="tag">20 MIN</span></div>
+      <div class="build-card"><div class="build-num">2</div><div><b>Print all pieces, back-down</b><p>Faces flat on the bed for the smoothest finish. No supports anywhere in this design.</p></div><span class="tag">PRINT</span></div>
+      <div class="build-card"><div class="build-num">3</div><div><b>Dry-fit the whole sign</b><p>Join every piece with its pins and keys — no glue yet. Fix fit problems while they're free.</p></div><span class="tag">DRY FIT</span></div>
+      <div class="build-card"><div class="build-num">4</div><div><b>Wire the letters in parallel</b><p>Each letter gets its own fused feed from the bus wire. Never one long chain through the word.</p></div><span class="tag">WIRE</span></div>
+      <div class="build-card"><div class="build-num">5</div><div><b>Test the light BEFORE sealing</b><p>Light every letter on the bench. A dead strip found now costs minutes; after sealing, hours.</p></div><span class="tag">TEST</span></div>
+      <div class="build-card"><div class="build-num">6</div><div><b>Seal, then mount</b><p>Neutral-cure silicone on the seams, glands on every cable entry, drain holes left open at the bottom.</p></div><span class="tag">FINISH</span></div>
+    </div>
+    <div style="height:16px"></div>
+    <button class="btn-ghost" style="width:100%" onclick="go('landing')">Start another sign</button>
+  </section>
+
+  <!-- ============ STEP BAR ============ -->
+  <nav class="stepbar" id="stepbar">
+    <button class="stepbtn" data-go="step1"><span class="n">1</span>Words</button>
+    <button class="stepbtn" data-go="step2"><span class="n">2</span>Size</button>
+    <button class="stepbtn" data-go="step3"><span class="n">3</span>Light</button>
+    <button class="stepbtn" data-go="step4"><span class="n">4</span>Place</button>
+    <button class="stepbtn" data-go="step5"><span class="n">5</span>Look</button>
+    <button class="stepbtn" data-go="step6"><span class="n">6</span>Print</button>
+  </nav>
+</div>
+
+<script>
+const screens = ['landing','step1','step2','step3','step4','step5','step6'];
+function go(id){
+  screens.forEach(s=>{
+    document.getElementById('scr-'+s).classList.toggle('active', s===id);
+  });
+  document.querySelectorAll('.stepbtn').forEach(b=>{
+    b.classList.toggle('on', b.dataset.go===id);
+    const idx = screens.indexOf(b.dataset.go), cur = screens.indexOf(id);
+    b.classList.toggle('done', cur>0 && idx<cur);
+  });
+  document.getElementById('scr-'+id).scrollTop = 0;
+}
+document.querySelectorAll('.stepbtn').forEach(b=> b.addEventListener('click', ()=>go(b.dataset.go)));
+
+function setFrame(f){
+  const d = document.getElementById('device');
+  d.classList.toggle('phone', f==='phone');
+  d.classList.toggle('tablet', f==='tablet');
+  document.getElementById('ftPhone').classList.toggle('on', f==='phone');
+  document.getElementById('ftTablet').classList.toggle('on', f==='tablet');
+}
+
+/* live words: landing input + step-1 input drive every preview */
+const heroInput = document.getElementById('heroInput');
+const wordsInput = document.getElementById('wordsInput');
+function setWords(v, source){
+  const word = (v || '').trim() || 'OPEN';
+  document.getElementById('heroWord').textContent = word.toUpperCase();
+  document.querySelectorAll('.sign-prev').forEach(el=>{
+    el.textContent = el.classList.contains('f-pacifico')
+      ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+      : word.toUpperCase();
+  });
+  if(source !== heroInput) heroInput.value = v;
+  if(source !== wordsInput) wordsInput.value = v;
+}
+heroInput.addEventListener('input', e=> setWords(e.target.value, heroInput));
+wordsInput.addEventListener('input', e=> setWords(e.target.value, wordsInput));
+
+function pickFont(card){
+  document.querySelectorAll('.font-card').forEach(c=>c.classList.remove('on'));
+  card.classList.add('on');
+}
+function setMode(m){
+  document.getElementById('modeDay').classList.toggle('on', m==='day');
+  const nightBtn = document.getElementById('modeNight');
+  nightBtn.classList.toggle('on', m==='night');
+  document.getElementById('cutCard').classList.toggle('night', m==='night');
+}
+/* deep-linkable state for screenshots: ?frame=tablet&screen=step2 */
+const q = new URLSearchParams(location.search);
+if(q.get('frame')){ setFrame(q.get('frame')); document.querySelector('.frame-toggle').style.display='none'; }
+if(q.get('screen')) go(q.get('screen'));
+</script>
+</body>
+</html>

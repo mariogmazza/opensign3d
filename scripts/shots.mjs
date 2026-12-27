@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { restorePassedFrames } from './passed-guard.mjs';
 
 const appDir = path.dirname(fileURLToPath(import.meta.url)) + '/..';
 const outDir = path.resolve(appDir, '../shots');
@@ -58,7 +59,7 @@ async function newPage(browser, width, height) {
 
 async function waitForPlate(page) {
   await page.waitForFunction(
-    () => document.body.textContent?.includes("Drafter's check passed"),
+    () => document.body.textContent?.includes("Check passed"),
     { timeout: 30000 },
   );
 }
@@ -138,7 +139,7 @@ try {
   // --- Wave 2, phone: cut editor open on the oversize letter ---
   await w2phone.getByRole('button', { name: /Adjust the cuts/ }).click();
   await w2phone.waitForFunction(
-    () => document.body.textContent?.includes('CUT EDITOR'),
+    () => document.body.textContent?.includes('Move the cut'),
     { timeout: 20000 },
   );
   await w2phone.evaluate(() => window.scrollTo(0, 0));
@@ -180,14 +181,14 @@ try {
   await w3phone.waitForTimeout(400);
   await w3phone.getByRole('button', { name: /^3 Light$/ }).click();
   await w3phone.waitForFunction(
-    () => document.body.textContent?.includes('FIG. 3 — SECTION'),
+    () => document.body.textContent?.includes('Inside your narrowest letter'),
     { timeout: 30000 },
   );
   await w3phone.getByRole('button', { name: /Night/ }).click();
   await w3phone.waitForTimeout(500);
   await w3phone.evaluate(() => {
     const el = [...document.querySelectorAll('.plate-head')].find((n) =>
-      n.textContent?.includes('FIG. 3'),
+      n.textContent?.includes('Inside your narrowest'),
     );
     el?.closest('.card')?.scrollIntoView({ block: 'start' });
   });
@@ -204,13 +205,13 @@ try {
   await w3tablet.waitForTimeout(400);
   await w3tablet.getByRole('button', { name: /^3 Light$/ }).click();
   await w3tablet.waitForFunction(
-    () => document.body.textContent?.includes('FIG. 3 — SECTION'),
+    () => document.body.textContent?.includes('Inside your narrowest letter'),
     { timeout: 30000 },
   );
   await w3tablet.waitForTimeout(600);
   await w3tablet.evaluate(() => {
     const el = [...document.querySelectorAll('.plate-head')].find((n) =>
-      n.textContent?.includes('FIG. 3'),
+      n.textContent?.includes('Inside your narrowest'),
     );
     el?.closest('.card')?.scrollIntoView({ block: 'start' });
   });
@@ -441,6 +442,8 @@ try {
 } finally {
   server.kill('SIGTERM');
 }
+
+restorePassedFrames();
 
 for (const w of warnings) console.warn('warning:', w);
 if (errors.length > 0) {

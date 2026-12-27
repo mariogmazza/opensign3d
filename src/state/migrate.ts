@@ -14,6 +14,8 @@ export const CURRENT_SCHEMA = 1;
 
 /** Field-fillers for fields added after a file was written (same version). */
 function fillAddedFields(p: SignProject): SignProject {
+  // Retain saved LED IDs and voltages, including retired ones. The Step 3
+  // gate requires an explicit current-product selection before export.
   const d = defaultProject(p.text);
   return {
     ...p,
