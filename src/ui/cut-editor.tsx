@@ -156,7 +156,7 @@ export function CutEditor() {
         </p>
         <details class="cut-help" onToggle={e=>{
           if(!e.currentTarget.open) guide.current?.pause();
-          else e.currentTarget.scrollIntoView({block:"start"});
+          else guide.current?.parentElement?.scrollIntoView({block:'start',behavior:'instant'});
         }}>
           <summary>How do I move a cut?</summary>
           <video ref={guide} muted playsInline preload="metadata"
@@ -170,7 +170,7 @@ export function CutEditor() {
             if(video?.paused) void video.play().catch(()=>watch(false));
             else video?.pause();
           }}>{watching?'Pause example':'Play example · 5 sec'}</button>
-          <p>On your letter, drag the dashed line and release. Green means pinned. For a precise cut, tap its position below the drawing and use − or + to move 1 mm.</p>
+          <p>Tap a cut position below the drawing. Use − or + for 1 mm steps.</p>
         </details>
         <div class="chip-row" style={{ marginBottom: 12 }}>
           {layout.glyphs.map((g, i) => (
