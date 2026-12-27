@@ -84,6 +84,7 @@ try {
   await phone.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(phone);
   await phone.getByRole('button', { name: /I want to customize everything/ }).click();
+  await phone.getByText('Inspect the hollow letters & dimensions', { exact: true }).click();
   await phone.waitForSelector('.viewport-box canvas', { timeout: 20000 });
   await phone.waitForTimeout(900);
   await shot(phone, 'wave7-step1-phone.png', 'Measured, like a drawing');

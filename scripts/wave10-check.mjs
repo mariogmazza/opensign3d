@@ -104,7 +104,7 @@ async function spinOff(page) {
   if (label && label.includes('on')) await btn.click();
 }
 async function shot(page, name) {
-  await page.screenshot({ path: path.join(outDir, name) });
+  await page.screenshot({ timeout: 90000, path: path.join(outDir, name) });
   console.log(`shot: ${name}`);
 }
 /* ---- Round 6 additions: MEASURED evidence, not eyeballs ----
@@ -516,6 +516,7 @@ try {
   // camera in twice as close and the windows leave the frame.
   // E and F therefore run on a fresh page with the seeded project
   // untouched — the exact path the wave 9 frames were shot on.
+  await phone.close();
   const phone2 = await newPage(browser, 390, 844);
   await phone2.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(phone2);
@@ -582,6 +583,7 @@ try {
   await phone2.waitForTimeout(500);
 
   // ================= Tablet: benchmark frame at 820 =================
+  await phone2.close();
   const tablet = await newPage(browser, 820, 1180);
   await tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(tablet);
@@ -647,6 +649,7 @@ try {
   // the cards are where a customer CHOOSES the font, so they go
   // through the gate like everything else. The user's own word
   // ('Sophia') is the sample on every card.
+  await tablet.close();
   const fc = await newPage(browser, 390, 844);
   await fc.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(fc);

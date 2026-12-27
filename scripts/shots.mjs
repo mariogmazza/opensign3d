@@ -81,6 +81,7 @@ try {
 
   // --- Phone Step 1: type a word, wait for real 3D + plate ---
   await phone.getByRole('button', { name: /I want to customize everything/ }).click();
+  await phone.getByText('Inspect the hollow letters & dimensions', { exact: true }).click();
   await phone.waitForSelector('.viewport-box canvas', { timeout: 20000 });
   const input = phone.locator('.card .word-input').first();
   await input.fill('CAFE');
@@ -289,6 +290,7 @@ try {
   await w4shell.goto(BASE, { waitUntil: 'networkidle' });
   await waitForPlate(w4shell);
   await w4shell.getByRole('button', { name: /I want to customize everything/ }).click();
+  await w4shell.getByText('Inspect the hollow letters & dimensions', { exact: true }).click();
   await w4shell.waitForSelector('.viewport-box canvas', { timeout: 20000 });
   await w4shell.getByRole('button', { name: /Lift the faces/ }).click();
   await w4shell.waitForTimeout(1200); // parts rebuild + a settled 3D frame
@@ -433,6 +435,7 @@ try {
   await w6desk.goto(BASE, { waitUntil: 'networkidle' });
   await waitForPlate(w6desk);
   await w6desk.getByRole('button', { name: /I want to customize everything/ }).click();
+  await w6desk.getByText('Inspect the hollow letters & dimensions', { exact: true }).click();
   await w6desk.waitForSelector('.viewport-box canvas', { timeout: 20000 });
   await w6desk.waitForTimeout(800);
   console.log('desktop 1280 sanity: landing + Step 1 3D rendered, errors counted globally');

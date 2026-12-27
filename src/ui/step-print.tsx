@@ -147,6 +147,7 @@ export function StepPrint() {
   const power = currentPower.value;
   const weather = currentWeather.value;
   const plan = currentPlan.value;
+  const assemblyPanel = useRef<HTMLDetailsElement>(null);
   const [anchorKey, setAnchorKey] = useState<BuyItemKey | null>(null);
   const anchorCtx = { power, led, weather, parts, plan };
   const anchor = anchorKey ? buyItemAnchor(anchorKey, anchorCtx) : null;
@@ -158,6 +159,10 @@ export function StepPrint() {
       return;
     }
     const a = buyItemAnchor(key, anchorCtx);
+    if (assemblyPanel.current) {
+      assemblyPanel.current.open = true;
+      assemblyPanel.current.scrollIntoView({ block: "center" });
+    }
     if (!a) return;
     stageFocus.value =
       a.focusKind === 'psu'
@@ -340,7 +345,7 @@ export function StepPrint() {
           )}
         </Card>
       )}
-      <details>
+      <details ref={assemblyPanel}>
         <summary>View assembly cards</summary>
         <ol class="build-steps">
           <li>Print piece 1 and check the fit.</li>
