@@ -147,7 +147,7 @@ function computePlan(layout: TextLayoutResult): void {
 
 /** Build the channel-letter parts for the current layout+plan+led, then
  *  run the gate. Returns nothing; results land in the signals. */
-async function computeParts(layout: TextLayoutResult): Promise<void> {
+async function computeParts(layout: TextLayoutResult, gen: number): Promise<void> {
   const p = project.value;
   const plan = currentPlan.value;
   const led = currentLed.value;
@@ -190,6 +190,7 @@ async function computeParts(layout: TextLayoutResult): Promise<void> {
   });
 
   const result = await buildSignParts(glyphInputs, params);
+  if (gen !== generation || project.value !== p) return;
   currentKernel.value = result;
   const parts = assemblePartSet({
     glyphMaps,
@@ -254,16 +255,24 @@ async function rebuild(): Promise<void> {
   building.value = true;
   buildError.value = null;
   try {
-    const font = await loadFont(p.fontId);
+    const font = p.fontId.startsWith('custom:')
+      ? await import('../text-layout/private').then(m=>m.restore(p.fontId,p.text))
+      : await loadFont(p.fontId);
     if (gen !== generation) return;
     const layout = layoutText(font, p.text, p.letterHeightMm);
     if (gen !== generation) return;
     currentLayout.value = layout;
     computePlan(layout);
-    await computeParts(layout);
+    await computeParts(layout,gen);
     if (gen !== generation) return;
   } catch (err) {
     if (gen !== generation) return;
+    currentPermit.value = null;
+    currentDisplay.value = null;
+    currentLayout.value = null;
+    currentAssessment.value = null;
+    currentKernel.value = null;
+    currentParts.value = null;
     buildError.value = err instanceof Error ? err.message : String(err);
   } finally {
     if (gen === generation) building.value = false;
@@ -293,6 +302,7 @@ export function startDerived(): void {
     void project.value.cableExit;
     void project.value.voltage;
     void project.value.qualityTarget;
+    currentPermit.value = null;
     scheduleAutosave();
     if (debounce) clearTimeout(debounce);
     debounce = setTimeout(() => void rebuild(), 120);

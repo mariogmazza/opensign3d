@@ -98,6 +98,7 @@ export function fontDef(id: string): FontDef {
 const cache = new Map<string, Promise<opentype.Font>>();
 
 export function loadFont(id: string): Promise<opentype.Font> {
+  if(id.startsWith('custom:')) return import('./private').then(m=>m.restore(id,''));
   const existing = cache.get(id);
   if (existing) return existing;
   const def = fontDef(id);

@@ -1,3 +1,4 @@
+import { FontPicker } from './font-picker';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   project,
@@ -206,7 +207,7 @@ function StepWords() {
     void document.fonts.ready.then(fit);
     window.addEventListener('resize', fit);
     return () => { live = false; window.removeEventListener('resize', fit); };
-  }, [p.text]);
+  }, [p.text,p.fontId,layout]);
   // §1.2: changing depth steers the stage to the side (profile) view
   // so the channel change is visible; the chip under the stage
   // restores the front three-quarter view.
@@ -236,8 +237,9 @@ function StepWords() {
           style={{ textAlign: 'left' }}
           onInput={(e) => updateProject({ text: (e.target as HTMLInputElement).value })}
         />
+        <FontPicker />
         <div class="font-grid" style={{ marginTop: 14 }} ref={gridRef}>
-          {FONTS.map((f) => {
+          {FONTS.filter(f=>f.file || f.id===p.fontId).map((f) => {
             const fs = fontSample(p.text);
             return (
               <button
@@ -270,7 +272,7 @@ function StepWords() {
         <Viewport3DLazy />
         {buildError.value ? (
           <div class="heads-up" style={{ background: 'var(--coral-wash)' }}>
-            Couldn't build those words — try different letters
+            {buildError.value}
           </div>
         ) : (
           <div class="heads-up">

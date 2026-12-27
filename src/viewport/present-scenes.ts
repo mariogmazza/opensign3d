@@ -2704,7 +2704,7 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
    * ~10% closer than the authored distances, and the left pendant
    * sat ~1 m along the view axis, its shade top past the 34°
    * half-FOV. The set moves IN and DOWN (pendants ±0.74, z 0.62,
-   * shade centre 2.12; the column moves against the wall) and the
+   * shade centre 1.96; the column moves against the wall) and the
    * camera rises (see presets below). The Wave 10 audit checks
    * whole pendant shades and all shelf corners at phone AND tablet. */
   /* The shade is a lathe-turned TEARDROP (narrow neck, round
@@ -2721,16 +2721,16 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
   );
   const goldShadeMat = M(0xc9a227, { metal: 0.85, rough: 0.3 });
   for (const px of [-0.74, 0.74]) {
-    cyl(room, 0.006, 0.006, 2.12, M(0x2b2b2e, { rough: 0.5 }), px, 3.34, 0.62, 6).castShadow = false;
+    cyl(room, 0.006, 0.006, 2.28, M(0x2b2b2e, { rough: 0.5 }), px, 3.26, 0.62, 6).castShadow = false;
     const shade = new THREE.Mesh(teardropGeo, goldShadeMat);
-    shade.position.set(px, 2.12, 0.62);
+    shade.position.set(px, 1.96, 0.62);
     shade.castShadow = false;
     room.add(shade);
     pendantShades[px < 0 ? 'pendant-l' : 'pendant-r'] = shade;
-    const bulb = ball(room, 0.032, bulbMat, px, 2.0, 0.62);
+    const bulb = ball(room, 0.032, bulbMat, px, 1.84, 0.62);
     bulb.castShadow = false;
     const pl = new THREE.PointLight(0xffd9a8, 0, 3.5 * s, 1.8);
-    pl.position.set(px * s, 1.92 * s, 0.85 * s);
+    pl.position.set(px * s, 1.76 * s, 0.85 * s);
     root.add(pl);
     pendantLights.push(pl);
   }

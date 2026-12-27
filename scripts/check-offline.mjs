@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 const server = spawn('node', ['node_modules/vite/bin/vite.js', 'preview', '--port', '4175', '--host', '127.0.0.1', '--strictPort'], { cwd: process.cwd(), stdio: 'pipe' });
@@ -42,6 +43,22 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.textContent?.includes("Check passed"), null, { timeout: 30000 });
   await page.getByRole('button', { name: 'Install OpenSign3D' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', {name:/Start my sign/}).click();
+  await page.getByRole('button', {name:/Browse 3,000/}).click();
+  await page.getByPlaceholder('Try Pacifico or bold').fill('Pacifico');
+  await page.locator('.font-results button').filter({hasText:/Pacifico/}).first().waitFor();
+  mkdirSync('../shots',{recursive:true});
+  for(const width of [390,1440]){
+    await page.setViewportSize({width,height:width===390?844:960});
+    await page.locator('.font-tools').screenshot({path:'../shots/font-library-'+width+'.png'});
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('input[type=file][aria-label="Import font file"]').setInputFiles('public/fonts/Anton-Regular.ttf');
+  await page.waitForFunction(()=>window.__os3d.project.value.fontId.startsWith('custom:') && !window.__os3d.stage().building);
+  await wait(1600);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.__os3d?.project.value.fontId.startsWith('custom:') && window.__os3d.layout()?.glyphCount>0);
+  console.log('FONT OK: offline catalog search, local import and restored outlines');
   console.log('OFFLINE OK: app cold-reloaded offline and rebuilt the sign plate');
 } finally {
   await browser?.close();

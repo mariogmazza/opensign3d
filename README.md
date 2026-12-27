@@ -1038,3 +1038,22 @@ the causes; status: AWAITING DESIGN REVIEW (Round 7).
   pillow still reads smooth/bolster-like at the tq angle;
   Bungee's card mini ellipsises long words ("SOP…") — the face
   itself builds and checks clean.
+
+## Choose a font in Step 1
+
+Type your sign first. Choose one of nine starter faces or open **Browse
+3,000+ styles**. Search by name or weight, check the license link, then
+select a style to download it from the pinned Google Fonts repository.
+The search index is cached offline. First use of a catalog font needs
+internet. The index from studio/font-library includes 3,042 fixed styles.
+Some scripts and outline formats may be unsupported.
+
+**Use my own font** accepts a fixed TTF, OTF or WOFF up to 5 MB. Check
+the preview and 3D letters. A missing character means you need a different
+font or wording. Downloaded and imported fonts share local browser storage
+(32 fonts, 30 MB). Only a font identifier travels with the design. Keep
+the original file for other devices and before clearing browser data.
+To remove a font, switch to another face first and open the library.
+
+For interface changes use the three guides in docs/design/web-design-skills.md.
+Follow Remotion guidance for timed visual aids and provide a still alternative.

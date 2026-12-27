@@ -28,10 +28,10 @@ jobs:
           echo "Entry bundle: $bytes bytes gzip-9 (limit 125000)"
           test "$bytes" -le 125000
       - run: npx playwright install --with-deps chromium
+      - run: npm run test:offline
       - run: node scripts/wave9-check.mjs
       - run: node scripts/wave10-check.mjs
       - run: node scripts/check-cut.mjs
-      - run: npm run test:offline
       - run: node scripts/passed-guard.mjs
         if: always()
       - name: Collect review screenshots
