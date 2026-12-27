@@ -16,6 +16,11 @@ are verified on its exact head. See HANDOFF.md and docs/DEVICE-GATE.md.
 - Browser fixtures use real catalog IDs; the screenshot guard restores
   accepted frames to the actual screenshot output folder, rather than
   overwriting tracked review evidence. Added PR validation and bundle budget.
+- Install control captures the browser offer before app startup; it also
+  provides iOS/browser-menu alternatives and standard PNG icons.
+- Cut editor now selects without pinning, saves genuine drags once, preserves
+  connector overrides, cancels without mutation and offers accessible cut
+  selection and 48px hit targets. Added geometry identity and cut tests.
 - Local reproducibility: npm ci, unit tests and production build passed.
   Chromium launcher exists but its binary is absent in the local sandbox;
   Playwright browser download was rejected by its network. Browser and
@@ -27,13 +32,12 @@ are verified on its exact head. See HANDOFF.md and docs/DEVICE-GATE.md.
 2. Fresh Round 8 visual review: bedroom, studio, brick, living, bakery and
    all font cards against the supplied aesthetic benchmark; no alteration
    of the accepted greenery frame. Review artifacts, not old screenshots.
-3. Confirm Cut experience: guided defaults, intuitive manipulation, real
-   piece sizes, connections and print-bed checks on touch layouts.
+3. Confirm the revised Cut interaction in Chromium and on real touch/Pencil:
+   guided defaults, manipulation, connections and print-bed checks.
 4. Verify real 3MF/STL imports and physical iPad/Pencil checklist. Do not
    claim native device or slicer verification from desktop emulation.
-5. Polish install entry and offline PWA on Windows/Android/iOS. Package
-   a normal browser-installable app; any native installer needs a separate
-   build/test gate. Deploy the verified candidate through existing Pages
+5. Verify the install entry and offline PWA on Windows/Android/iOS. A native
+   installer needs a separate build/test gate. Deploy the verified candidate through existing Pages
    only once approved for release.
 
 ### After integration

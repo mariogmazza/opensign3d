@@ -1302,3 +1302,9 @@ button:active {
   }
   button:active { transform: none; }
 }
+
+/* Install stays secondary to the guided start, with the same touch target. */
+os3d-install { display: block; margin-top: 10px; }
+os3d-install[hidden], os3d-install [hidden] { display: none; }
+os3d-install .chip { width: 100%; min-height: 48px; }
+os3d-install .lede { margin: 8px 0 0; }

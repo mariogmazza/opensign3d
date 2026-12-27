@@ -32,6 +32,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node scripts/wave9-check.mjs
       - run: node scripts/wave10-check.mjs
+      - run: node scripts/check-cut.mjs
       - run: npm run test:offline
       - run: node scripts/passed-guard.mjs
         if: always()

@@ -28,10 +28,20 @@ npm run preview    # serve dist/ locally (any static host works)
 `dist/` is fully static — drop it on GitHub Pages or any static host,
 under any base path. There is no backend.
 
+### Install as an app
+
+Open the deployed HTTPS address in Chrome or Edge on Windows/Android,
+then choose **Install OpenSign3D** on the landing page. On iPhone/iPad,
+open Safari, tap Share, then Add to Home Screen. If the browser does not
+offer installation, the button explains the menu-based option. Load the
+app once online so its service worker can cache all required files before
+using it offline. No Node.js, server process, or account is needed to use
+the deployed PWA. A separate native MSI/EXE is not part of this build.
+
 ## Test it
 
 ```sh
-npm test           # Vitest: 103 tests — layout, state, splitting,
+npm test           # Vitest: automated tests — layout, state, splitting,
                    # kernel volumes/witnesses, LED + power + weather
                    # gates, printability, exporters
 npm run shots      # Playwright: full walk at 390×844, 820×1180 and a
@@ -46,9 +56,9 @@ Release additionally requires the physical pass in
 `docs/DEVICE-GATE.md` (real iPad + Pencil) — emulation alone never
 ships.
 
-Playwright uses the locally installed Chromium via a fixed
-`executablePath` in `scripts/shots.mjs` (`playwright install` downloads
-are unreliable in this environment).
+PR validation installs Chromium and runs the release browser suites. For
+a local system Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its binary
+for Wave 9, Wave 10, the guided cut check, and the offline check.
 
 ## What's built (Wave V2-1 = TECH-PLAN Phase 0 + Phase 1)
 

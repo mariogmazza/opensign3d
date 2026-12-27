@@ -174,6 +174,7 @@ describe('stripSample (real scale)', () => {
 
 /* ================= Wave 8A helpers ================= */
 import {
+  buildPartsScene,
   connectorPartIds,
   finishFor,
   focusParts,
@@ -210,6 +211,34 @@ const kit: KitPart[] = [
   kitPart({ id: 'c1-bridge', pieceNumber: null, role: 'connector', printOrder: 4 }),
   kitPart({ id: '01-b-face', pieceNumber: 1, role: 'face', printOrder: 5 }),
 ];
+
+describe('parts scene invalidation', () => {
+  const renderOptions = {
+    colors: { face: '#ffffff', shell: '#333333', base: '#111111' },
+    finish: finishFor('PLA'),
+    focus: { kind: 'none' as const },
+  };
+  it('a geometry edit with the same part ID changes the build key', () => {
+    const original = kitPart({ id: 'same', mesh: {
+      vertProperties: new Float32Array([0, 0, 0, 10, 10, 10]),
+      triVerts: new Uint32Array([0, 1, 0]), numProp: 3, volumeMm3: 1,
+    } });
+    const edited = { ...original, mesh: { ...original.mesh,
+      vertProperties: new Float32Array([0, 0, 0, 20, 10, 10]),
+    } };
+    expect(buildPartsScene([original], renderOptions).buildKey)
+      .not.toBe(buildPartsScene([edited], renderOptions).buildKey);
+  });
+  it('focus and timeline changes reuse geometry instead of building again', () => {
+    const start = buildPartsScene(kit, renderOptions);
+    const focused = buildPartsScene(kit, { ...renderOptions, focus: { kind: 'piece', pieceNumber: 1 } });
+    const timeline = buildPartsScene(kit, { ...renderOptions, visibleOrders: new Set([1]) });
+    expect(focused.buildKey).toBe(start.buildKey);
+    expect(timeline.buildKey).toBe(start.buildKey);
+    expect(focused.states['02-a-base']!.opacity).toBeLessThan(1);
+    expect(timeline.states['01-b-shell']!.visible).toBe(false);
+  });
+});
 
 describe('timelineVisibility (§6.1)', () => {
   it('t=0 → nothing, t=1 → all printOrders', () => {

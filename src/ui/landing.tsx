@@ -5,6 +5,14 @@ import { fontDef } from '../text-layout/fonts';
 import { BigButton, Card, DimensionPlate } from './components';
 import { startWizard } from '../state/ui';
 
+declare module 'preact' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'os3d-install': JSX.HTMLAttributes<HTMLElement>;
+    }
+  }
+}
+
 /**
  * ui-landing (TECH-PLAN §2, module 13; Phase 8 full build per UX §5) —
  * the landing is step 0, inside the app. Bright Studio layout; the hero
@@ -137,6 +145,7 @@ export function Landing() {
         <p style={{ textAlign: 'center', color: 'var(--muted)', fontWeight: 700, fontSize: 13.5, margin: '12px 0 0' }}>
           Free to design · No account · Works on your phone
         </p>
+        <os3d-install />
       </Card>
 
       <Card>

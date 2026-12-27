@@ -10,18 +10,20 @@ export default defineConfig({
     preact(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'fonts/*.ttf', 'fonts/FONTS.md'],
+      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'install.js', 'fonts/*.ttf', 'fonts/FONTS.md'],
       manifest: {
         name: 'OpenSign3D — make a light-up sign',
         short_name: 'OpenSign3D',
         description:
           'Design a 3D-printed LED sign on your phone, guided step by step.',
-        theme_color: '#FFF9F1',
-        background_color: '#FFF9F1',
+        theme_color: '#121212',
+        background_color: '#121212',
         display: 'standalone',
         start_url: './',
         scope: './',
         icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           {
             src: 'icon.svg',
             sizes: 'any',

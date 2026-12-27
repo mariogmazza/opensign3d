@@ -13,10 +13,35 @@ try {
   await page.goto('http://127.0.0.1:4175/', { waitUntil: 'networkidle' });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 60000 });
   await page.waitForFunction(() => document.body.textContent?.includes("Check passed"), null, { timeout: 30000 });
+  const install = page.getByRole('button', { name: 'Install OpenSign3D' });
+  await install.waitFor({ state: 'visible' });
+  // Test the captured prompt contract without claiming a native OS install.
+  const cancelled = await page.evaluate(() => {
+    window.__installPromptCalls = 0;
+    const offer = new Event('beforeinstallprompt', { cancelable: true });
+    offer.prompt = async () => { window.__installPromptCalls++; };
+    offer.userChoice = Promise.resolve({ outcome: 'accepted' });
+    window.dispatchEvent(offer);
+    return offer.defaultPrevented;
+  });
+  if (!cancelled) throw new Error('Install prompt was not captured');
+  await install.click();
+  await page.getByRole('status').filter({ hasText: 'Installation accepted' }).waitFor();
+  if (await page.evaluate(() => window.__installPromptCalls) !== 1) throw new Error('Install prompt was not called once');
+  const manifest = await page.evaluate(async () => {
+    const link = document.querySelector('link[rel="manifest"]');
+    const response = await fetch(link.href);
+    return response.json();
+  });
+  for (const size of ['192x192', '512x512']) {
+    if (!manifest.icons.some(icon => icon.sizes === size && icon.type === 'image/png')) throw new Error('Missing PWA icon: ' + size);
+  }
+  console.log('INSTALL OK: browser install-prompt contract and manifest icons (simulated prompt)');
   await wait(1500);
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.textContent?.includes("Check passed"), null, { timeout: 30000 });
+  await page.getByRole('button', { name: 'Install OpenSign3D' }).waitFor({ state: 'visible' });
   console.log('OFFLINE OK: app cold-reloaded offline and rebuilt the sign plate');
 } finally {
   await browser?.close();
