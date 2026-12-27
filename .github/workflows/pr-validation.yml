@@ -1,8 +1,6 @@
 name: Validate release candidate
 on:
   pull_request:
-  push:
-    branches: [integration/handoff-release-candidate]
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,13 +34,18 @@ jobs:
       - run: npm run test:offline
       - run: node scripts/passed-guard.mjs
         if: always()
+      - name: Collect review screenshots
+        if: always()
+        run: |
+          mkdir -p browser-evidence
+          if [ -d ../shots ]; then cp -a ../shots/. browser-evidence/; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-evidence-${{ github.sha }}
-          path: ../shots/
+          name: browser-evidence-${{ github.event.pull_request.head.sha || github.sha }}
+          path: browser-evidence/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: tested-pwa-${{ github.sha }}
+          name: tested-pwa-${{ github.event.pull_request.head.sha || github.sha }}
           path: dist/

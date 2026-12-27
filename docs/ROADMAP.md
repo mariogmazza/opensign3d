@@ -24,7 +24,10 @@ are verified on its exact head. See HANDOFF.md and docs/DEVICE-GATE.md.
 - Local reproducibility: npm ci, unit tests and production build passed.
   Chromium launcher exists but its binary is absent in the local sandbox;
   Playwright browser download was rejected by its network. Browser and
-  service-worker validation remain unverified here.
+  service-worker validation remain unverified here. GitHub Actions ran
+  Wave 9 successfully; Wave 10 reported a cropped phone studio shelf.
+  The shelf was narrowed and placed against the wall without changing
+  sign scale; exact-head browser verification and review are pending.
 
 ### Release gates (in order)
 1. Exact-head unit, build, bundle, Wave 9, Wave 10, offline and passed-frame

@@ -2704,11 +2704,9 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
    * ~10% closer than the authored distances, and the left pendant
    * sat ~1 m along the view axis, its shade top past the 34°
    * half-FOV. The set moves IN and DOWN (pendants ±0.74, z 0.62,
-   * shade centre 2.18; column centred −0.88 at 0.5 wide) and the
-   * camera rises (see presets below): shade tops now clear the
-   * frame top by ~6° and the column's near corner sits inside
-   * the horizontal frustum — asserted whole-in-frame by the
-   * wave10 anchor audit at phone AND tablet. */
+   * shade centre 2.12; the column moves against the wall) and the
+   * camera rises (see presets below). The Wave 10 audit checks
+   * whole pendant shades and all shelf corners at phone AND tablet. */
   /* The shade is a lathe-turned TEARDROP (narrow neck, round
    * belly, soft point) — the scaled-ball shade read as a gold
    * EGG floating at the frame's corner in the first Round 8
@@ -2777,10 +2775,8 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
 
   /* The white shelving column beside the desk (repetition rule:
    * rows of IDENTICAL white bottles — the Munich wall of product).
-   * Round 8: centred at −0.88 and narrowed to 0.5 m — at −1.08 /
-   * 0.56 wide its near top corner fell outside the phone frame's
-   * horizontal frustum and the column read half-cropped (cause
-   * K). 2.2 m high, four open shelves. */
+   * The 2.2 m column with four open shelves must fit fully across
+   * the phone frame (Round 8, cause K). */
   const shelfMat = M(0xf7f4ee, { rough: 0.6 });
   shelfMat.bumpMap = microNoiseTex();
   shelfMat.bumpScale = 0.2;
@@ -2789,24 +2785,24 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
    * a whole-object claim (Round 8 anchor). */
   const columnMesh = new THREE.Group();
   room.add(columnMesh);
-  /* Round 8, second pass: at centre −0.88 / depth 0.30 the
-   * column's front-top-left bbox corner still projected outside
-   * the phone frustum (ndc x ≈ −1.09) — a tall piece standing
-   * 0.35 m off the wall leans its near top corner out of frame.
-   * It now stands AGAINST the wall like real shelving (centre
-   * −0.84, depth 0.24, z 0.14..0.38); the same corner projects
-   * to ≈ −0.96, inside with margin. */
-  box(columnMesh, 0.04, 2.2, 0.24, shelfMat, -1.08, 1.1, 0.26);
-  box(columnMesh, 0.04, 2.2, 0.24, shelfMat, -0.6, 1.1, 0.26);
-  box(columnMesh, 0.48, 2.2, 0.03, M(0xefe9df, { rough: 0.7 }), -0.84, 1.1, 0.15, false);
+  /* The phone audit found the front/top/left corner still projected
+   * outside the frame. Fit the physical shelving against the wall:
+   * 420 mm wide, 180 mm deep, with all five 54 mm bottles on each
+   * shelf. Keep the right edge outside the sign, not the camera or
+   * actual sign dimensions artificially rescaled. */
+  const columnX = -0.76;
+  const columnZ = 0.13;
+  box(columnMesh, 0.03, 2.2, 0.18, shelfMat, columnX - 0.195, 1.1, columnZ);
+  box(columnMesh, 0.03, 2.2, 0.18, shelfMat, columnX + 0.195, 1.1, columnZ);
+  box(columnMesh, 0.39, 2.2, 0.025, M(0xefe9df, { rough: 0.7 }), columnX, 1.1, 0.053, false);
   const bottleMat = M(0xf3efe6, { rough: 0.35 });
   const capMat = M(0xd8cfbc, { rough: 0.5 });
   for (const sy of [0.35, 0.85, 1.35, 1.85]) {
-    box(columnMesh, 0.48, 0.04, 0.24, shelfMat, -0.84, sy, 0.26, false);
+    box(columnMesh, 0.39, 0.04, 0.18, shelfMat, columnX, sy, columnZ, false);
     for (let i = 0; i < 5; i++) {
-      const bx = -1.03 + i * 0.095;
-      cyl(columnMesh, 0.027, 0.027, 0.11, bottleMat, bx, sy + 0.075, 0.26, 10).castShadow = false;
-      cyl(columnMesh, 0.011, 0.011, 0.03, capMat, bx, sy + 0.145, 0.26, 8).castShadow = false;
+      const bx = columnX + (i - 2) * 0.072;
+      cyl(columnMesh, 0.027, 0.027, 0.11, bottleMat, bx, sy + 0.075, columnZ, 10).castShadow = false;
+      cyl(columnMesh, 0.011, 0.011, 0.03, capMat, bx, sy + 0.145, columnZ, 8).castShadow = false;
     }
   }
 
@@ -2836,7 +2832,7 @@ function buildStudio(sign: SignBuild): PresentBuildResult {
   /* Contact shadows (realism pass): desk, column, pedestal and
    * the pampas vase all pool AO on the floor. */
   contactShadow(room, 2.4, 1.4, 0, 1.05, 0.3);
-  contactShadow(room, 0.85, 0.6, -0.84, 0.26, 0.28);
+  contactShadow(room, 0.75, 0.5, columnX, columnZ, 0.28);
   contactShadow(room, 0.6, 0.6, 1.66, 0.75, 0.28);
   contactShadow(room, 0.55, 0.55, 1.12, 0.72, 0.25);
   const glassMat = M(0xdfe8ea, { rough: 0.08, metal: 0.1 });
