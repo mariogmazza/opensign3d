@@ -82,7 +82,7 @@ export function StepPlace() {
   const weatherSpec: SceneSpec | null =
     displayReady && weather && led
       ? {
-          key: `weather-${p.environment}-${p.depthMm}-${weather.totalDrains}-${weather.glandGlyphIndex}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
+          key: `weather-${p.material}-${p.environment}-${p.depthMm}-${weather.totalDrains}-${weather.glandGlyphIndex}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
           glyphs: 'all',
           view: 'front',
           flipBack: true,
@@ -96,7 +96,7 @@ export function StepPlace() {
   const ctxScene = contextScene(p.environment);
   const envSpec: SceneSpec | null = displayReady
     ? {
-        key: `env-${p.environment}-${p.depthMm}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
+        key: `env-${p.material}-${p.environment}-${p.depthMm}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}`,
         glyphs: 'all',
         view: 'front',
         contextScene: ctxScene,
@@ -144,7 +144,7 @@ export function StepPlace() {
       : null;
   const wiringSpec: SceneSpec | null = wiring
     ? {
-        key: `wiring-${p.psuLocation}-${p.depthMm}-${power?.psu.watts ?? 0}-${power?.psuPos.x ?? ''},${power?.psuPos.y ?? ''}-${weather?.glandGlyphIndex ?? ''}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}-f${focus.kind}${exitFocus ?? ''}${psuDoesntFit ? '-nofit' : ''}`,
+        key: `wiring-${p.material}-${p.psuLocation}-${p.depthMm}-${power?.psu.watts ?? 0}-${power?.psuPos.x ?? ''},${power?.psuPos.y ?? ''}-${weather?.glandGlyphIndex ?? ''}-${p.colors.face}-${p.colors.shell}-${layout?.widthMm ?? 0}-f${focus.kind}${exitFocus ?? ''}${psuDoesntFit ? '-nofit' : ''}`,
         glyphs: 'all',
         view: psuFocus || exitFocus != null ? (psuPlan?.view ?? 'back') : 'front',
         flipBack: !(psuFocus || exitFocus != null),

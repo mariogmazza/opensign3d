@@ -428,6 +428,7 @@ function ensureStage(): boolean {
 
 function disposeGroup(group: THREE.Group): void {
   group.traverse((obj) => {
+    if (obj instanceof THREE.DirectionalLight) obj.shadow.dispose();
     if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Sprite) {
       const like = obj as THREE.Mesh;
       like.geometry?.dispose();
@@ -1601,6 +1602,9 @@ function arbitrate(): void {
       renderer.setSize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      if (reg.spec?.present && builtPresent && builtPresentKey === reg.spec.present.buildKey) {
+        applyPresentUpdate(reg.spec);
+      }
     });
     resizeObs.observe(reg.el);
     builtFor = null; // force rebuild + reframe in the new home

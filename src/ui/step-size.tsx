@@ -117,15 +117,17 @@ export function StepSize() {
   // No planner runs beyond what this memo already did.
   const planByPrinter = useMemo(() => {
     if (!layout) return new Map<string, SplitPlan>();
-    return plansByPrinter(layout.glyphs, {
+    const plans = plansByPrinter(layout.glyphs, {
       depthMm: p.depthMm,
       environment: p.environment,
       flushMount: p.flushMount,
       manualCuts: p.manualCuts,
       customBed: p.customBed,
     });
+    if (plan) plans.set(printer.id, plan);
+    return plans;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, p.depthMm, p.environment, p.flushMount, p.manualCuts, p.customBed]);
+  }, [plan, printer.id, layout, p.depthMm, p.environment, p.flushMount, p.manualCuts, p.customBed]);
   const badgeByPrinter = useMemo(() => {
     const map = new Map<string, number>();
     for (const [id, pl] of planByPrinter) map.set(id, pl.pieces.length);
@@ -135,7 +137,7 @@ export function StepSize() {
   /* Wave 8B §2.2: the bed scene for the SELECTED printer — slabs are
    * the planner's real piece footprints, shelf-packed by the same
    * shelfPack the flat BedPlate uses. */
-  const bedPlan = planByPrinter.get(printer.id) ?? plan;
+  const bedPlan = plan ?? planByPrinter.get(printer.id);
   const loads = bedPlan ? bedLoads(bedPlan, printer) : null;
   const loadIdx = loads ? Math.min(bedLoadIdx, loads.bands - 1) : 0;
   const bedSpec: SceneSpec | null =
