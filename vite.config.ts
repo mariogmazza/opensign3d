@@ -10,7 +10,7 @@ export default defineConfig({
     preact(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'install.js', 'fonts/*.ttf', 'fonts/FONTS.md', 'fonts/catalog.json'],
+      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'install.js', 'fonts/*.ttf', 'fonts/FONTS.md', 'fonts/catalog.json', 'cut-guide.mp4', 'cut-guide.webm'],
       manifest: {
         name: 'OpenSign3D — make a light-up sign',
         short_name: 'OpenSign3D',

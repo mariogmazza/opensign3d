@@ -28,6 +28,12 @@ try {
   await page.getByRole('button', { name: /^2 Size$/ }).click();
   await page.waitForFunction(() => window.__os3d.plan()?.cuts.some(cut => cut.glyphIndex === 0), null, { timeout: 60000 });
   await page.getByRole('button', { name: 'Adjust the cuts' }).click();
+  await page.locator('.cut-help summary').click();
+  await page.getByRole('button',{name:/Play example/}).click();
+  await page.waitForFunction(()=>document.querySelector('.cut-help video').currentTime>0.15);
+  await page.getByRole('button',{name:'Pause example'}).click();
+  await page.locator('.cut-help').screenshot({path:'../shots/cut-help-390.png'});
+  await page.locator('.cut-help summary').click();
   const cut = page.getByRole('group', { name: 'Select a cut' }).getByRole('button').first();
   await cut.click();
   const count = () => page.evaluate(() => window.__os3d.project.value.manualCuts.length);

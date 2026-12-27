@@ -35,6 +35,8 @@ export function CutEditor() {
   const dragRef = useRef<DragState | null>(null);
   const dragStart = useRef(0);
   const [selected, setSelected] = useState<DragState | null>(null);
+  const guide = useRef<HTMLVideoElement>(null);
+  const [watching, watch] = useState(false);
   const penActive = useRef(false);
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -152,6 +154,24 @@ export function CutEditor() {
           Tap a cut to select it, then drag or use the position buttons. Amber cuts are automatic;
           moving one pins it in green. The planner still checks every piece against your printer.
         </p>
+        <details class="cut-help" onToggle={e=>{
+          if(!e.currentTarget.open) guide.current?.pause();
+          else e.currentTarget.scrollIntoView({block:"start"});
+        }}>
+          <summary>How do I move a cut?</summary>
+          <video ref={guide} muted playsInline preload="metadata"
+            aria-label="Sample letter H. Touch the amber line, drag it, then release to pin it in green."
+            onPlay={()=>watch(true)} onPause={()=>watch(false)} onEnded={()=>watch(false)}>
+            <source src={import.meta.env.BASE_URL+'cut-guide.webm'} type="video/webm" />
+            <source src={import.meta.env.BASE_URL+'cut-guide.mp4'} type="video/mp4" />
+          </video>
+          <button type="button" class="chip" onClick={()=>{
+            const video=guide.current;
+            if(video?.paused) void video.play().catch(()=>watch(false));
+            else video?.pause();
+          }}>{watching?'Pause example':'Play example · 5 sec'}</button>
+          <p>On your letter, drag the dashed line and release. Green means pinned. For a precise cut, tap its position below the drawing and use − or + to move 1 mm.</p>
+        </details>
         <div class="chip-row" style={{ marginBottom: 12 }}>
           {layout.glyphs.map((g, i) => (
             <button
