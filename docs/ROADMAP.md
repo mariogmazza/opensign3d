@@ -68,3 +68,13 @@ filled geometry rather than sample counts, and the existing manifold and
 print-kit gates. Local validation: 216/216 unit tests, production build.
 Exact-head browser/Pages validation and physical print verification remain
 separate gates.
+
+## December 29 — browse fonts by actual appearance
+
+Catalog rows now preview the current sign words using each pinned fixed font's
+real path; licenses are retained in a disclosure below the results. Visible-row
+loading, cancellation, and the existing font byte validation keep downloads
+bounded. Unavailable/missing-letter previews are explicit. Selected and
+imported font storage and offline recovery remain unchanged. Tests cover
+real distinct outlines, text changes, aborted downloads, responsive row
+layout and catalog selection; the normal release validation remains required.

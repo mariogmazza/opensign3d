@@ -1315,9 +1315,17 @@ os3d-install .lede { margin: 8px 0 0; }
 .font-tools :focus-visible {outline:3px solid currentColor;outline-offset:2px}
 .font-tools input[type=search]{display:block;width:100%;margin:6px 0;padding:12px;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--muted);border-radius:12px}
 .font-results{max-height:42vh;overflow:auto;padding:5px}
-.font-results>div {display:flex;align-items:center;border-bottom:1px solid var(--hairline)}
-.font-results button:not(.chip){flex:1;text-align:left;background:none;border:none;color:inherit;font:inherit}
-.font-results a{color:inherit;padding:14px 6px}
+.catalog-font-row {border-bottom:1px solid var(--hairline)}
+.font-results .catalog-font-choice{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:center;width:100%;min-height:72px;padding:10px 8px;text-align:left;background:none;border:none;color:inherit;font:inherit}
+.catalog-font-choice:hover{background:var(--paper);border-radius:10px}
+.catalog-font-name{font-size:clamp(14px,3.5vw,16px);line-height:1.35;overflow-wrap:anywhere}
+.catalog-font-sample{display:flex;align-items:center;justify-content:center;min-width:0;min-height:48px;color:var(--ink,#1c2834)}
+.catalog-font-sample svg{display:block;width:100%;height:48px;overflow:visible}
+.catalog-sample-status{font-size:12px;color:var(--muted);text-align:center;line-height:1.35}
+.font-licenses{font-size:13px;color:var(--muted);margin-top:8px}
+.font-licenses summary{cursor:pointer;min-height:44px;display:list-item;padding:12px 0}
+.font-licenses ul{margin:0;padding-left:20px}
+.font-licenses a{display:inline-block;color:inherit;padding:6px 0;overflow-wrap:anywhere}
 .chosen-font{padding:14px;background:var(--paper);border-radius:12px}
 .chosen-font div{font-size:clamp(24px,8vw,40px)}
 @media(prefers-reduced-motion:no-preference){

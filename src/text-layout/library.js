@@ -15,14 +15,16 @@ export function getCatalog(){
 export function upstreamURL(revision,path){
  return 'https://raw.githubusercontent.com/google/fonts/'+revision+'/'+path.split('/').map(encodeURIComponent).join('/');
 }
-export async function fetchFont(url,expected){
+export async function fetchFont(url,expected,signal){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ const abort=()=>controller.abort();
+ if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
  try{
   const res=await fetch(url,{signal:controller.signal});if(!res.ok)throw Error('Font download failed (HTTP '+res.status+').');
   const size=Number(res.headers.get('content-length'));if(size>MAX_FONT_BYTES)throw Error('Font exceeds 5 MB.');
   const data=await res.arrayBuffer();if(!data.byteLength||data.byteLength>MAX_FONT_BYTES||(expected&&data.byteLength!==expected))throw Error('Unexpected font file size.');
   return data;
- }finally{clearTimeout(timer);}
+ }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 let dbPromise;
 function db(){

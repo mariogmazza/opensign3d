@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'preact/hooks';
 import { project,updateProject } from '../state/project';
 import { FONTS } from '../text-layout/fonts';
 import { register } from '../text-layout/private';
+import { CatalogFontSample } from './catalog-font-sample';
 import { getCatalog,listCustom,deleteCustom,getCustom,fetchFont,upstreamURL,fontMatches, MAX_FONT_BYTES,type Row,type Entry } from '../text-layout/library.js';
 
 export function FontPicker(){
@@ -55,13 +56,21 @@ export function FontPicker(){
         }}>Remove</button>}
       </div>)}</>}
       <label>Find a style<input type="search" value={query} placeholder="Try Pacifico or bold" onInput={e=>{search(e.currentTarget.value);more(8)}}/></label>
-      <small>Choose a name to download that style and see your words. Saved styles work offline.</small>
+      <small>Tap a style to use it. Samples show your words. New previews need internet; saved fonts work offline.</small>
       <div role="status">{!catalog?'Waiting for catalog…':results.length?results.length+' styles':'No matches. Try a shorter name.'}</div>
-      <div class="font-results">{results.slice(0,limit).map(f=><div key={f.id}>
-        <button disabled={busy} onClick={()=>choose(f)}>{f.name}</button>
-        <a href={upstreamURL(catalog!.revision,f.licensePath)} target="_blank" rel="noreferrer" aria-label={'License for '+f.name}>License</a>
+      <div class="font-results">{results.slice(0,limit).map(f=><div class="catalog-font-row" key={f.id}>
+        <button type="button" class="catalog-font-choice" disabled={busy} aria-label={f.name} onClick={()=>choose(f)}>
+          <span class="catalog-font-name">{f.name}</span>
+          <CatalogFontSample entry={f} revision={catalog!.revision} text={project.value.text}/>
+        </button>
       </div>)}
       {limit<results.length && <button class="chip" onClick={()=>more(limit+12)}>More styles</button>}</div>
+      {results.length>0 && <details class="font-licenses">
+        <summary>Font licenses</summary>
+        <ul>{results.slice(0,limit).map(f=><li key={f.id}>
+          <a href={upstreamURL(catalog!.revision,f.licensePath)} target="_blank" rel="noreferrer" aria-label={'License for '+f.name}>{f.name} · {f.license}</a>
+        </li>)}</ul>
+      </details>}
     </div>}
   </section>
 }
