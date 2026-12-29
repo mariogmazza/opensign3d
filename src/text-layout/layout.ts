@@ -47,8 +47,51 @@ interface RawRing {
   pts: Point[];
 }
 
+// Target maximum physical deviation from the original font curve (mm).
+// Keep a subdivision cap for pathological imported fonts.
+const CURVE_TOLERANCE_MM = 0.04;
+const MAX_CURVE_DEPTH = 9;
+
+function midpoint(a: Point, b: Point): Point {
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+}
+
+/** Distance to a finite chord: using a segment (not an infinite line)
+ * also detects collinear controls that overshoot the endpoints. */
+function chordDistance(p: Point, a: Point, b: Point): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const length2 = dx * dx + dy * dy;
+  const t = length2 === 0
+    ? 0
+    : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length2));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+/** Adaptive de Casteljau subdivision, with immutable control points.
+ * Every Bézier lies in its control polygon, so once the intermediate
+ * controls are close to the chord the whole curve is too. */
+function flattenCurve(points: Point[], tolerance: number, emit: (x: number, y: number) => void, depth = 0): void {
+  const first = points[0]!;
+  const last = points[points.length - 1]!;
+  if (depth >= MAX_CURVE_DEPTH || points.slice(1, -1).every(p => chordDistance(p, first, last) <= tolerance)) {
+    emit(...last);
+    return;
+  }
+  const left = [first];
+  const right = [last];
+  let row = points;
+  while (row.length > 1) {
+    row = row.slice(1).map((p, i) => midpoint(row[i]!, p));
+    left.push(row[0]!);
+    right.push(row[row.length - 1]!);
+  }
+  flattenCurve(left, tolerance, emit, depth + 1);
+  flattenCurve(right.reverse(), tolerance, emit, depth + 1);
+}
+
 /** Flatten one opentype path (in its own units, y-down) into rings. */
-function flattenCommands(commands: opentype.PathCommand[]): RawRing[] {
+function flattenCommands(commands: opentype.PathCommand[], tolerance: number): RawRing[] {
   const rings: RawRing[] = [];
   let current: RawRing | null = null;
   let cx = 0;
@@ -77,30 +120,12 @@ function flattenCommands(commands: opentype.PathCommand[]): RawRing[] {
       case 'L':
         push(cmd.x, cmd.y);
         break;
-      case 'C': {
-        const steps = 14;
-        for (let i = 1; i <= steps; i++) {
-          const t = i / steps;
-          const mt = 1 - t;
-          const x =
-            mt * mt * mt * cx + 3 * mt * mt * t * cmd.x1 + 3 * mt * t * t * cmd.x2 + t * t * t * cmd.x;
-          const y =
-            mt * mt * mt * cy + 3 * mt * mt * t * cmd.y1 + 3 * mt * t * t * cmd.y2 + t * t * t * cmd.y;
-          push(x, y);
-        }
+      case 'C':
+        flattenCurve([[cx, cy], [cmd.x1, cmd.y1], [cmd.x2, cmd.y2], [cmd.x, cmd.y]], tolerance, push);
         break;
-      }
-      case 'Q': {
-        const steps = 10;
-        for (let i = 1; i <= steps; i++) {
-          const t = i / steps;
-          const mt = 1 - t;
-          const x = mt * mt * cx + 2 * mt * t * cmd.x1 + t * t * cmd.x;
-          const y = mt * mt * cy + 2 * mt * t * cmd.y1 + t * t * cmd.y;
-          push(x, y);
-        }
+      case 'Q':
+        flattenCurve([[cx, cy], [cmd.x1, cmd.y1], [cmd.x, cmd.y]], tolerance, push);
         break;
-      }
       case 'Z':
         if (current && current.pts.length > 0) {
           const [fx, fy] = current.pts[0]!;
@@ -168,7 +193,7 @@ export function layoutText(
       if (glyph.name !== 'space') {
         glyphCount += 1;
         const gPath = glyph.getPath(penX, 0, FONT_SIZE);
-        const rings: Ring[] = flattenCommands(gPath.commands).map((raw) => ({
+        const rings: Ring[] = flattenCommands(gPath.commands, CURVE_TOLERANCE_MM / Math.abs(scale)).map((raw) => ({
           points: raw.pts.map(toMm),
         }));
         if (rings.length > 0) {

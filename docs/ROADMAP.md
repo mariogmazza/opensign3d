@@ -50,3 +50,21 @@ are verified on its exact head. See HANDOFF.md and docs/DEVICE-GATE.md.
 - Material finishes, touch/accessibility and saved-photo motion polish.
 - Continue 30 FPS on-demand rendering, worker bounds and accurate kit
   exports. Benchmark realistic phone/tablet sizes without fake physics.
+
+## December 29 — font outline fidelity
+
+A curve-sampling regression made rounded letters angular: updating the pen
+position during fixed-step Bézier sampling also changed the curve's original
+start. Quadratic and cubic commands now retain their true control points and
+subdivide to a 0.04 mm target chord error, with a depth limit of nine
+subdivisions per command. Straight segments and counters remain intact.
+This shared layout feeds both the preview and the printable mesh kernel;
+the PWA build regenerates the precache automatically. Existing saved designs
+regenerate from the original text/font, with no schema change.
+
+Regression coverage includes exact synthetic curve comparisons at 50 and
+400 mm, the bundled Sacramento "Sophia" layout, silhouette diversity based on
+filled geometry rather than sample counts, and the existing manifold and
+print-kit gates. Local validation: 216/216 unit tests, production build.
+Exact-head browser/Pages validation and physical print verification remain
+separate gates.
