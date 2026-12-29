@@ -1042,11 +1042,15 @@ the causes; status: AWAITING DESIGN REVIEW (Round 7).
 ## Choose a font in Step 1
 
 Type your sign first. Choose one of nine starter faces or open **Browse
-3,000+ styles**. Search by name or weight, check the license link, then
-select a style to download it from the pinned Google Fonts repository.
-The search index is cached offline. First use of a catalog font needs
-internet. The index from studio/font-library includes 3,042 fixed styles.
-Some scripts and outline formats may be unsupported.
+3,000+ styles**. Search by name or weight and compare the real outline
+samples of your own sign words next to each font name. Tap the sample or
+name to select it; open **Font licenses** below the list for source
+licenses. Samples load only as their rows come into view and do not save
+or select the font. The search index and selected fonts work offline;
+new catalog previews and downloads need internet. The index from
+studio/font-library includes 3,042 fixed styles. A sample that cannot be
+loaded or lacks your letters shows an explicit message, never a substitute
+typeface.
 
 **Use my own font** accepts a fixed TTF, OTF or WOFF up to 5 MB. Check
 the preview and 3D letters. A missing character means you need a different
