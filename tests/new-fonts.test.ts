@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseFont, layoutText } from '../src/text-layout/layout';
+import { parseFont, layoutText, type Ring } from '../src/text-layout/layout';
 import { FONTS, fontDef } from '../src/text-layout/fonts';
 import { layoutLeds } from '../src/led/layout';
 import { ledProduct } from '../src/led/products';
@@ -16,7 +16,7 @@ import { defaultProject } from '../src/state/project';
  * (Bungee), serif display (Playfair Display), rounded (Baloo 2).
  * Every one must parse, lay out real glyph rings, take an LED
  * layout without NaNs, and expose a genuinely different silhouette
- * (advance widths must differ from the library's existing faces —
+ * (advance widths or the actual filled outlines must differ from the existing faces —
  * "genuinely different in character", not more of the same).
  */
 
@@ -73,26 +73,29 @@ describe('Wave 10 fix-round fonts (Mario, 2026-12-22)', () => {
   });
 
   it('the four silhouettes genuinely differ from each other and the old faces', () => {
-    /* Character = advance width AND outline complexity (ring point
-     * count). Text faces at the same cap height legitimately share
-     * advance widths (Jost 'Sign' is 406 mm vs Poppins' 402 mm) —
-     * what must differ is the drawing itself: Jost lays 967 outline
-     * points where Poppins lays 777, Playfair 1,693 (serif detail),
-     * Bungee 544 (simple block forms). A face that matched an old
-     * one on BOTH would be the same skeleton wearing a new name. */
-    const shape = new Map<string, { w: number; pts: number }>();
+    // Compare actual filled silhouettes, not tessellation vertex counts:
+    // visually identical outlines may have different polygon densities.
+    function inside(x: number, y: number, rings: Ring[]): boolean {
+      let filled = false;
+      for (const { points } of rings) {
+        for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+          const [ax, ay] = points[j]!, [bx, by] = points[i]!;
+          if ((ay > y) !== (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay)) filled = !filled;
+        }
+      }
+      return filled;
+    }
+    const shape = new Map<string, { w: number; mask: boolean[] }>();
     for (const def of FONTS) {
-      const font = loadBundled(def.file);
-      const l = layoutText(font, 'Sign', 200);
-      shape.set(def.id, {
-        w: Math.round(l.widthMm),
-        pts: l.glyphs.reduce((s, g) => s + g.rings.reduce((a, r) => a + r.points.length, 0), 0),
-      });
+      const l = layoutText(loadBundled(def.file), 'Sign', 200);
+      const mask = Array.from({ length: 80 * 40 }, (_, i) =>
+        inside((i % 80 + 0.5) / 80 * l.widthMm, (Math.floor(i / 80) + 0.5) / 40 * l.heightMm, l.rings));
+      shape.set(def.id, { w: l.widthMm, mask });
     }
     const differs = (a: string, b: string) => {
-      const A = shape.get(a)!;
-      const B = shape.get(b)!;
-      return Math.abs(A.w - B.w) > 4 || Math.max(A.pts, B.pts) / Math.min(A.pts, B.pts) > 1.15;
+      const A = shape.get(a)!, B = shape.get(b)!;
+      const changed = A.mask.filter((v, i) => v !== B.mask[i]).length / A.mask.length;
+      return Math.abs(A.w - B.w) > 4 || changed > 0.03;
     };
     const all = [...NEW_IDS, 'anton', 'archivo-black', 'poppins-bold', 'great-vibes', 'sacramento'];
     for (let i = 0; i < NEW_IDS.length; i++) {
