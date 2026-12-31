@@ -22,16 +22,16 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(base, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => document.body.textContent.includes('Check passed'), null, { timeout: 60000 });
+  await page.getByRole('navigation', { name: 'Workflow' }).waitFor();
   await page.evaluate(() => window.__os3d.updateProject({ text: 'BAKERY', letterHeightMm: 250, printerId: 'a1-mini', manualCuts: [] }));
-  await page.getByRole('button', { name: /I want to customize everything/ }).click();
-  await page.getByRole('button', { name: /^2 Size$/ }).click();
+  await page.getByRole('navigation', { name: 'Workflow' }).getByRole('button', { name: 'Split', exact: true }).click();
   await page.waitForFunction(() => window.__os3d.plan()?.cuts.some(cut => cut.glyphIndex === 0), null, { timeout: 60000 });
-  await page.getByRole('button', { name: 'Adjust the cuts' }).click();
+  await page.getByRole('button', { name: /^(Adjust the cuts|Edit cuts)$/ }).click();
   await page.locator('.cut-help summary').click();
   await page.getByRole('button',{name:/Play example/}).click();
   await page.waitForFunction(()=>document.querySelector('.cut-help video').currentTime>0.15);
   await page.getByRole('button',{name:'Pause example'}).click();
+  mkdirSync('../shots', { recursive: true });
   await page.locator('.cut-help').screenshot({path:'../shots/cut-help-390.png'});
   await page.locator('.cut-help summary').click();
   const cut = page.getByRole('group', { name: 'Select a cut' }).getByRole('button').first();
@@ -48,7 +48,6 @@ try {
   await page.getByRole('button', { name: 'Dovetail slide key', exact: true }).click();
   await page.waitForFunction(() => window.__os3d.project.value.manualCuts[0]?.connector === 'dovetail');
   if (await count() !== 1) throw new Error('Connector editing duplicated the cut');
-  mkdirSync('../shots', { recursive: true });
   await page.screenshot({ path: '../shots/cut-guided-phone.png', fullPage: true });
   await page.getByRole('button', { name: 'Remove this cut' }).click();
   await page.waitForFunction(() => window.__os3d.project.value.manualCuts.length === 0);

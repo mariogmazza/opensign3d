@@ -1,19 +1,11 @@
-import {Showcase} from './showcase'
-import { FontPicker } from './font-picker';
+import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import {
-  project,
-  updateProject,
-  clampLetterHeight,
-  clampDepth, starterProject,
-} from '../state/project';
-import { currentLayout, currentLed, building, buildError } from '../state/derived';
-import { FONTS, fontDef, fontSample } from '../text-layout/fonts';
-import { Card, StepBar, DimensionPlate, StepperSheet, STEP_NAMES } from './components';
-import { step, goToStep, backToLanding, cutEditorOpen, facesLifted, presentOpen } from '../state/ui';
-import { stageFocus, stageView } from '../state/preview';
-import { spotStrengthForVerdict } from '../viewport/scene-data';
-import type { DiffusionVerdict } from '../led/layout';
+import { project, starterProject, type SignProject } from '../state/project';
+import { currentLayout, buildError } from '../state/derived';
+import { step, goToStep, backToLanding, cutEditorOpen, presentOpen, facesLifted } from '../state/ui';
+import { stageFocus } from '../state/preview';
+import { StudioDesign } from './studio-design';
+import { StudioMark, Icon } from './studio-icons';
 import { StepSize } from './step-size';
 import { StepLight } from './step-light';
 import { StepPlace } from './step-place';
@@ -47,350 +39,133 @@ function CutEditorLazy() {
   return <Comp />;
 }
 
-/**
- * Three.js is the heaviest thing in the app and the landing + Step 1
- * text entry must never wait on it (TECH-PLAN §1.1, Phase 9 diet): the
- * viewport chunk loads on first wizard render, behind a same-size
- * placeholder so the layout never jumps.
- */
-type ViewportComponent = typeof import('../viewport/Viewport3D').Viewport3D;
-
-function Viewport3DLazy() {
-  const [Comp, setComp] = useState<ViewportComponent | null>(null);
+function Canvas() {
+  const [Stage, setStage] = useState<typeof import('./studio-stage').StudioStage>();
+  const [failed, fail] = useState(false);
   useEffect(() => {
     let live = true;
-    void import('../viewport/Viewport3D').then((m) => {
-      if (live) setComp(() => m.Viewport3D);
-    });
-    return () => {
-      live = false;
-    };
+    import('./studio-stage').then(m => { if (live) setStage(() => m.StudioStage); }).catch(() => fail(true));
+    return () => { live = false; };
   }, []);
-  if (!Comp) {
-    return (
-      <div class="viewport-box" role="status" aria-label="Loading the 3D view">
-        <p class="viewport-status">Warming up the 3D view…</p>
-      </div>
-    );
+  if (failed) return <button class="chip" onClick={() => location.reload()}>Reload 3D view</button>;
+  return Stage ? <Stage /> : <p class="studio-loading" role="status">Preparing the 3D view…</p>;
+}
+
+const tools = [
+  [1,'Text','text'], [3,'Light','light'], [4,'Place','place'], [5,'Look','look'],
+] as const;
+const titles = ['','Sign setup','Print layout','Lighting','Installation','Finishes','Review & export'];
+const stages = [[1,'Design'], [2,'Split'], [6,'Review']] as const;
+
+// Keep history across trips to the template gallery. Only the draft is persisted.
+let past: SignProject[] = [], future: SignProject[] = [];
+let previous = project.peek();
+let moving = false;
+const historyCounts = signal([0, 0]);
+project.subscribe(next => {
+  if (next.id !== previous.id) { past = []; future = []; }
+  else if (next !== previous && !moving) {
+    past = [...past.slice(-39), previous];
+    future = [];
   }
-  return <Comp />;
+  previous = next;
+  historyCounts.value = [past.length, future.length];
+});
+
+function move(forward: boolean) {
+  const next = (forward ? future : past).pop();
+  if (!next) return;
+  (forward ? past : future).push(project.peek());
+  moving = true;
+  try { project.value = { ...next, updatedAt: new Date().toISOString() }; }
+  finally { moving = false; }
 }
 
-export function Wizard() {
-  const s = step.value;
-  useEffect(()=>{window.scrollTo(0,0)},[s]);
-  const lastStepRef = useRef(1);
-  // Wave 8 §0.2: stage focus never leaks across steps.
-  useEffect(() => {
-    stageFocus.value = { kind: 'none' };
-    lastStepRef.current = s;
-  }, [s]);
-  return (
-    <>
-      <div class="journey" role="navigation" aria-label="Steps" style={{ marginBottom: 16 }}>
-        {STEP_NAMES.map((name, i) => (
-          <button
-            key={name}
-            type="button"
-            class="chip"
-            aria-pressed={s === i + 1}
-            onClick={() => goToStep(i + 1)}
-          >
-            {i + 1} {name}
-          </button>
-        ))}
-      </div>
-
-      {/* Motion (Canva pass 2, §2.3 step change): the 3D stage above
-       * is the persistent shared element; the panel below it slides
-       * 12 px in the direction of travel + fades, keyed per step so
-       * every step change replays it. Direction from the step delta. */}
-      <div class="step-panel" key={s} data-dir={s >= lastStepRef.current ? 'fwd' : 'back'}>
-        {cutEditorOpen.value && s === 2 ? (
-          <CutEditorLazy />
-        ) : (
-          <>
-            {s === 1 && <StepWords />}
-            {s === 2 && <StepSize />}
-          </>
-        )}
-        {s === 3 && <StepLight />}
-        {s === 4 && <StepPlace />}
-        {s === 5 && <StepLook />}
-        {s === 6 && <StepPrint />}
-      </div>
-
-      <StepBar
-        step={s}
-        onBack={() => (s === 1 ? backToLanding() : goToStep(s - 1))}
-        onNext={() => {
-          if (s < 6) return goToStep(s + 1);
-          if (!confirm('Start another sign? This will replace the current autosaved design.')) return;
-          history.replaceState(null, '', location.pathname);
-          project.value = starterProject();
-          backToLanding();
-          window.scrollTo(0, 0);
-        }}
-        nextLabel={s === 6 ? 'Done — start another sign' : undefined}
-        isLast={s === 6}
-      />
-      {presentOpen.value && <PresentLazy />}
-    </>
-  );
-}
-
-/* ---------------- Step 1 — Words (functional, Phase 1) ---------------- */
-
-/** §1.2 glow-evenness strip (Type B): a warm gradient bar with dots
- *  at the real LED pitch scaled to the strip width; blur/opacity come
- *  from the verdict table (even 0, scallop 0.35 blurred, dots 0.85). */
-function GlowStrip(props: { verdict: DiffusionVerdict; pitchMm: number; widthMm: number }) {
-  const W = 300;
-  const strength = spotStrengthForVerdict(props.verdict);
-  const spacing = props.widthMm > 0 && props.pitchMm > 0 ? (W * props.pitchMm) / props.widthMm : 0;
-  const dots: number[] = [];
-  if (strength > 0 && spacing >= 3) {
-    for (let x = spacing / 2; x < W; x += spacing) dots.push(x);
-  }
-  return (
-    <svg class="glow-strip" viewBox={`0 0 ${W} 14`} height="14" role="img" aria-label="Glow evenness preview">
-      <defs>
-        <linearGradient id="depth-glow-grad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#FFE9A8" />
-          <stop offset="0.5" stop-color="#FFC53D" />
-          <stop offset="1" stop-color="#FFE9A8" />
-        </linearGradient>
-        <filter id="depth-glow-blur" x="-20%" y="-60%" width="140%" height="220%">
-          <feGaussianBlur stdDeviation="1.1" />
-        </filter>
-      </defs>
-      <rect x="0" y="1" width={W} height="12" rx="6" fill="url(#depth-glow-grad)" />
-      {dots.map((x) => (
-        <circle
-          key={x}
-          cx={x}
-          cy="7"
-          r={Math.max(1.6, Math.min(4.2, spacing * 0.46))}
-          fill="#FFFFFF"
-          opacity={strength}
-          filter={props.verdict === 'scallop' ? 'url(#depth-glow-blur)' : undefined}
-        />
-      ))}
-    </svg>
-  );
-}
-
-/* Round 8 (critic, font cards): the sample must NEVER truncate.
- * fontSample() sizes by character count only, but faces differ
- * wildly in advance width (Archivo Black / Poppins Bold / Bungee
- * overflowed and ellipsised the user's word). After render, every
- * sample's TRUE width is measured with its loaded webfont and the
- * size shrunk until it fits the card — re-run on text change and
- * on resize. The wave10 check asserts no card ever overflows. */
-function fitFontSamples(root: HTMLElement) {
-  const ctx = document.createElement('canvas').getContext('2d');
-  if (!ctx) return;
-  root.querySelectorAll<HTMLElement>('.font-card .sample').forEach((el) => {
-    const base = Number(el.dataset.basePx || 40);
-    ctx.font = `${base}px ${getComputedStyle(el).fontFamily}`;
-    const w = ctx.measureText(el.textContent ?? '').width;
-    if (w <= 0 || el.clientWidth <= 0) return;
-    // 0.97 headroom: the 2px shadow offset + script swashes.
-    el.style.fontSize = `${Math.max(9, Math.floor(base * Math.min(1, (el.clientWidth * 0.97) / w) * 2) / 2)}px`;
-  });
-}
-
-function StepWords() {
-  const p = project.value;
-  const layout = currentLayout.value;
-  const led = currentLed.value;
-  const def = fontDef(p.fontId);
-  const [sheetOpen, setSheetOpen] = useState(false);
+export function Wizard(){
+  const s=step.value, cutting=s===2 && cutEditorOpen.value;
+  const phase=s===2?1:s===6?2:0;
+  const p=project.value;
+  const counts = historyCounts.value;
+  const panel=useRef<HTMLDivElement>(null), help=useRef<HTMLDialogElement>(null);
   const [expanded,expand]=useState(false);
-  const gridRef = useRef<HTMLDivElement>(null);
-  // Shrink-to-fit for the font-card samples (see fitFontSamples):
-  // run once the webfonts are usable (a fallback face measures
-  // narrower and would re-truncate on swap-in) and on resize.
-  useEffect(() => {
-    let live = true;
-    const fit = () => { if (live && gridRef.current) fitFontSamples(gridRef.current); };
-    void document.fonts.ready.then(fit);
-    window.addEventListener('resize', fit);
-    return () => { live = false; window.removeEventListener('resize', fit); };
-  }, [p.text,p.fontId,layout,expanded]);
-  // §1.2: changing depth steers the stage to the side (profile) view
-  // so the channel change is visible; the chip under the stage
-  // restores the front three-quarter view.
-  const changeDepth = (mm: number) => {
-    updateProject({ depthMm: clampDepth(mm) });
-    stageView.value = 'side';
+  useEffect(()=>{
+    stageFocus.value={kind:'none'};
+    if(s!==2) cutEditorOpen.value=false;
+    panel.current?.scrollTo(0,0);
+  },[s,cutting]);
+  useEffect(()=>{
+    const key=(e:KeyboardEvent)=>{
+      if (!(e.metaKey||e.ctrlKey) || e.key.toLowerCase()!=='z' || (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]') || presentOpen.peek() || help.current?.open) return;
+      e.preventDefault();move(e.shiftKey);
+    };
+    window.addEventListener('keydown',key);
+    return ()=>window.removeEventListener('keydown',key);
+  },[]);
+  const navigate=(next:number)=>{
+    expand(false);
+    cutEditorOpen.value=false;
+    goToStep(next);
+    panel.current?.scrollTo(0,0);
   };
-  const verdictWord = !led
-    ? ''
-    : led.diffusion.verdict === 'even'
-      ? 'Even glow'
-      : led.diffusion.verdict === 'scallop'
-        ? 'Slight ripple likely'
-        : 'Dots will show';
-
-  return (
-    <>
-      <Card>
-        <h2 class="question">What should it say?</h2>
-        <p class="lede">Type your words and watch the sign. Pick a lettering style below.</p>
-        <input
-          class="word-input"
-          type="text"
-          value={p.text}
-          maxLength={24}
-          aria-label="Your words"
-          style={{ textAlign: 'left' }}
-          onInput={(e) => updateProject({ text: (e.target as HTMLInputElement).value })}
-        />
-        <Showcase/>
-        <div class="font-grid" style={{ marginTop: 14 }} ref={gridRef}>
-          {FONTS.filter((f,i)=>i<3 || expanded && f.file || f.id===p.fontId).map((f) => {
-            const fs = fontSample(p.text);
-            return (
-              <button
-                key={f.id}
-                type="button"
-                class="font-card"
-                aria-pressed={p.fontId === f.id}
-                onClick={() => updateProject({ fontId: f.id })}
-              >
-                <span
-                  class={`sample ${fs.isExample ? 'sample-example' : ''}`}
-                  data-base-px={fs.fontSizePx}
-                  style={{
-                    fontFamily: `'${f.cssFamily}', sans-serif`,
-                    fontSize: `${fs.fontSizePx}px`,
-                    ['--sample-shell' as string]: p.colors.shell,
-                  }}
-                >
-                  {fs.sample}
-                </span>
-                <span class="fname">{f.cardName}</span>
-                <span class="fblurb">{f.blurb}</span>
-              </button>
-            );
-          })}
+  const reset=()=>{
+    if (!confirm('Start a new sign? This replaces the current draft on this device.')) return;
+    history.replaceState(null,'',location.pathname);
+    project.value=starterProject(); facesLifted.value=false; navigate(1);
+  };
+  return <main class={'studio'+(expanded?' panel-expanded':'')}>
+    <header class="studio-bar">
+      <button type="button" class="studio-project" aria-label="Project and templates" title="Project, templates and install" onClick={backToLanding}>
+        <StudioMark/><span>{p.text.trim() || 'Untitled sign'}</span><Icon name="down"/>
+      </button>
+      <nav aria-label="Workflow" class="studio-phases">
+        {stages.map(([id,label],i)=><button key={id} aria-current={phase===i?'step':undefined} onClick={()=>navigate(id)}>
+          <span aria-hidden="true">{i+1}</span>{label}
+        </button>)}
+      </nav>
+      <div class="studio-actions">
+        <button aria-label="Undo" title="Undo" disabled={!counts[0]} onClick={()=>move(false)}><Icon name="undo"/></button>
+        <button aria-label="Redo" title="Redo" disabled={!counts[1]} onClick={()=>move(true)}><Icon name="redo"/></button>
+        <button aria-label="Studio guide" title="Studio guide" onClick={()=>help.current?.showModal()}><Icon name="help"/></button>
+        <button class="studio-export" onClick={()=>navigate(6)} title="Review and export"><Icon name="export"/>Export</button>
+      </div>
+    </header>
+    <div class="studio-canvas">{!presentOpen.value && <Canvas/>}
+    </div>
+    <aside class="studio-inspector" aria-label="Sign controls">
+      <div class="studio-head">
+        <div><h1>{cutting?'Edit cuts':titles[s]}</h1>
+          <button class="studio-expand" aria-label={expanded?'Show model':'Expand controls'} aria-expanded={expanded} onClick={()=>expand(!expanded)}><Icon name={expanded?'down':'expand'}/></button>
         </div>
-        <button class="quiet" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Fewer styles':'More styles'}</button>
-        <FontPicker />
-      </Card>
-      <details><summary>Inspect the hollow letters & dimensions</summary>
-      <Card className="viewport-card">
-        <Viewport3DLazy />
-        {buildError.value ? (
-          <div class="heads-up" style={{ background: 'var(--coral-wash)' }}>
-            {buildError.value}
-          </div>
-        ) : (
-          <div class="heads-up">
-            That's your real sign in 3D — hollow letters, exactly as they'll print. Drag with a
-            finger to spin it, pinch to zoom.
-          </div>
-        )}
-        <div class="chip-row" style={{ marginTop: 12 }}>
-          <button
-            type="button"
-            class="chip"
-            aria-pressed={facesLifted.value}
-            onClick={() => (facesLifted.value = !facesLifted.value)}
-          >
-            {facesLifted.value ? 'Put the faces back' : 'Lift the faces — see inside'}
-          </button>
-          {stageView.value === 'side' && (
-            <button
-              type="button"
-              class="chip"
-              onClick={() => (stageView.value = 'three-quarter')}
-            >
-              Back to the front view
-            </button>
-          )}
+        {phase===0 && <nav aria-label="Design tools" class="studio-tabs">{tools.map(([id,label,icon])=>
+          <button key={id} aria-pressed={s===id} onClick={()=>goToStep(id)}><Icon name={icon}/>{label}</button>)}</nav>}
+      </div>
+      <div class="studio-scroll" ref={panel}>
+        <div class="studio-content" key={cutting?'cuts':s}>
+          {s===1 && <StudioDesign/>}
+          {s===2 && (cutting?<CutEditorLazy/>:<StepSize/>)}
+          {s===3 && <StepLight/>}
+          {s===4 && <StepPlace/>}
+          {s===5 && <StepLook/>}
+          {s===6 && <StepPrint/>}
         </div>
-      </Card>
-
-      <Card>
-        <h2 class="question" style={{ fontSize: 22 }}>
-          Measured, like a drawing
-        </h2>
-        <p class="lede">Tap a blue measurement on the drawing to change it.</p>
-        <DimensionPlate
-          figLabel="Your sign, to scale"
-          layout={layout}
-          letterHeightMm={p.letterHeightMm}
-          fallbackText={p.text}
-          fontFamily={`'${def.cssFamily}', sans-serif`}
-          onTapDimension={() => setSheetOpen(true)}
-          note={
-            building.value ? (
-              <>Building…</>
-            ) : layout ? (
-              <>
-                <b>✓ Check passed</b> — {layout.glyphCount} letters, real outlines,{' '}
-                {Math.round(layout.widthMm)} × {Math.round(layout.heightMm)} mm.
-              </>
-            ) : (
-              <>Building…</>
-            )
-          }
-        />
-        <div style={{ marginTop: 16 }}>
-          <p class="try-label" style={{ margin: '0 0 8px' }}>
-            How deep are the letters?
-          </p>
-          <div class="stepper-row">
-            <button
-              type="button"
-              class="step-btn"
-              aria-label="Less deep"
-              onClick={() => changeDepth(p.depthMm - 4)}
-            >
-              −
-            </button>
-            <div class="step-value">
-              {p.depthMm} mm<small>Deeper letters glow more evenly</small>
-            </div>
-            <button
-              type="button"
-              class="step-btn"
-              aria-label="Deeper"
-              onClick={() => changeDepth(p.depthMm + 4)}
-            >
-              +
-            </button>
-          </div>
-          {p.lightingMode !== 'none' && led && (
-            <>
-              <p class="scene-note depth-glow-line">
-                Depth {p.depthMm} mm · room for the light to spread{' '}
-                {Math.round(led.diffusion.dMm)} mm · {verdictWord}
-              </p>
-              <GlowStrip verdict={led.diffusion.verdict} pitchMm={led.diffusion.pMm} widthMm={layout?.widthMm ?? 0} />
-              <p class="scene-note">Preview — glow prediction, checked properly in Step 3</p>
-            </>
-          )}
-        </div>
-      </Card></details>
-
-      <StepperSheet
-        open={sheetOpen}
-        title="Letter height"
-        sub="How tall each letter is. Bigger letters need a bigger printer — we'll split them if we have to."
-        value={p.letterHeightMm}
-        unit="mm"
-        min={50}
-        max={400}
-        step={10}
-        onChange={(v) => updateProject({ letterHeightMm: clampLetterHeight(v) })}
-        onClose={() => setSheetOpen(false)}
-      />
-    </>
-  );
+      </div>
+      <footer class="studio-footer">
+        {phase!==0 && <button class="studio-prev" aria-label={cutting?'Back to print layout':phase===1?'Back to design':'Back to split'} onClick={()=>navigate(cutting?2:phase===1?1:2)}><Icon name="back"/></button>}
+        {phase===2 ? <button class="studio-new" onClick={reset}>Start a new sign</button> :
+          <button class="studio-continue" onClick={()=>navigate(phase===0?2:6)} disabled={!currentLayout.value?.glyphCount || !!buildError.value}>
+            {phase===0?'Continue to split':'Review print kit'}<Icon name="next"/>
+          </button>}
+      </footer>
+    </aside>
+    <dialog class="studio-help" ref={help}>
+      <form method="dialog"><button aria-label="Close guide"><Icon name="close"/></button></form>
+      <h2>OpenSign3D</h2>
+      <p><b>Design</b> Enter the text and set its size. Use Light, Place and Look to choose lighting, installation and colors.</p>
+      <p><b>Split</b> Choose your printer and inspect any cuts. Letters that fit can stay whole.</p>
+      <p><b>Review</b> Check materials, resolve warnings and download the print kit.</p>
+      <p>Your draft autosaves in this browser. Open the project name for templates and installation.</p>
+      <os3d-install/>
+    </dialog>
+    {presentOpen.value && <PresentLazy/>}
+  </main>;
 }
-
-
-

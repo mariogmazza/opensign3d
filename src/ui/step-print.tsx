@@ -1,4 +1,3 @@
-import { Showcase } from './showcase';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { project } from '../state/project';
 import {
@@ -32,7 +31,10 @@ import { SceneLazy } from './scene-lazy';
 import { totalGrams } from '../kernel/part-set';
 import { material } from '../data/materials';
 import { buildKitZip, build3mf, buildStlZip, buildDxf, buildFacesSvg } from '../export/exporters';
-import { Card, BigButton } from './components';
+import { BigButton } from './components';
+import { FixButtons } from './fix-buttons';
+import { goToStep } from '../state/ui';
+import './studio-output.css';
 
 /**
  * Step 6 — Print & build (Phase 4). The kit: every piece in print
@@ -61,13 +63,11 @@ export function StepPrint() {
     };
   }, []);
 
-  const firstError = assessment?.verdicts.find((v) => v.level === 'error');
+  const errors = assessment?.verdicts.filter((v) => v.level === 'error') ?? [];
   const blocked = !permit;
   const blockedReason = building.value
-    ? 'Drafter is still building your pieces…'
-    : firstError
-      ? `${firstError.id} — ${firstError.message}`
-      : 'The checks have not passed this design yet.';
+    ? 'Building print parts…'
+    : 'Print checks are pending.';
 
   const slug =
     p.name
@@ -148,6 +148,7 @@ export function StepPrint() {
   const weather = currentWeather.value;
   const plan = currentPlan.value;
   const assemblyPanel = useRef<HTMLDetailsElement>(null);
+  const [assemblyOpen, setAssemblyOpen] = useState(false);
   const [anchorKey, setAnchorKey] = useState<BuyItemKey | null>(null);
   const anchorCtx = { power, led, weather, parts, plan };
   const anchor = anchorKey ? buyItemAnchor(anchorKey, anchorCtx) : null;
@@ -250,39 +251,51 @@ export function StepPrint() {
 
   return (
     <>
-      <Card className="victory">
-        <h1>{permit ? 'Your sign is ready!' : 'Checking your sign'}</h1>
-        {permit && (
-          <div class="sparks" aria-hidden="true">
-            ✦　·　✧　·　✦
-          </div>
-        )}
-        <Showcase />
+      <section class="studio-output-section output-review" aria-labelledby="print-ready-heading">
+        <h2 class="output-heading" id="print-ready-heading">
+          {permit ? 'Ready to print' : building.value ? 'Checking print readiness' : 'Print checks'}
+        </h2>
         {permit ? (
-          <div class="summary">
-            <b>{pieceCount} pieces</b>
-            <span>
-              ≈ {Math.round(totalGrams(ordered))} g · {mat.name}
-            </span>
-            <span>Print piece 1 first to check the fit.</span>
-          </div>
+          <>
+            <dl class="output-stats">
+              <div><dt>Pieces</dt><dd>{pieceCount}</dd></div>
+              <div><dt>Filament</dt><dd>≈ {Math.round(totalGrams(ordered))} g</dd></div>
+              <div><dt>Material</dt><dd>{mat.name}</dd></div>
+            </dl>
+            <p class="output-note">Print piece 1 first to check the fit.</p>
+          </>
+        ) : errors.length > 0 && !building.value ? (
+          <ul class="output-checks">
+            {errors.map((verdict, index) => (
+              <li key={`${verdict.id}-${index}`} class="output-status error">
+                <span>{verdict.message.replace('Step 1', 'Design')}</span>
+                <div class="output-actions">
+                  <FixButtons verdict={verdict} />
+                  {!verdict.fix && <button type="button" class="chip" onClick={() => goToStep(verdict.step)}>
+                    Open {(['Design', 'Split', 'Light', 'Place', 'Look', 'Review'] as const)[verdict.step - 1]}
+                  </button>}
+                </div>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <p role="alert">{blockedReason}</p>
+          <p role="status">{blockedReason}</p>
         )}
-        <div style={{ display: 'grid', gap: 12 }}>
+        <div class="output-actions">
           <BigButton
             disabled={blocked}
             onClick={() => permit && download(`${slug}-kit.zip`, buildKitZip(permit), 'application/zip')}
           >
             Download full print kit (ZIP)
           </BigButton>
-          <div style={{ marginTop: 14 }}>
-            <button class="quiet" onClick={openPresent}>
-              {building.value || !currentDisplay.value
-                ? 'Building your sign…'
-                : 'Present my sign — see it in its place'}
-            </button>
-          </div>
+          <button
+            class="ghost-button output-present"
+            type="button"
+            disabled={building.value || !currentDisplay.value}
+            onClick={openPresent}
+          >
+            Present my sign
+          </button>
           {note && <p role="status">{note}</p>}
           <details>
             <summary>More formats · 3MF, STL, DXF, SVG</summary>
@@ -290,13 +303,13 @@ export function StepPrint() {
               disabled={blocked}
               onClick={() => permit && download(`${slug}.3mf`, build3mf(permit), 'model/3mf')}
             >
-              3MF — all pieces, named, in print order
+              Download 3MF
             </BigButton>
             <BigButton
               disabled={blocked}
               onClick={() => permit && download(`${slug}-stl.zip`, buildStlZip(permit), 'application/zip')}
             >
-              STL — one file per piece (ZIP)
+              Download STL files (ZIP)
             </BigButton>
             <div class="chip-row">
               <button
@@ -318,22 +331,14 @@ export function StepPrint() {
             </div>
           </details>
         </div>
-        <p class="lede" style={{ marginTop: 14 }}>
-          {p.environment === 'indoor'
-            ? 'Indoor use only. Choose an outdoor location in Place to add weather features.'
-            : `This sign carries its weather kit in the shapes: ${permit ? permit.kernel.weather.reduce((s, o) => s + o.drainsApplied, 0) : '…'} weep holes, the cable gland boss, and the face gasket cords are all in the part list above.`}
-        </p>
-      </Card>
+        {p.environment !== 'indoor' && permit && <p class="output-note">
+          Weather kit included · {permit.kernel.weather.reduce((sum, feature) => sum + feature.drainsApplied, 0)} weep holes, cable gland and face gaskets.
+        </p>}
+      </section>
 
       {permit && permit.power.lit && (
-        <Card>
-          <h2 class="question" style={{ fontSize: 22 }}>
-            The buy list
-          </h2>
-          <p class="lede">
-            What the kit can't print — the same list that's in START-HERE.txt, from the wiring plan the checks
-            approved.
-          </p>
+        <details class="studio-output-disclosure">
+          <summary>Buy list</summary>
           {m8 && (
             <m8.BuyRows
               permit={permit}
@@ -343,9 +348,13 @@ export function StepPrint() {
               onToggle={toggleAnchor}
             />
           )}
-        </Card>
+        </details>
       )}
-      <details ref={assemblyPanel}>
+      <details
+        class="studio-output-disclosure"
+        ref={assemblyPanel}
+        onToggle={(e) => setAssemblyOpen(e.currentTarget.open)}
+      >
         <summary>View assembly cards</summary>
         <ol class="build-steps">
           <li>Print piece 1 and check the fit.</li>
@@ -353,14 +362,8 @@ export function StepPrint() {
           {permit?.power.lit && <li>Follow the wiring plan before closing the faces.</li>}
           <li>Fit the faces and check the finished sign.</li>
         </ol>
-        <Card>
-          <h2 class="question" style={{ fontSize: 22 }}>
-            Watch it come together
-          </h2>
-          <p class="lede">
-            Your sign, assembling itself in print order — every part lands in its finished place.
-          </p>
-          <span class="honesty-chip">Exact — your real shapes</span>
+        <section aria-labelledby="assembly-heading">
+          <h3 class="output-heading" id="assembly-heading">Watch it come together</h3>
           {p.lightingMode !== 'none' && m8 && (
             <m8.BuyFocusChips
               ctx={anchorCtx}
@@ -373,14 +376,13 @@ export function StepPrint() {
               }
             />
           )}
-          <div style={{ marginTop: 10 }}>
+          {assemblyOpen && <div style={{ marginTop: 10 }}>
             <SceneLazy
               spec={buildSpec}
               label="Your sign assembling itself in print order"
               legend={['Parts appear in print order, in their finished places — piece 1 is your fit test.']}
             />
-          </div>
-          {blocked && <p class="scene-note">Downloads are locked — {blockedReason}</p>}
+          </div>}
           <div class="build-controls">
             <button
               type="button"
@@ -408,50 +410,38 @@ export function StepPrint() {
           <p class="build-label" aria-live="polite">
             {buildLabel}
           </p>
-        </Card>
+        </section>
       </details>
-      <details>
-        <summary>Print order & piece dimensions</summary>{' '}
-        <Card>
-          <h2 class="question">Print & build</h2>
-          <p class="lede">
-            {blocked
-              ? 'The kit stays locked until every red check is fixed — go back to Step 5, the fixes are buttons.'
-              : `Everything checked and ready: ${ordered.length} printable parts in ${pieceCount} pieces, about ${Math.round(totalGrams(ordered))} g of ${mat.name}. Piece 1 is your fit-test piece — print it first.`}
-          </p>
-          {building.value || !parts ? (
-            <p class="lede">Drafter is building your pieces…</p>
-          ) : (
-            <ul class="num-list piece-list">
-              {ordered.map((pt) => (
-                <li key={pt.id}>
-                  <button
-                    type="button"
-                    class="piece-rowbtn"
-                    aria-label={`Show the build up to part ${pt.printOrder}: ${pt.name}`}
-                    onClick={() => scrubTo(pt.printOrder)}
-                  >
-                    <b>
-                      {pt.printOrder}. {pt.name}
-                    </b>{' '}
-                    — {pt.sizeMm.map((v) => Math.round(v)).join(' × ')} mm · {pt.grams.toFixed(0)} g
-                    {pt.pieceNumber === 1 && pt.printOrder <= 3 ? ' · fit test first' : ''}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {blocked && (
-            <div class="check-row error" style={{ marginTop: 12 }}>
-              <p>✕ Downloads locked — {blockedReason}</p>
-            </div>
-          )}
-          {note && (
-            <div class="check-row ready" style={{ marginTop: 12 }}>
-              <p>{note}</p>
-            </div>
-          )}
-        </Card>
+      <details class="studio-output-disclosure">
+        <summary>Print order and part dimensions</summary>
+        {building.value || !parts ? (
+          <p class="output-note">Building print parts…</p>
+        ) : (
+          <ul class="num-list piece-list">
+            {ordered.map((pt) => (
+              <li key={pt.id}>
+                <button
+                  type="button"
+                  class="piece-rowbtn"
+                  aria-label={`Show the build up to part ${pt.printOrder}: ${pt.name}`}
+                  onClick={() => {
+                    scrubTo(pt.printOrder);
+                    if (assemblyPanel.current) {
+                      assemblyPanel.current.open = true;
+                      assemblyPanel.current.scrollIntoView({ block: 'start' });
+                    }
+                  }}
+                >
+                  <b>
+                    {pt.printOrder}. {pt.name}
+                  </b>{' '}
+                  — {pt.sizeMm.map((v) => Math.round(v)).join(' × ')} mm · {pt.grams.toFixed(0)} g
+                  {pt.pieceNumber === 1 && pt.printOrder <= 3 ? ' · fit test first' : ''}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </details>
     </>
   );

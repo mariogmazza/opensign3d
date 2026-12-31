@@ -1,4 +1,3 @@
-import {Scale} from './scale'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { project, updateProject, clampLetterHeight } from '../state/project';
 import {
@@ -12,7 +11,7 @@ import { PRINTERS, resolvePrinter } from '../data/printers';
 import { MATERIALS, MATERIAL_IDS, material } from '../data/materials';
 import { assessStep2 } from '../checks/step2';
 import { CONNECTORS, type SplitPlan } from '../splitting/planner';
-import { Card, BigButton, StepperSheet } from './components';
+import { BigButton, StepperSheet } from './components';
 type BedPlateComponent = typeof import('./bedplate').BedPlate;
 /** The flat bed plan rides its own chunk (bundle cap) — it is a
  *  below-the-stage detail view; a same-size note shows while it lands. */
@@ -37,16 +36,17 @@ import {
   wallScene,
 } from '../viewport/scene-data';
 import { BedMini, FinishStrip } from './minis';
+import './studio-output.css';
 import { stageView } from '../state/preview';
 import { cutEditorOpen } from '../state/ui';
 
 const SIZE_CARDS = [
-  { label: 'Desk', mm: 100, sub: 'A name plate, a shelf sign' },
-  { label: 'Wall', mm: 150, sub: 'The classic shop-wall size' },
-  { label: 'Shopfront', mm: 250, sub: 'Big and readable from the street' },
+  { label: 'Desk', mm: 100 },
+  { label: 'Wall', mm: 150 },
+  { label: 'Shopfront', mm: 250 },
 ];
 
-/** Step 2 — Size & printer (Phase 2, fully functional). */
+/** Print bed, fit checks, and cut layout. */
 export function StepSize() {
   const p = project.value;
   const layout = currentLayout.value;
@@ -57,6 +57,8 @@ export function StepSize() {
   const [bedPlanOpen, setBedPlanOpen] = useState(
     () => typeof window !== 'undefined' && window.innerWidth >= 760,
   );
+  const stageDetails = useRef<HTMLDetailsElement>(null);
+  const [stageOpen, setStageOpen] = useState(false);
   const [bedLoadIdx, setBedLoadIdx] = useState(0);
   const [pulseSeq, setPulseSeq] = useState(0);
   const verdicts = assessStep2(p, plan);
@@ -240,21 +242,45 @@ export function StepSize() {
 
   return (
     <>
-      <Card>
-        <h2 class="question">How big?</h2>
-        <p class="lede">Pick a size card, or tap the measurement on the drawing below.</p>
-        <div class="size-grid">
+      <section class="studio-output-section" aria-labelledby="split-printer-heading">
+        <h2 id="split-printer-heading" class="output-heading">Printer fit</h2>
+        <label class="output-field">
+          <span>Printer</span>
+          <select value={printer.id} onChange={(e) => pickPrinter(e.currentTarget.value)}>
+            {PRINTERS.map((preset) => (
+              <option key={preset.id} value={preset.id}>{preset.maker} {preset.name}</option>
+            ))}
+            {p.customBed && <option value="custom">My printer (custom bed)</option>}
+          </select>
+        </label>
+        <dl class="output-stats">
+          <div><dt>Build volume</dt><dd>{printer.bed.x} × {printer.bed.y} × {printer.bed.z} mm</dd></div>
+          <div><dt>Pieces</dt><dd>{plan?.pieces.length ?? '—'}</dd></div>
+          <div><dt>Cuts</dt><dd>{plan?.cuts.length ?? '—'}</dd></div>
+        </dl>
+        {verdicts.filter((v) => v.level !== 'ready').map((v) => (
+          <p key={v.message} class={`output-status ${v.level}`}>
+            {v.message.replace('Step 1', 'Design')}
+          </p>
+        ))}
+        <BigButton blue disabled={!plan || building.value} onClick={() => (cutEditorOpen.value = true)}>
+          Adjust the cuts
+        </BigButton>
+      </section>
+
+      <details class="studio-output-disclosure">
+        <summary>Letter size</summary>
+        <div class="output-size-presets">
           {SIZE_CARDS.map((s) => (
             <button
               key={s.label}
               type="button"
-              class="size-card"
+              class="chip"
               aria-pressed={p.letterHeightMm === s.mm}
               onClick={() => pickSize(s.mm)}
             >
-              <Scale kind={s.label}/><span class="size-name">{s.label}</span>
-              <span class="size-mm">{s.mm} mm letters</span>
-              <span class="size-sub">{s.sub}</span>
+              <span>{s.label}</span>
+              <small>{s.mm} mm</small>
             </button>
           ))}
         </div>
@@ -279,11 +305,10 @@ export function StepSize() {
             +
           </button>
         </div>
-      </Card>
+      </details>
 
-      <Card>
-        <h2 class="question">Printer fit</h2>
-<p>{p.printerId==='a1-mini'?'Any modern printer · 180 mm bed':printer.name} · Automatic splitting</p><details><summary>I know my exact printer</summary>        <p class="lede">Pick it once — we remember it. The badge is the real piece count on that bed.</p>
+      <details class="studio-output-disclosure">
+        <summary>Compare printers</summary>
         <div class="printer-grid">
           {PRINTERS.map((pr) => {
             const pieces = badgeByPrinter.get(pr.id);
@@ -312,7 +337,10 @@ export function StepSize() {
             );
           })}
         </div>
-        <p class="try-label" style={{ marginTop: 16 }}>What are the letters printed from?</p>
+      </details>
+
+      <details class="studio-output-disclosure">
+        <summary>Material and connectors</summary>
         <div class="chip-row">
           {MATERIAL_IDS.map((id) => (
             <button
@@ -328,8 +356,7 @@ export function StepSize() {
           ))}
         </div>
         <p class="lede" style={{ margin: '10px 0 0' }}>
-          {mat.name} · {finish.label} finish: {mat.environmentNote} Seams glue with:{' '}
-          {mat.seamAdhesive.toLowerCase()}.
+          {mat.environmentNote} Seam adhesive: {mat.seamAdhesive.toLowerCase()}.
         </p>
         <label class="flush-toggle">
           <input
@@ -338,7 +365,7 @@ export function StepSize() {
             onChange={(e) => updateProject({ flushMount: (e.target as HTMLInputElement).checked })}
           />
           <span class="check-box" aria-hidden="true" />
-          <span>My sign mounts flat against the wall (flush) — picks hidden flat connectors</span>
+          <span>Flush mount with hidden connectors</span>
         </label>
         {plan && plan.cuts.length > 0 && (
           <button
@@ -346,22 +373,25 @@ export function StepSize() {
             class="chip"
             style={{ marginTop: 10 }}
             aria-pressed={ctx === 'back'}
-            onClick={() => (stageView.value = 'back')}
+            onClick={() => {
+              stageView.value = 'back';
+              if (stageDetails.current) {
+                stageDetails.current.open = true;
+                stageDetails.current.scrollIntoView({ block: 'nearest' });
+              }
+            }}
           >
             See the back of the sign
           </button>
-        )}</details>
-      </Card>
+        )}
+      </details>
 
-      <Card>
-        <h2 class="question" style={{ fontSize: 22 }}>
-          See how it splits
-        </h2>
-        <p class="lede">
-          {plan?.oversize
-            ? `Your sign is bigger than the ${printer.name} bed — no problem. It prints in ${plan.pieces.length} pieces and joins like this.`
-            : `Everything fits the ${printer.name} bed whole — no cuts needed.`}
-        </p>
+      <details
+        class="studio-output-disclosure"
+        ref={stageDetails}
+        onToggle={(e) => setStageOpen(e.currentTarget.open)}
+      >
+        <summary>See how it splits</summary>
         <div class="chip-row context-row" role="group" aria-label="Stage context">
           {(
             [
@@ -408,7 +438,7 @@ export function StepSize() {
             </button>
           </div>
         )}
-        <SceneLazy
+        {stageOpen && <SceneLazy
           spec={stageSpec}
           label={
             ctx === 'wall'
@@ -420,7 +450,7 @@ export function StepSize() {
                   : 'Your sign in 3D with the cut planes where it splits'
           }
           legend={stageLegend}
-        />
+        />}
         {ctx === 'wall' && layout && (
           <>
             <span class="honesty-chip preview">Preview — for scale</span>
@@ -435,8 +465,7 @@ export function StepSize() {
             <span class="honesty-chip">Exact — your real shapes</span>
             <p class="scene-note bed-caption">
               Exact sizes — piece outlines at true scale on the {printer.name}&rsquo;s usable
-              bed, {Math.round(loads.usable.x)} × {Math.round(loads.usable.y)} mm. Tap a piece
-              in Step 5 to see it in 3D.
+              bed, {Math.round(loads.usable.x)} × {Math.round(loads.usable.y)} mm.
             </p>
           </>
         )}
@@ -454,7 +483,7 @@ export function StepSize() {
         >
           {bedPlanOpen ? '▴ Hide the flat bed plan' : '▾ See the flat bed plan'}
         </button>
-        {bedPlanOpen && (
+        {stageOpen && bedPlanOpen && (
         <div
           onClick={(e) => {
             if ((e.target as Element).closest('.plate')) setSheetOpen(true);
@@ -471,7 +500,7 @@ export function StepSize() {
                 verdicts.map((v) => (
                   <span key={v.message} class={`verdict ${v.level}`}>
                     {v.level === 'error' ? '✕ ' : v.level === 'warning' ? '⚠ ' : ''}
-                    {v.message}{' '}
+                    {v.message.replace('Step 1', 'Design')}{' '}
                   </span>
                 ))
               )
@@ -481,7 +510,7 @@ export function StepSize() {
         )}
         {plan && plan.cuts.length > 0 && (
           <>
-            <p class="try-label">The joins, already chosen for you</p>
+            <p class="try-label">Connectors</p>
             <ul class="cut-list">
               {plan.cuts.map((cut) => {
                 const g = layout?.glyphs[cut.glyphIndex];
@@ -498,22 +527,13 @@ export function StepSize() {
                 );
               })}
             </ul>
-            <BigButton blue onClick={() => (cutEditorOpen.value = true)}>
-              Adjust the cuts
-            </BigButton>
           </>
         )}
-      </Card>
+      </details>
 
       {plan && (
-        <Card>
-          <h2 class="question" style={{ fontSize: 22 }}>
-            The pieces, in print order
-          </h2>
-          <p class="lede">
-            Piece 1 is always your fit-test piece — print it first, test a joint and the LED
-            strip fit, then print the rest largest-first.
-          </p>
+        <details class="studio-output-disclosure">
+          <summary>Piece dimensions and print order</summary>
           <ol class="piece-list">
             {plan.pieces.map((piece) => (
               <li key={piece.number} class={piece.isFitTest ? 'fit-test' : ''}>
@@ -532,13 +552,13 @@ export function StepSize() {
               </li>
             ))}
           </ol>
-        </Card>
+        </details>
       )}
 
       <StepperSheet
         open={sheetOpen}
         title="Letter height"
-        sub="Tap Done and the bed plate redraws — watch the piece count change."
+        sub="Changes update the bed layout and piece count."
         value={p.letterHeightMm}
         unit="mm"
         min={50}

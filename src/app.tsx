@@ -9,23 +9,8 @@ function Editor() {
     void import('./ui/wizard').then(m => setWizard(() => m.Wizard)).catch(() => fail(true));
   }, []);
   if (failed) return <button class="chip" onClick={() => location.reload()}>Reload the editor</button>;
-  return Wizard ? <Wizard /> : <p role="status">Opening your sign…</p>;
+  return Wizard ? <Wizard /> : <p class="studio-loading" role="status">Opening your sign…</p>;
 }
-
 export function App() {
-  const v = view.value;
-  return (
-    <div class={`app-frame ${v !== 'wizard' ? 'no-stepbar' : ''}`}>
-      <header class="topbar">
-        <div class="logo" aria-hidden="true">
-          S
-        </div>
-        <div class="brand">
-          OpenSign3D
-          <small>Make a light-up sign</small>
-        </div>
-      </header>
-      {v !== 'wizard' ? <Landing /> : <Editor />}
-    </div>
-  );
+  return view.value === 'wizard' ? <Editor /> : <Landing />;
 }

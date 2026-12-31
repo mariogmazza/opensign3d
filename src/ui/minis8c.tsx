@@ -264,7 +264,7 @@ export function GalleryMinis() {
   }, []);
   return (
     <div ref={ref}>
-      <p class="lede">Previews — tap one to make it yours; the glow is drawn properly in Step 3.</p>
+      <p class="lede">Choose a template to replace the text and font in this draft.</p>
       <div class="gallery-row">
         {GALLERY.map((g) => {
           const layout = layouts?.get(g.word);
