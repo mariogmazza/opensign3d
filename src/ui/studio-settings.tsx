@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import './studio-settings.css';
 
 const paths = {
@@ -22,10 +22,18 @@ export function SettingIcon({ name }: { name: keyof typeof paths }) {
   );
 }
 
-export function SettingDetails({ title, children }: { title: string; children: ComponentChildren }) {
+export function SettingDetails({ title, children, reveal }: { title: string; children: ComponentChildren; reveal?: object }) {
   const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!reveal || !panel.current) return;
+    panel.current.open = true;
+    setOpen(true);
+    const frame = requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [reveal]);
   return (
-    <details class="setting-details" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details ref={panel} class="setting-details" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{title}</summary>
       {open && <div class="setting-content">{children}</div>}
     </details>

@@ -255,7 +255,7 @@ export function StepLook() {
         ))}
       </section>
 
-      <SettingDetails title="Assembled sign preview">
+      <SettingDetails title="Assembled sign preview" reveal={focus.kind === 'none' ? undefined : focus}>
         <button
           type="button"
           class="chip"

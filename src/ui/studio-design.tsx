@@ -15,6 +15,7 @@ function DimensionField({ label, value, min, max, step, normalize, set }: {
   normalize: (value: number) => number;
   set: (value: number) => void;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <label class="design-field">
       <span>{label}</span>
@@ -22,12 +23,14 @@ function DimensionField({ label, value, min, max, step, normalize, set }: {
         <input
           type="number"
           inputMode="decimal"
-          value={value}
+          value={draft ?? value}
+          onInput={(event) => setDraft(event.currentTarget.value)}
           min={min}
           max={max}
           step={step}
           onBlur={({ currentTarget: input }) => {
             const next = Number.isFinite(input.valueAsNumber) ? normalize(input.valueAsNumber) : value;
+            setDraft(null);
             input.value = String(next);
             if (next !== value) set(next);
           }}

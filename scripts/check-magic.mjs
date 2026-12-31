@@ -30,6 +30,16 @@ try {
   await click('Redo');
   assert.equal(await sign.inputValue(), 'FRESH');
   await click('Undo');
+  const height = page.getByRole('spinbutton', { name: 'Letter height' });
+  const originalHeight = await height.inputValue();
+  await height.fill('17');
+  // Force a layout rebuild while the dimension field still has focus.
+  await page.evaluate(() => window.__os3d.updateProject({ text: 'DRAFT' }));
+  await page.waitForFunction(() => window.__os3d.layout()?.glyphCount === 5 && !window.__os3d.stage().building);
+  assert.equal(await height.inputValue(), '17');
+  await height.fill(originalHeight);
+  await height.blur();
+  await click('Undo');
   await click('Expand controls');
   await click('Show model');
   await click('Project and templates');
@@ -53,6 +63,11 @@ try {
     await fits();
     console.log(tool, 'fits phone');
   }
+  await page.getByText('Print pieces and inspection', { exact: true }).click();
+  await page.locator('.piece-rowbtn').first().click();
+  const previewPanel = page.locator('details').filter({ hasText: 'Assembled sign preview' });
+  await previewPanel.locator('.setting-content').waitFor();
+  assert.ok(await previewPanel.evaluate(el => el.open));
   for (const phase of ['Split', 'Review']) {
     await workflow.getByRole('button', { name: phase, exact: true }).click();
     await settled();
