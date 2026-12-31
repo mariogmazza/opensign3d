@@ -14,8 +14,10 @@ try {
   const page = await ctx.newPage();
   await page.goto('http://127.0.0.1:4175/', { waitUntil: 'networkidle' });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 60000 });
-  await page.waitForFunction(() => document.body.textContent?.includes("Check passed"), null, { timeout: 30000 });
-  const install = page.getByRole('button', { name: 'Install OpenSign3D' });
+  await page.waitForFunction(() => window.__os3d?.layout()?.glyphCount > 0 && !window.__os3d.stage().building, null, { timeout: 30000 });
+  const guide = page.getByRole('button', { name: 'Studio guide' });
+  await guide.click();
+  const install = page.getByRole('dialog').getByRole('button', { name: 'Install OpenSign3D' });
   await install.waitFor({ state: 'visible' });
   // Test the captured prompt contract without claiming a native OS install.
   const cancelled = await page.evaluate(() => {
@@ -42,9 +44,10 @@ try {
   await wait(1500);
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => document.body.textContent?.includes("Check passed"), null, { timeout: 30000 });
-  await page.getByRole('button', { name: 'Install OpenSign3D' }).waitFor({ state: 'visible' });
-  await page.getByRole('button', {name:/I want to customize everything/}).click();
+  await page.waitForFunction(() => window.__os3d?.layout()?.glyphCount > 0 && !window.__os3d.stage().building, null, { timeout: 30000 });
+  await guide.click();
+  await install.waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Close guide' }).click();
   await page.getByRole('button', {name:/Browse 3,000/}).click();
   await page.getByPlaceholder('Try Pacifico or bold').fill('Pacifico');
   await page.locator('.font-results button').filter({hasText:/Pacifico/}).first().waitFor();
@@ -75,7 +78,7 @@ try {
   const previewPage = await previewCtx.newPage();
   try {
     await previewPage.goto('http://127.0.0.1:4175/');
-    await previewPage.getByRole('button', { name: /I want to customize everything/ }).click();
+    await previewPage.getByRole('navigation', { name: 'Design tools' }).waitFor();
     await previewPage.evaluate(() => window.__os3d.updateProject({ text: 'Sophia' }));
     const initialFont = await previewPage.evaluate(() => window.__os3d.project.value.fontId);
     await previewPage.getByRole('button', { name: /Browse 3,000/ }).click();

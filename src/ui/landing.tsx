@@ -1,13 +1,13 @@
-import { Scale } from './scale';
+import { StudioMark } from './studio-icons';
 import { Showcase } from './showcase';
-import { view, goToStep } from '../state/ui';
+import { goToStep } from '../state/ui';
 import { currentPermit, currentAssessment, buildError } from '../state/derived';
 import { printerById } from '../data/printers';
 import { useEffect, useState } from 'preact/hooks';
-import { project, updateProject } from '../state/project';
+import { project } from '../state/project';
 import { currentLayout } from '../state/derived';
 import { fontDef } from '../text-layout/fonts';
-import { Card } from './components';
+
 import { startWizard } from '../state/ui';
 
 declare module 'preact' {
@@ -33,7 +33,7 @@ function GalleryLazy() {
     };
   }, []);
   if (!Comp)
-    return <p class="lede">Previews — tap one to make it yours; the glow is drawn properly in Step 3.</p>;
+    return <p class="lede">Loading templates…</p>;
   return <Comp />;
 }
 
@@ -43,23 +43,7 @@ export function Landing() {
   const def = fontDef(p.fontId);
   const layout = currentLayout.value;
 
-  // Deep-link hand-off (UX §5): words in the URL become the hero words.
-  useEffect(() => {
-    try {
-      const fromQuery = new URLSearchParams(window.location.search).get('words');
-      const fromHash = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('words');
-      const words = (fromQuery ?? fromHash)?.slice(0, 24);
-      if (words && words !== project.value.text) updateProject({ text: words });
-    } catch {
-      /* a malformed link never blocks the front door */
-    }
-  }, []);
-
-  // A design in progress (created earlier, edited since) earns a quiet
-  // resume chip — autosave means it is exactly where they left it.
-
-  const magic = view.value === 'magic',
-    ready = currentPermit.value;
+  const ready = currentPermit.value;
   const issue = currentAssessment.value?.verdicts.find((v) => v.level === 'error');
   const printer = printerById(p.printerId);
   const begin = () => {
@@ -67,91 +51,31 @@ export function Landing() {
     window.scrollTo(0, 0);
   };
   return (
-    <main class="welcome" key={String(magic)}>
-      {magic && <h1>Meet your sign</h1>}
-      <Showcase />
-      {!magic ? (
-        <>
-          <h1>Your words, glowing — printed at home, lit with real LEDs</h1>
-          <button
-            class="big-button pulse"
-            onClick={() => {
-              view.value = 'magic';
-              window.scrollTo(0, 0);
-            }}
-          >
-            Make my sign in 60 seconds →
-          </button>
-          <button class="quiet" onClick={begin}>
-            I want to customize everything
-          </button>
-          <div class="benefits">
-            <span>Automatic fit</span>
-            <span>Wiring plan</span>
-            <span>Print-ready files</span>
-          </div>
-          <Card>
-            <h2>How it works</h2>
-            <p>
-              Choose your words and glow.
-              <br />
-              We check the fit and plan the wiring.
-              <br />
-              Download your kit and print the first piece.
-            </p>
-            <os3d-install />
-          </Card>
-          <GalleryLazy />
-          <small>{layout ? 'Check passed · Letter outlines measured' : 'Measuring letters…'}</small>
-          <p>Free to design · No account · Works on your phone</p>
-        </>
-      ) : (
-        <>
+    <main class="project-home">
+      <header class="project-head">
+        <strong><StudioMark /> OpenSign3D</strong>
+        <button onClick={begin}>Back to studio</button>
+      </header>
+      <div class="project-layout">
+        <Showcase />
+        <section>
+          <h1>{p.text || 'Untitled sign'}</h1>
           <div class="summary">
-            <b>
-              {p.text} · {def.cardName}
-            </b>
-            <span>
-              {p.letterHeightMm === 150 && <Scale kind="Wall" />}
-              {p.letterHeightMm === 150 ? 'Wall · ' : ''}
-              {p.letterHeightMm} mm letters
-            </span>
-            <span>{p.lightingMode === 'front' ? 'Glowing front' : p.lightingMode}</span>
-            <span>
-              {p.environment === 'indoor' ? 'Indoors' : p.environment} · {p.material.toUpperCase()}
-              {p.environment === 'indoor' && p.material === 'petg' ? ' (recommended)' : ''}
-            </span>
+            <span>{def.cardName} · {p.letterHeightMm} mm letters</span>
+            <span>{p.material.toUpperCase()} · {printer?.name ?? 'Custom printer'}</span>
           </div>
-          <p>
-            {p.printerId === 'a1-mini'
-              ? 'Any modern printer · assumes a 180 × 180 mm bed'
-              : (printer?.name ?? 'Custom printer')}
-            <br />
-            We split oversized letters automatically.
-          </p>
-          {ready ? (
-            <button
-              class="big-button"
-              onClick={() => {
-                begin();
-                goToStep(6);
-              }}
-            >
-              Looks good — finish it
+          {ready && layout ? (
+            <button class="big-button" onClick={() => { begin(); goToStep(6); }}>
+              Open print review
             </button>
           ) : (
-            <p role="status">
-              {buildError.value || issue?.message || 'Checking your print fit and lighting…'}
-            </p>
+            <p role="status">{buildError.value || issue?.message || 'Checking print fit and lighting…'}</p>
           )}
-          <button class="big-button blue" onClick={begin}>
-            Change something
-          </button>
-          <button class="quiet" onClick={() => (view.value = 'landing')}>
-            Back
-          </button>
-        </>
-      )}
+        </section>
+      </div>
+      <h2>Templates</h2>
+      <GalleryLazy />
+      <os3d-install />
     </main>
   );
 }

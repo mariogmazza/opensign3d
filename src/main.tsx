@@ -4,6 +4,7 @@ import { loadSavedProject, project, updateProject } from './state/project';
 import { building, currentLayout, currentLed, currentPlan, currentPower, currentWeather, startDerived } from './state/derived';
 import { assemblyT, stageFocus, stageNight, stageView } from './state/preview';
 import './ui/app.css';
+import './ui/studio.css';
 
 // Test/screenshot hook: lets the Playwright pass set up exact states
 // (e.g. an oversize word on a small printer) without 40 stepper taps.
@@ -35,6 +36,9 @@ async function boot(): Promise<void> {
   // then start the layout → geometry pipeline.
   const saved = await loadSavedProject();
   if (saved) project.value = saved;
+  const words = (new URLSearchParams(location.search).get('words') ??
+    new URLSearchParams(location.hash.slice(1)).get('words'))?.slice(0, 24);
+  if (words) updateProject({ text: words });
   startDerived();
   render(<App />, document.getElementById('app')!);
 }

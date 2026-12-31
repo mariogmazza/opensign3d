@@ -11,7 +11,8 @@ import {
 } from '../led/products';
 import { material } from '../data/materials';
 import type { GlyphLedLayout } from '../led/layout';
-import { Card, StepperSheet } from './components';
+import { StepperSheet } from './components';
+import { SettingDetails, SettingIcon } from './studio-settings';
 import { SceneLazy } from './scene-lazy';
 import type { SceneSpec } from '../viewport/Scene3D';
 import {
@@ -36,62 +37,14 @@ function lightDisplayGeneration(display: object | null | undefined): number {
 
 type Mode = 'front' | 'halo' | 'sides' | 'front-sides' | 'neon' | 'none';
 
-const MODES: Array<{ id: Mode; name: string; sub: string }> = [
-  { id: 'front', name: 'Glowing front', sub: 'The classic lit-up letter face' },
-  { id: 'halo', name: 'Halo', sub: 'Light spills out behind, onto the wall' },
-  { id: 'sides', name: 'Glowing sides', sub: 'The letter edges glow, face stays solid' },
-  { id: 'front-sides', name: 'Front + sides', sub: 'Face and edges together — brightest' },
-  { id: 'neon', name: 'Neon look', sub: 'A glowing tube, like real neon' },
-  { id: 'none', name: 'No lights', sub: 'A plain sign — skip the wiring' },
+const MODES: Array<{ id: Mode; name: string }> = [
+  { id: 'front', name: 'Glowing front' },
+  { id: 'halo', name: 'Halo' },
+  { id: 'sides', name: 'Glowing sides' },
+  { id: 'front-sides', name: 'Front + sides' },
+  { id: 'neon', name: 'Neon look' },
+  { id: 'none', name: 'No lights' },
 ];
-
-/** Tiny pictogram: the user's own first letter, lit the mode's way. */
-function ModeGlyph(props: { mode: Mode; char: string }) {
-  const c = props.char || 'A';
-  const glow = (fill: string, blur: number, opacity: number) => (
-    <text
-      x="30"
-      y="44"
-      text-anchor="middle"
-      font-family="'Anton', sans-serif"
-      font-size="44"
-      fill={fill}
-      opacity={opacity}
-      class="glow-anim"
-      style={{ filter: `blur(${blur}px)` }}
-    >
-      {c}
-    </text>
-  );
-  return (
-    <svg viewBox="0 0 60 56" class="mode-glyph" aria-hidden="true">
-      {props.mode === 'halo' && glow('#FFC53D', 5, 0.95)}
-      {props.mode === 'front' && glow('#FFD98A', 3.5, 0.9)}
-      {props.mode === 'front-sides' && glow('#FFD98A', 4, 0.95)}
-      {props.mode === 'sides' && glow('#3FD6FF', 3, 0.8)}
-      <text
-        x="30"
-        y="44"
-        text-anchor="middle"
-        font-family="'Anton', sans-serif"
-        font-size="44"
-        fill={
-          props.mode === 'none'
-            ? '#71808E'
-            : props.mode === 'neon'
-              ? 'none'
-              : props.mode === 'halo' || props.mode === 'sides'
-                ? '#21303E'
-                : '#FFF3D6'
-        }
-        stroke={props.mode === 'neon' ? '#FF6B57' : 'none'}
-        stroke-width={props.mode === 'neon' ? 2.4 : 0}
-      >
-        {c}
-      </text>
-    </svg>
-  );
-}
 
 /** Animated mini sample in a product card (SVG only — never WebGL):
  *  dots at the product's RELATIVE pitch so densities compare honestly. */
@@ -371,35 +324,42 @@ export function StepLight() {
       : null;
 
   return (
-    <>
-      <Card>
-        <h2 class="question">Pick the glow</h2>
-        <p class="lede">Choose a light effect to see it on your sign.</p>
-        <div class="mode-grid">
-          {MODES.map((m,i) => (
+    <div class="studio-settings">
+      <section class="setting-section" aria-labelledby="light-mode-label">
+        <h2 class="setting-label" id="light-mode-label">Light effect</h2>
+        <div class="setting-options two-up">
+          {MODES.map((m) => (
             <button
               key={m.id}
               type="button"
-              class="mode-card"
+              class="setting-option"
               aria-pressed={p.lightingMode === m.id}
               onClick={() => pickMode(m.id)}
             >
-              <span aria-hidden="true" class="lit-demo" style={{backgroundPosition: `${i%3*50}% ${i<3?0:100}%`}} />
-              <span class="mode-name">{m.name}</span>
-              <span class="mode-sub">{m.sub}</span>
+              <SettingIcon name={m.id} />
+              <span><strong>{m.name}</strong></span>
             </button>
           ))}
         </div>
-      </Card>
+        {mode !== 'none' && (
+          <p class="setting-note">{product.name} · {product.voltage} V</p>
+        )}
+      </section>
 
-      <Card>
-        <h2 class="question" style={{ fontSize: 22 }}>
-          See it like this
-        </h2>
-        <p class="lede">
-          Your real sign on a wall — tap a glow style above and watch it change. Spin it, and try
-          it in different rooms.
-        </p>
+      {mode !== 'none' && (
+        <section class="setting-section" aria-label="Lighting checks">
+          {led
+            ? verdicts.map((v) => (
+                <div key={v.id + v.message} class={`check-row ${v.level}`}>
+                  <p>{v.message}</p>
+                  {v.level !== 'ready' && fixButton(v)}
+                </div>
+              ))
+            : <p class="setting-note">Checking the LED layout…</p>}
+        </section>
+      )}
+
+      <SettingDetails title="Wall preview">
         <div class="chip-row" style={{ marginBottom: 10 }}>
           <button type="button" class="chip" aria-pressed={!glowNight} onClick={() => setGlowNight(false)}>
             ☀ Day
@@ -433,7 +393,7 @@ export function StepLight() {
                 : mode === 'neon'
                   ? 'A glowing tube follows every letter'
                   : mode === 'none'
-                    ? 'No lights — a plain, handsome sign'
+                    ? 'No lighting'
                     : 'The faces glow',
             showDots
               ? 'Dots showing — that is the honest night prediction'
@@ -442,42 +402,37 @@ export function StepLight() {
                 : 'Smooth glow',
           ]}
         />
-      </Card>
+      </SettingDetails>
 
       {p.lightingMode !== 'none' && (
-        <Card>
-<details><summary>Recommended LED strip</summary>          <h2 class="question" style={{ fontSize: 22 }}>
-            Which light goes inside?
-          </h2>
-          <p class="lede">
-            Real products, real sizes — the checks below use these exact numbers. Picking one locks
-            the whole sign to its voltage ({product.voltage} V), so nothing can mismatch.
-          </p>
+        <SettingDetails title="LED product and glow quality">
           {product.id !== p.ledProductId && (
             <p class="check-row error" role="alert">Saved light is retired or unknown. Preview only — select a current product below to unlock fabrication.</p>
           )}
-          <div class="mode-grid">
+          <div class="setting-options">
             {products.map((prod) => (
               <button
                 key={prod.id}
                 type="button"
-                class="mode-card product-card"
+                class="setting-option"
                 aria-pressed={p.ledProductId === prod.id}
                 onClick={() => pickProduct(prod)}
               >
-                <span class="mode-name">{prod.name}</span>
-                <span class="mode-sub">{prod.plain}</span>
-                <ProdMini prod={prod} />
-                <span class="prod-specs">
+                <span>
+                  <strong>{prod.name}</strong>
+                  <small>{prod.plain}</small>
+                  <ProdMini prod={prod} />
+                  <small>
                   {prod.kind === 'module'
                     ? `${prod.wattsPerModule} W each · ${prod.modulePitchMm} mm apart`
                     : `${prod.wattsPerM} W/m · cut every ${prod.cutEveryMm} mm`}{' '}
                   · {prod.ipRating.split(' ')[0]}
+                  </small>
                 </span>
               </button>
             ))}
           </div>
-          <p class="try-label" style={{ marginTop: 16 }}>How smooth should the glow be?</p>
+          <p class="try-label" style={{ marginTop: 16 }}>Glow quality</p>
           <div class="chip-row">
             <button
               type="button"
@@ -485,7 +440,7 @@ export function StepLight() {
               aria-pressed={p.qualityTarget === 'even'}
               onClick={() => updateProject({ qualityTarget: 'even' })}
             >
-              Even glow — no dots
+              Even glow
             </button>
             <button
               type="button"
@@ -493,22 +448,14 @@ export function StepLight() {
               aria-pressed={p.qualityTarget === 'standard'}
               onClick={() => updateProject({ qualityTarget: 'standard' })}
             >
-              Dots are fine
+              Visible dots OK
             </button>
-          </div></details>
-        </Card>
+          </div>
+        </SettingDetails>
       )}
 
       {p.lightingMode !== 'none' && (
-        <Card>
-<details><summary>Inside the letter</summary>          <h2 class="question" style={{ fontSize: 22 }}>
-            Inside your narrowest letter
-          </h2>
-          <p class="lede">
-            Your narrowest letter, see-through — it's where light gets tight, so it's the one we
-            check. The strip sample below the letter is the real product at real size. Drag to
-            spin.
-          </p>
+        <SettingDetails title="Inside the narrowest letter">
           <div class="chip-row" style={{ marginBottom: 12 }}>
             <button type="button" class="chip" aria-pressed={!night} onClick={() => setNight(false)}>
               ☀ Day
@@ -541,7 +488,7 @@ export function StepLight() {
                   <>
                     {night ? (
                       <>
-                        <b>Preview, honestly labelled:</b> the glow is drawn where the spacing
+                        <b>Predicted glow:</b> the glow is drawn where the spacing
                         rule predicts it (light room {Math.round(led.diffusion.dMm)} mm, LEDs{' '}
                         {led.diffusion.pMm.toFixed(0)} mm apart — ratio{' '}
                         {led.diffusion.ratio.toFixed(1)}).{' '}
@@ -563,7 +510,7 @@ export function StepLight() {
                       </>
                     ) : (
                       <>
-                        <b>⚠ Dots will show</b> — the fix is below, as a button.
+                        <b>⚠ Dots will show</b> — a denser strip or more depth can help.
                       </>
                     )}
                   </>
@@ -573,18 +520,13 @@ export function StepLight() {
               </p>
             </>
           ) : (
-            <p class="lede">Type your words in Step 1 and your letter will appear here, opened up.</p>
+            <p class="lede">Add sign text to inspect the letter.</p>
           )}
-          {layout && <span hidden>{layout.glyphCount}</span>}</details>
-        </Card>
+        </SettingDetails>
       )}
 
-      <Card>
-        <h2 class="question" style={{ fontSize: 22 }}>
-          The light, in numbers
-        </h2>
-        {led && p.lightingMode !== 'none' ? (
-          <>
+      {led && mode !== 'none' && (
+        <SettingDetails title="LED lengths and power draw">
             <ul class="num-list">
               <li>
                 <b>{(led.fittedLengthMm / 1000).toFixed(2)} m</b> of {product.name.toLowerCase()} gets
@@ -612,26 +554,8 @@ export function StepLight() {
                   : ''}
               </li>
             </ul>
-            <div style={{ marginTop: 12 }}>
-              {verdicts.map((v) => (
-                <div key={v.id + v.message} class={`check-row ${v.level}`}>
-                  <p>
-                    {v.level === 'error' ? '✕ ' : v.level === 'warning' ? '⚠ ' : ''}
-                    {v.message}
-                  </p>
-                  {v.level !== 'ready' && fixButton(v)}
-                </div>
-              ))}
-            </div>
-          </>
-        ) : (
-          <p class="lede">
-            {p.lightingMode === 'none'
-              ? 'No lights in this sign — nothing to wire, nothing to check. The letters still split and print in Step 2.'
-              : 'Building…'}
-          </p>
-        )}
-      </Card>
+        </SettingDetails>
+      )}
 
       <StepperSheet
         open={depthSheet}
@@ -645,6 +569,6 @@ export function StepLight() {
         onChange={(v) => updateProject({ depthMm: clampDepth(v) })}
         onClose={() => setDepthSheet(false)}
       />
-    </>
+    </div>
   );
 }

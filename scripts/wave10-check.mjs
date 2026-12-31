@@ -63,8 +63,8 @@ async function newPage(browser, width, height) {
   return page;
 }
 async function waitBuilt(page) {
-  await page.waitForFunction(() => !!window.__os3d, { timeout: 30000 });
-  await page.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await page.waitForFunction(() => !!window.__os3d, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
 }
 const present = (page) => page.evaluate(() => window.__os3dStage?.present ?? null);
 async function waitScene(page, scene, dark) {
@@ -260,7 +260,7 @@ async function audit(page, label) {
   return a;
 }
 async function openPresent(page) {
-  await page.getByRole('button', { name: /^6 Print$/ }).click();
+  await page.getByRole('navigation', { name: 'Workflow' }).getByRole('button', { name: 'Review', exact: true }).click();
   await page.waitForTimeout(700);
   await page.getByRole('button', { name: /Present my sign/ }).click();
   await page.waitForTimeout(900);
@@ -272,7 +272,7 @@ async function openPresent(page) {
 }
 async function setProject(page, patch) {
   await page.evaluate((p) => window.__os3d.updateProject(p), patch);
-  await page.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 45000 });
+  await page.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 45000 });
   await page.waitForTimeout(500);
   // A project edit legitimately rebuilds the sign — the building
   // watch measures only what happens INSIDE Present, so it
@@ -309,8 +309,9 @@ try {
     return out;
   }, artFiles);
   check('all 10 Code2Image art files serve', Object.values(artStatus).every((s) => s === 200), JSON.stringify(artStatus));
+  await phone.getByRole('button', { name: 'Project and templates' }).click();
   await phone.locator('.gallery-mini[aria-label*="BAKERY"]').click();
-  await phone.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await phone.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
   await phone.waitForTimeout(600);
   await phone.evaluate(() => {
     window.__sawBuilding = false;
@@ -520,8 +521,9 @@ try {
   const phone2 = await newPage(browser, 390, 844);
   await phone2.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(phone2);
+  await phone2.getByRole('button', { name: 'Project and templates' }).click();
   await phone2.locator('.gallery-mini[aria-label*="BAKERY"]').click();
-  await phone2.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await phone2.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
   await phone2.waitForTimeout(600);
   await phone2.evaluate(() => {
     window.__sawBuilding = false;
@@ -587,8 +589,9 @@ try {
   const tablet = await newPage(browser, 820, 1180);
   await tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(tablet);
+  await tablet.getByRole('button', { name: 'Project and templates' }).click();
   await tablet.locator('.gallery-mini[aria-label*="BAKERY"]').click();
-  await tablet.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await tablet.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
   await setProject(tablet, {
     text: 'Sophia', fontId: 'sacramento', letterHeightMm: 400,
     lightingMode: 'neon', ledProductId: 'neon-6x12',
@@ -653,8 +656,9 @@ try {
   const fc = await newPage(browser, 390, 844);
   await fc.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(fc);
+  await fc.getByRole('button', { name: 'Project and templates' }).click();
   await fc.locator('.gallery-mini[aria-label*="BAKERY"]').click();
-  await fc.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await fc.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
   await setProject(fc, { text: 'Sophia', fontId: 'sacramento' });
   await fc.waitForTimeout(600);
   await fc.getByRole("button",{name:"More styles"}).click();

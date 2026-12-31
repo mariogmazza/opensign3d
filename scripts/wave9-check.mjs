@@ -52,8 +52,8 @@ async function newPage(browser, width, height) {
   return page;
 }
 async function waitBuilt(page) {
-  await page.waitForFunction(() => document.body.textContent?.includes('Check passed'), { timeout: 30000 });
-  await page.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await page.waitForFunction(() => window.__os3d?.layout()?.glyphCount > 0, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
 }
 const present = (page) => page.evaluate(() => window.__os3dStage?.present ?? null);
 async function waitScene(page, scene, dark) {
@@ -89,8 +89,9 @@ try {
   await phone.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(phone);
   // BAKERY project via the gallery mini (proven path into the wizard).
+  await phone.getByRole('button', { name: 'Project and templates' }).click();
   await phone.locator('.gallery-mini[aria-label*="BAKERY"]').click();
-  await phone.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await phone.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
   await phone.waitForTimeout(600);
 
   // building-flag watch: Present interactions must never rebuild the sign.
@@ -102,7 +103,7 @@ try {
   });
 
   // ---- Open Present from Step 6 ----
-  await phone.getByRole('button', { name: /^6 Print$/ }).click();
+  await phone.getByRole('navigation', { name: 'Workflow' }).getByRole('button', { name: 'Review', exact: true }).click();
   await phone.waitForTimeout(800);
   await phone.getByRole('button', { name: /Present my sign/ }).click();
   await waitScene(phone, 'bakery');
@@ -186,9 +187,10 @@ try {
 
   // ---- LONG sign: scene scales around the real sign ----
   await phone.evaluate(() => window.__os3d.updateProject({ text: 'GRAND BAKERY EMPORIUM', letterHeightMm: 150 }));
-  await phone.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await phone.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
   await phone.evaluate(() => { window.__sawBuilding = false; });
-  await phone.getByRole('button', { name: /^5 Look$/ }).click();
+  await phone.getByRole('navigation', { name: 'Workflow' }).getByRole('button', { name: 'Design', exact: true }).click();
+  await phone.getByRole('navigation', { name: 'Design tools' }).getByRole('button', { name: 'Look', exact: true }).click();
   await phone.waitForTimeout(600);
   await phone.getByRole('button', { name: 'See it in a room' }).click();
   // The user's earlier manual picks are kept (session state) — pick
@@ -205,7 +207,7 @@ try {
 
   // ---- SMALL desk sign: room family, close camera ----
   await phone.evaluate(() => window.__os3d.updateProject({ text: 'DESK', letterHeightMm: 50 }));
-  await phone.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await phone.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
   await phone.evaluate(() => { window.__sawBuilding = false; });
   await phone.getByRole('button', { name: 'See it in a room' }).click();
   await phone.locator('.present-overlay').getByRole('button', { name: /Living room/ }).click();
@@ -226,7 +228,7 @@ try {
   await phone.evaluate(() => window.__os3d.updateProject({
     text: 'OPEN', letterHeightMm: 150, lightingMode: 'neon', ledProductId: 'neon-6x12',
   }));
-  await phone.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
+  await phone.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
   await phone.waitForTimeout(600);
   await phone.getByRole('button', { name: 'See it in a room' }).click();
   await phone.locator('.present-overlay').getByRole('button', { name: /^Bar/ }).click();
@@ -249,9 +251,10 @@ try {
   const tablet = await newPage(browser, 820, 1180);
   await tablet.goto(BASE, { waitUntil: 'networkidle' });
   await waitBuilt(tablet);
+  await tablet.getByRole('button', { name: 'Project and templates' }).click();
   await tablet.locator('.gallery-mini[aria-label*="BAKERY"]').click();
-  await tablet.waitForFunction(() => window.__os3d.stage().building === false, { timeout: 30000 });
-  await tablet.getByRole('button', { name: /^6 Print$/ }).click();
+  await tablet.waitForFunction(() => window.__os3d.stage().building === false, null, { timeout: 30000 });
+  await tablet.getByRole('navigation', { name: 'Workflow' }).getByRole('button', { name: 'Review', exact: true }).click();
   await tablet.waitForTimeout(800);
   await tablet.getByRole('button', { name: /Present my sign/ }).click();
   await waitScene(tablet, 'bakery');

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { project, updateProject } from '../state/project';
 import {
   currentAssessment,
@@ -11,8 +11,7 @@ import {
   building,
 } from '../state/derived';
 import { MATERIALS, material, type MaterialId } from '../data/materials';
-import { Card } from './components';
-import { FinishStrip } from './minis';
+import { SettingDetails, SettingIcon } from './studio-settings';
 import { SceneLazy } from './scene-lazy';
 import type { SceneSpec } from '../viewport/Scene3D';
 import {
@@ -23,26 +22,14 @@ import {
   wiringScene,
 } from '../viewport/scene-data';
 import { stageContext, stageFocus, stageView } from '../state/preview';
-import { ringsToSvgPath } from '../text-layout/layout';
 
 import { FixButtons } from './fix-buttons';
 import type { Environment } from '../weather/weatherproof';
 
-/**
- * Step 4 — Place & power (TECH-PLAN Phases 5–7, delivered in one wave
- * per the sequencing rule: the outdoors options below are selectable
- * because Phase 6 weatherproof GEOMETRY exists in this same build —
- * drains, gland boss and gasket are cut by the kernel, and WP-01…06
- * verify them before anything can export).
- *
- * Mobile first: picture cards and chips, ≥48px targets, the wiring
- * drawn as a C-plate on the back of the sign.
- */
-
 const ENV_CARDS: Array<{ id: Environment; name: string; sub: string }> = [
-  { id: 'indoor', name: 'Indoors', sub: 'Dry room, no weather to fight' },
-  { id: 'sheltered', name: 'Sheltered outdoors', sub: 'Under a porch or awning — rain mostly kept off' },
-  { id: 'exposed', name: 'Outdoors, open weather', sub: 'Full sun and rain. The sign gets the whole weather kit' },
+  { id: 'indoor', name: 'Indoors', sub: 'Dry interior' },
+  { id: 'sheltered', name: 'Sheltered outdoors', sub: 'Under a porch or awning' },
+  { id: 'exposed', name: 'Outdoors, open weather', sub: 'Direct sun and rain' },
 ];
 
 const PSU_CARDS: Array<{
@@ -191,20 +178,6 @@ export function StepPlace() {
           ? `The cable leaves through the PG7 gland on letter ${layout.glyphs[exitFocus]!.char} — it enters from below, so rain can't follow it in`
           : `The cable leaves through letter ${layout.glyphs[exitFocus]!.char}`
       : null;
-  /* Per-location PSU positions for the card minis — the same
-   *  formulas planPower uses (host letter's wire hole / sign centre
-   *  below / off-sign lower-left), read from the current plan. */
-  const psuPosFor = (loc: (typeof PSU_CARDS)[number]['id']): { x: number; y: number } => {
-    if (!layout || !power) return { x: 0, y: 0 };
-    const minX = Math.min(...layout.glyphs.map((g) => g.minX));
-    const minY = Math.min(...layout.glyphs.map((g) => g.minY));
-    const cx = minX + layout.widthMm / 2;
-    if (loc === 'remote') return { x: minX - 60, y: minY - 45 };
-    if (loc === 'inside-largest-letter' && power.psuHost) {
-      return led?.glyphs[power.psuHost.hostGlyphIndex]?.wireHole ?? { x: cx, y: minY + layout.heightMm / 2 };
-    }
-    return { x: cx, y: minY - 45 };
-  };
   const pickEnvironment = (env: Environment) => {
     stageContext.value = env === 'indoor' ? 'indoor' : env;
     if (env !== 'indoor') setWeatherPulseSeq((n) => n + 1);
@@ -213,7 +186,7 @@ export function StepPlace() {
       // there, so the choice itself makes the switch — said out loud.
       updateProject({ environment: env, material: 'asa' });
       setEnvNote(
-        'Material switched to ASA for you — PLA is blocked in open weather (sun softens it). ASA is the outdoor material: UV-stable and heat-tough.',
+        'Switched to UV-resistant ASA for open weather.',
       );
     } else {
       updateProject({ environment: env,material:env==='indoor'?'petg':'asa' });
@@ -230,25 +203,21 @@ export function StepPlace() {
   const gasketApplied = kernel?.weather.some((o) => o.gasketApplied) ?? false;
 
   return (
-    <>
-      <Card>
-        <h2 class="question">Where will it live?</h2>
-        <p class="lede">
-          One decision that changes real things: the material, the walls, and — outdoors — drain
-          holes, a cable gland and a face gasket get built into the shapes themselves.
-        </p>
-        <div class="mode-grid">
+    <div class="studio-settings">
+      <section class="setting-section" aria-labelledby="environment-label">
+        <h2 class="setting-label" id="environment-label">Environment</h2>
+        <div class="setting-options">
           {ENV_CARDS.map((c) => (
             <button
               key={c.id}
               type="button"
-              class="mode-card"
+              class="setting-option"
               aria-pressed={p.environment === c.id}
               onClick={() => pickEnvironment(c.id)}
             >
-              <span class="mode-name">{c.name}</span>
-              {m8 && <m8.EnvMini env={c.id} />}
-              <span class="mode-sub">{c.sub}</span>
+              <SettingIcon name={c.id} />
+              <span><strong>{c.name}</strong><small>{c.sub}</small></span>
+              {p.environment === c.id && <span class="setting-selected" aria-hidden="true">✓</span>}
             </button>
           ))}
         </div>
@@ -257,22 +226,11 @@ export function StepPlace() {
             {envNote}
           </div>
         )}
-        <div class={`env-stage ${p.environment === 'exposed' ? 'storm' : ''}`} style={{ marginTop: 14 }}>
-          <SceneLazy
-            spec={envSpec}
-            label="Your sign in the place it will live"
-            legend={['Your sign, unchanged — only the place around it changes']}
-          />
-          {ctxScene.rainZone !== 'none' && m8 && (
-            <m8.RainOverlay zone={ctxScene.rainZone} slantDeg={ctxScene.rainSlantDeg} />
-          )}
-        </div>
-        <span class="honesty-chip preview" style={{ marginTop: 10 }}>Preview — how it should look</span>
-        <p class="scene-note env-caption">{ctxScene.caption}</p>
-        <p class="try-label" style={{ marginTop: 16 }}>
-          Printed in
-        </p>
-        <div class="mode-grid">
+      </section>
+
+      <section class="setting-section" aria-labelledby="material-label">
+        <h2 class="setting-label" id="material-label">Print material</h2>
+        <div class="setting-options">
           {(Object.keys(MATERIALS) as MaterialId[]).map((id) => {
             const m = MATERIALS[id];
             const v = m.environment[p.environment];
@@ -281,41 +239,129 @@ export function StepPlace() {
               <button
                 key={id}
                 type="button"
-                class="mode-card"
+                class="setting-option"
                 aria-pressed={p.material === id}
                 disabled={plaBlocked}
                 onClick={() => updateProject({ material: id })}
               >
-                <span class="mode-name">{m.name}{id===(p.environment==='indoor'?'petg':'asa')?' · Recommended':''}</span>
-                <span class="finish-line">
-                  <FinishStrip materialId={id} />
-                </span>
-                <span class="mode-sub">
-                  {m.finish.label} finish ·{' '}
+                <span>
+                  <strong>{m.name}{id === (outdoor ? 'asa' : 'petg') ? ' · Recommended' : ''}</strong>
+                  <small>{m.finish.label} finish ·{' '}
                   {plaBlocked
-                    ? 'Blocked in open weather — it softens in sun (from ~52 °C)'
+                    ? 'Softens in direct sun'
                     : v === 'block'
-                      ? 'Blocked here — see the fix below'
+                      ? 'Unavailable in this environment'
                       : v === 'warn'
                         ? 'Works, but slowly yellows in UV'
                         : m.environmentNote}
+                  </small>
                 </span>
               </button>
             );
           })}
         </div>
-      </Card>
+      </section>
 
-<details><summary>Technical details · power, wiring & weather</summary>      {outdoor && weather && (
-        <Card>
-          <h2 class="question" style={{ fontSize: 22 }}>
-            What the weather kit changed
-          </h2>
-          <p class="lede">
-            See it from behind and below — the teal dots are the weep holes, the orange piece is
-            where the cable enters. These are shapes in your print files, not advice — the
-            checks below verify every one of them.
+      {p.lightingMode !== 'none' && (
+        <section class="setting-section" aria-labelledby="power-location-label">
+          <h2 class="setting-label" id="power-location-label">Power supply location</h2>
+          <div class="setting-options">
+            {PSU_CARDS.map((c) => {
+              const isInside = c.id === 'inside-largest-letter';
+              const fit = power?.psuHost;
+              const blockedOutdoor = outdoor && isInside;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  class="setting-option"
+                  aria-pressed={p.psuLocation === c.id}
+                  disabled={blockedOutdoor}
+                  onClick={() => {
+                    updateProject({ psuLocation: c.id });
+                    stageFocus.value = { kind: 'psu' };
+                  }}
+                >
+                  <span>
+                    <strong>{c.name}</strong>
+                    <small>
+                    {blockedOutdoor
+                      ? 'Unavailable outdoors'
+                      : isInside && fit
+                        ? fit.fits
+                          ? `Fits inside letter ${fit.hostChar} with room to spare${fit.shadowPct > 25 ? ` — but it would dim ${Math.round(fit.shadowPct)}% of that letter` : ''}`
+                          : `Doesn't fit letter ${fit.hostChar} — the brick is ${led ? `${led.psu.dims.join(' × ')} mm` : 'too big'}`
+                        : c.id === 'external' && outdoor
+                          ? 'IP67 weatherproof supply'
+                          : c.sub}
+                    </small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p class="try-label" style={{ marginTop: 16 }}>
+            Cable exit letter
           </p>
+          <div class="chip-row">
+            {(layout?.glyphs ?? []).map((g, i) => (
+              <button
+                key={i}
+                type="button"
+                class="chip"
+                aria-pressed={p.cableExit.letterIndex === i}
+                onClick={() => {
+                  updateProject({ cableExit: { ...p.cableExit, letterIndex: i } });
+                  stageFocus.value = { kind: 'glyph', glyphIndex: i };
+                  stageView.value = 'back';
+                }}
+              >
+                {g.char}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section class="setting-section" aria-labelledby="installation-checks">
+        <h2 class="setting-label" id="installation-checks">Installation checks</h2>
+        {building.value && verdicts.length === 0 ? (
+          <p class="lede">Checking the power and the weather kit…</p>
+        ) : (
+          <>
+            {verdicts.length === 0 && (
+              <div class="check-row ready">
+                <p>✓ No lighting or weather checks required.</p>
+              </div>
+            )}
+            {verdicts.map((v) => (
+              <div key={v.id + v.message} class={`check-row ${v.level}`}>
+                <p>{v.level === 'error' ? '✕ ' : ''}{v.message}</p>
+                {v.level !== 'ready' && <FixButtons verdict={v} />}
+              </div>
+            ))}
+          </>
+        )}
+        <p class="lede" style={{ marginTop: 6 }}>
+          {material(p.material).name} · {p.environment} · {p.voltage} V · Resolve errors before downloading the print kit.
+        </p>
+      </section>
+      <SettingDetails title="Site preview">
+        <div class={`env-stage ${p.environment === 'exposed' ? 'storm' : ''}`} style={{ marginTop: 14 }}>
+          <SceneLazy
+            spec={envSpec}
+            label="Your sign in the place it will live"
+            legend={['Installation context preview']}
+          />
+          {ctxScene.rainZone !== 'none' && m8 && (
+            <m8.RainOverlay zone={ctxScene.rainZone} slantDeg={ctxScene.rainSlantDeg} />
+          )}
+        </div>
+        <p class="scene-note env-caption">{ctxScene.caption}</p>
+      </SettingDetails>
+
+      {outdoor && weather && (
+        <SettingDetails title="Weatherproofing details">
           <SceneLazy
             spec={weatherSpec}
             label="The back of your sign from below: weep holes and the cable gland"
@@ -351,95 +397,11 @@ export function StepPlace() {
             Built for outdoor weather is a design intent, done properly — a home-printed sign
             carries no certified IP rating, and the app won't claim one.
           </div>
-        </Card>
-      )}
-
-      {p.lightingMode !== 'none' && (
-        <Card>
-          <h2 class="question" style={{ fontSize: 22 }}>
-            Where does the power go?
-          </h2>
-          <p class="lede">
-            The supply ({power ? `${power.psu.watts} W, ${power.voltage} V` : '…'}) feeds every
-            letter on its own fused branch — parallel, never in series, so one letter can never
-            take the rest down.
-          </p>
-          <div class="mode-grid">
-            {PSU_CARDS.map((c) => {
-              const isInside = c.id === 'inside-largest-letter';
-              const fit = power?.psuHost;
-              const blockedOutdoor = outdoor && isInside;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  class="mode-card"
-                  aria-pressed={p.psuLocation === c.id}
-                  disabled={blockedOutdoor}
-                  onClick={() => {
-                    updateProject({ psuLocation: c.id });
-                    stageFocus.value = { kind: 'psu' };
-                  }}
-                >
-                  <span class="mode-name">{c.name}</span>
-                  {layout && led && m8 && (
-                    <m8.PsuMini
-                      ringsPath={ringsToSvgPath(layout.rings, layout.heightMm)}
-                      heightMm={layout.heightMm}
-                      widthMm={layout.widthMm}
-                      psuPos={psuPosFor(c.id)}
-                      dims={led.psu.dims}
-                      holes={led.glyphs.map((g) => g.wireHole)}
-                      disabled={blockedOutdoor}
-                    />
-                  )}
-                  <span class="mode-sub">
-                    {blockedOutdoor
-                      ? 'Not outdoors — a letter is not a sealed electrical box. The outdoor supply is an IP67 brick.'
-                      : isInside && fit
-                        ? fit.fits
-                          ? `Fits inside letter ${fit.hostChar} with room to spare${fit.shadowPct > 25 ? ` — but it would dim ${Math.round(fit.shadowPct)}% of that letter` : ''}`
-                          : `Doesn't fit letter ${fit.hostChar} — the brick is ${led ? `${led.psu.dims.join(' × ')} mm` : 'too big'}`
-                        : c.id === 'external' && outdoor
-                          ? 'An IP67 weatherproof brick outdoors (it\'s on the buy list)'
-                          : c.sub}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <p class="try-label" style={{ marginTop: 16 }}>
-            The cable leaves the sign from letter
-          </p>
-          <div class="chip-row">
-            {(layout?.glyphs ?? []).map((g, i) => (
-              <button
-                key={i}
-                type="button"
-                class="chip"
-                aria-pressed={p.cableExit.letterIndex === i}
-                onClick={() => {
-                  updateProject({ cableExit: { ...p.cableExit, letterIndex: i } });
-                  stageFocus.value = { kind: 'glyph', glyphIndex: i };
-                  stageView.value = 'back';
-                }}
-              >
-                {g.char}
-              </button>
-            ))}
-          </div>
-        </Card>
+        </SettingDetails>
       )}
 
       {p.lightingMode !== 'none' && power && layout && led && (
-        <Card>
-          <h2 class="question" style={{ fontSize: 22 }}>
-            The wiring, from behind
-          </h2>
-          <p class="lede">
-            The back of your sign in 3D: one fused wire per letter from the supply, extra feed
-            points where the strip would otherwise run hungry. Drag to spin it.
-          </p>
+        <SettingDetails title="Wiring and branch fuses">
           <SceneLazy
             spec={wiringSpec}
             label="The back of your sign: the power supply and one wire to each letter"
@@ -476,37 +438,11 @@ export function StepPlace() {
             ))}
           </ul>
           <p class="lede" style={{ marginTop: 8 }}>
-            The full buy list (supply, fuses, wire, gland, sealant) is in the print kit at Step 6.
+            The print kit includes the supply, fuses, wire, gland and sealant.
           </p>
-        </Card>
-      )}</details>
+        </SettingDetails>
+      )}
 
-      <Card>
-        <h2 class="question" style={{ fontSize: 22 }}>
-          Place & power checks
-        </h2>
-        {building.value && verdicts.length === 0 ? (
-          <p class="lede">Checking the power and the weather kit…</p>
-        ) : (
-          <>
-            {verdicts.length === 0 && (
-              <div class="check-row ready">
-                <p>✓ Nothing to check here — no lights, no weather.</p>
-              </div>
-            )}
-            {verdicts.map((v) => (
-              <div key={v.id + v.message} class={`check-row ${v.level}`}>
-                <p>{v.level === 'error' ? '✕ ' : ''}{v.message}</p>
-                {v.level !== 'ready' && <FixButtons verdict={v} />}
-              </div>
-            ))}
-          </>
-        )}
-        <p class="lede" style={{ marginTop: 6 }}>
-          {material(p.material).name} · {p.environment} · {p.voltage} V — every red check blocks
-          the download at Step 6 until it's fixed.
-        </p>
-      </Card>
-    </>
+    </div>
   );
 }

@@ -46,8 +46,8 @@ export function CutEditor() {
       <div class="cut-editor">
         <Card>
           <h2 class="question">Adjust the cuts</h2>
-          <p class="lede">Your sign is still being measured — one moment.</p>
-          <BigButton onClick={() => (cutEditorOpen.value = false)}>Back to Step 2</BigButton>
+          <p class="lede">Measuring the sign…</p>
+          <BigButton onClick={() => (cutEditorOpen.value = false)}>Back to split</BigButton>
         </Card>
       </div>
     );
@@ -149,11 +149,7 @@ export function CutEditor() {
   return (
     <div class="cut-editor" role="dialog" aria-label="Adjust the cuts">
       <Card>
-        <h2 class="question">Adjust the cuts</h2>
-        <p class="lede">
-          Tap a cut to select it, then drag or use the position buttons. Amber cuts are automatic;
-          moving one pins it in green. The planner still checks every piece against your printer.
-        </p>
+        <p class="lede">Drag an amber cut to pin it in green, or use the position controls.</p>
         <details class="cut-help" onToggle={e=>{
           if(!e.currentTarget.open) guide.current?.pause();
           else guide.current?.parentElement?.scrollIntoView({block:'start',behavior:'instant'});
@@ -398,7 +394,7 @@ export function CutEditor() {
       )}
 
       <div style={{ padding: '0 4px 24px' }}>
-        <BigButton onClick={() => (cutEditorOpen.value = false)}>Back to Step 2</BigButton>
+        <BigButton onClick={() => (cutEditorOpen.value = false)}>Back to split</BigButton>
       </div>
     </div>
   );

@@ -19,12 +19,35 @@ try {
   const settled = () => page.waitForTimeout(700);
   const fits = async () =>
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const workflow = page.getByRole('navigation', { name: 'Workflow' });
+  const tools = page.getByRole('navigation', { name: 'Design tools' });
+  const sign = page.getByRole('textbox', { name: 'Sign text', exact: true });
+  await sign.waitFor();
+  const initial = await sign.inputValue();
+  await sign.fill('FRESH');
+  await click('Undo');
+  assert.equal(await sign.inputValue(), initial);
+  await click('Redo');
+  assert.equal(await sign.inputValue(), 'FRESH');
+  await click('Undo');
+  const height = page.getByRole('spinbutton', { name: 'Letter height' });
+  const originalHeight = await height.inputValue();
+  await height.fill('17');
+  // Force a layout rebuild while the dimension field still has focus.
+  await page.evaluate(() => window.__os3d.updateProject({ text: 'DRAFT' }));
+  await page.waitForFunction(() => window.__os3d.layout()?.glyphCount === 5 && !window.__os3d.stage().building);
+  assert.equal(await height.inputValue(), '17');
+  await height.fill(originalHeight);
+  await height.blur();
+  await click('Undo');
+  await click('Expand controls');
+  await click('Show model');
+  await click('Project and templates');
   await page.locator('.showcase canvas').waitFor();
   await settled();
   await fits();
-  await click(/60 seconds/);
-  await click(/finish it/);
-  await page.getByText('Your sign is ready!').waitFor();
+  await click('Open print review');
+  await page.getByRole('heading', { name: 'Ready to print', exact: true }).waitFor();
   await settled();
   await fits();
   const download = page.waitForEvent('download');
@@ -33,12 +56,23 @@ try {
   assert.ok(files['START-HERE.txt']?.length);
   assert.ok(Object.keys(files).some((name) => name.endsWith('.3mf')));
   console.log('Kit verified', Object.keys(files).length);
-  await click(/^1 Words$/);
-  for (const step of ['Words', 'Size', 'Light', 'Place', 'Look', 'Print']) {
-    await click(new RegExp('^\\d ' + step + '$'));
-    await page.waitForTimeout(1200);
+  await workflow.getByRole('button', { name: 'Design', exact: true }).click();
+  for (const tool of ['Text', 'Light', 'Place', 'Look']) {
+    await tools.getByRole('button', { name: tool, exact: true }).click();
+    await settled();
     await fits();
-    console.log(step, 'fits phone');
+    console.log(tool, 'fits phone');
+  }
+  await page.getByText('Print pieces and inspection', { exact: true }).click();
+  await page.locator('.piece-rowbtn').first().click();
+  const previewPanel = page.locator('details').filter({ hasText: 'Assembled sign preview' });
+  await previewPanel.locator('.setting-content').waitFor();
+  assert.ok(await previewPanel.evaluate(el => el.open));
+  for (const phase of ['Split', 'Review']) {
+    await workflow.getByRole('button', { name: phase, exact: true }).click();
+    await settled();
+    await fits();
+    console.log(phase, 'fits phone');
   }
   assert.deepEqual(errors, []);
 } finally {

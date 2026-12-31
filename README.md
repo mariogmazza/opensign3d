@@ -1,19 +1,17 @@
 # OpenSign3D v2
 
-The brand-new OpenSign3D: a **mobile-first** PWA that guides a beginner
-through designing a 3D-printed LED channel-letter sign in 6 steps —
-Words, Size, Light, Place, Look, Print. Design picked by Mario
-(2026-12-22): Bright Studio (B) as the base experience, Blueprint
-Atelier (C) as the language of every technical view.
+OpenSign3D is a browser-based studio for designing and printing LED signs.
+It opens directly on your current draft. Use the project name to open
+templates, or the help button for installation and a short guide.
 
-**Mobile first is a hard rule** (Mario, 2026-12-22): design *and*
-functionality are built for the phone first — the 390px layout and touch
-interactions are the primary product; tablet adapts the phone design up;
-desktop is last and never the reference layout. Where any choice
-conflicts, mobile wins.
+1. **Design** your text, font, size, lighting, location and finishes. Drag to
+   orbit the model. On phones, expand the controls to get more room.
+2. **Split** the sign for your printer. Inspect the suggested cuts or edit
+   them before moving on.
+3. **Review** the checks, resolve blockers and download the print kit.
 
-Architecture: `../docs/TECH-PLAN.md`. Requirements: the research,
-engineering and UX specs in `../../opensign3d-reimagined/docs/`.
+The draft autosaves on this device. Undo and redo apply to the current
+session. Older implementation notes below refer to the original six steps.
 
 ## Run it
 

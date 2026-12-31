@@ -1,6 +1,13 @@
 # OpenSign3D release roadmap
 
-## Integration candidate: PR #31
+## Sign studio
+
+The editor combines the original controls into Design, Split and Review.
+It keeps the model visible beside the inspector on desktop and above it
+on phones. The project menu holds the templates and the quick review.
+The internal step numbers remain in use for check and repair links.
+
+## Previous integration candidate: PR #31
 
 The integration branch preserves the six-step mobile-first wizard, existing
 projects, manufacturing checks, the shared render stage and static PWA.

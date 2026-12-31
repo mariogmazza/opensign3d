@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import { reducedMotion } from './preview';
 
 /** Which top-level surface is showing: the landing (step 0) or the wizard. */
-export const view = signal<'landing' | 'magic' | 'wizard'>('landing');
+export const view = signal<'landing' | 'wizard'>('wizard');
 
 /** Current wizard step, 1..6. */
 export const step = signal(1);
